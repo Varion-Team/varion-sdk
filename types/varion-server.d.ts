@@ -125,6 +125,8 @@ export interface EntityCreatingInfo {
     readonly pos: Vector3;
 }
 /** Handler of event E: typed for the documented events and the keys of ICustomEmitEvent, any arguments for the rest. */
+export interface VarionEventHandle { destroy(): void; }
+
 export type VarionEventHandler<E extends string> =
     E extends keyof VarionEvents ? VarionEvents[E] :
     E extends keyof ICustomEmitEvent ? ICustomEmitEvent[E] : (...args: any[]) => void;
@@ -429,7 +431,7 @@ export class AreaBlip {
     /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
-    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); true by default. */
+    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
     showCone: boolean;
@@ -927,7 +929,7 @@ export class Blip {
     /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
-    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); true by default. */
+    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
     showCone: boolean;
@@ -2672,7 +2674,7 @@ export class Checkpoint {
     height: number;
     /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. Only players enter a checkpoint. */
+    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -2688,7 +2690,7 @@ export class Checkpoint {
     readonly min: Vector3;
     /** Its bottom, pos.z. Assigning moves the bottom and keeps the top: height follows (0 when the bottom goes above the top); NaN is 0. */
     minZ: number;
-    /** Always true: only players enter a checkpoint (the server tests no other entity). Assigning true does nothing, false throws a RangeError. */
+    /** Restricts area events to players when true. Defaults to false. */
     playersOnly: boolean;
     /** Always []: a checkpoint is a cylinder. */
     readonly points: Vector2[];
@@ -3791,9 +3793,9 @@ export const ExplosionType: {
 };
 
 export const File: {
-    /** Whether a file or folder exists at the path, relative to this resource's folder. Throws outside a resource's code and for a path that leads out of the resource's folder. */
+    /** Checks a path inside this resource or a published file at `@pack/path`. An unknown asset pack throws. Throws outside a resource's code and for a path that leads out of the resource's folder. */
     exists(filename: string): boolean;
-    /** Reads a file of this resource: text as UTF-8 (default), "utf-16" as UTF-16 LE, "binary" as an ArrayBuffer; names ignore case, any other reads UTF-8. Throws for a missing file, outside a resource's code and for a path out of the resource's folder. */
+    /** Reads a file of this resource or a published asset at `@pack/path`: text as UTF-8 (default), "utf-16" as UTF-16 LE, "binary" as an ArrayBuffer; names ignore case, any other reads UTF-8. Returns an empty string or ArrayBuffer for a missing file. Throws outside a resource's code and for a path out of its folder. */
     read(filename: string, encoding: "binary"): ArrayBuffer;
     read(filename: string, encoding?: "utf-8" | "utf-16"): string;
 };
@@ -6140,7 +6142,7 @@ export class PointBlip {
     /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
-    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); true by default. */
+    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
     showCone: boolean;
@@ -6167,6 +6169,7 @@ export class PointBlip {
 }
 
 export class Quaternion {
+    static fromArray(values: number[]): Quaternion;
     /** Creates a quaternion from four numbers, an array, an object with x, y, z, w, or one number for all four; a missing or non-numeric component is 0. `new Quaternion()` is 0, 0, 0, 0, not the identity rotation. */
     constructor(x: number, y: number, z?: number, w?: number);
     constructor(value?: number);
@@ -6223,8 +6226,10 @@ export class RGBA {
     toArray(): [number, number, number, number];
     /** A new RGBA with red and blue swapped: its r holds blue, its b red. */
     toBGRA(): RGBA;
-    /** The colour packed as 0xAABBGGRR (alpha in the high byte, red in the low byte), unsigned 32-bit. Channels outside 0–255 spill into each other. */
+    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA (red in the high byte, alpha in the low byte). */
     toInt(): number;
+    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
+    static fromInt(value: number): RGBA;
     /** Text such as "RGBA{ r: 255, g: 0, b: 0, a: 255 }". */
     toString(): string;
 }
@@ -6391,7 +6396,7 @@ export class RadiusBlip {
     /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
-    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); true by default. */
+    /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
     showCone: boolean;
@@ -6524,6 +6529,21 @@ export class TextLabel {
     readonly valid: boolean;
 }
 
+export interface VarionTimer {
+    readonly id: number;
+    destroy(): void;
+}
+
+export const Timers: {
+    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    getByID(id: number): VarionTimer | null;
+    isValid(timer: VarionTimer | number): boolean;
+    readonly all: VarionTimer[];
+};
+
 export const Utils: {
     /** Throws Error(message), or Error("Assertion failed"), when the value is falsy. */
     assert(assertion: unknown, message?: string): asserts assertion;
@@ -6648,10 +6668,15 @@ export class Vector2 {
     inverse(): Vector2;
     /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
     isInRange(value: { x: number; y: number } | number[], range: number): boolean;
+    /** Tests each component against the range with the range-first form. */
+    isInRange(range: number, value: { x: number; y: number } | number[]): boolean;
+    isInRange(range: number, x: number, y: number): boolean;
     /** The Euclidean length. */
     readonly length: number;
     /** A new Vector2 ratio of the way from this to the other: 0 this, 1 the other; ratio is not clamped. */
     lerp(value: { x: number; y: number } | number[], ratio: number): Vector2;
+    lerp(ratio: number, value: { x: number; y: number } | number[]): Vector2;
+    lerp(ratio: number, x: number, y: number): Vector2;
     /** A new Vector2: this times (x, y), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. */
     mul(x: number, y: number): Vector2;
     mul(value: { x: number; y: number } | number[] | number): Vector2;
@@ -6728,10 +6753,15 @@ export class Vector3 {
     inverse(): Vector3;
     /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
     isInRange(value: Vector3Like | number[], range: number): boolean;
+    /** Tests each component against the range with the range-first form. */
+    isInRange(range: number, value: Vector3Like | number[]): boolean;
+    isInRange(range: number, x: number, y: number, z: number): boolean;
     /** The Euclidean length. */
     readonly length: number;
     /** A new Vector3 ratio of the way from this to the other: 0 this, 1 the other; ratio is not clamped. */
     lerp(value: Vector3Like | number[], ratio: number): Vector3;
+    lerp(ratio: number, value: Vector3Like | number[]): Vector3;
+    lerp(ratio: number, x: number, y: number, z: number): Vector3;
     /** A new Vector3: this times (x, y, z), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. */
     mul(x: number, y: number, z?: number): Vector3;
     mul(value: Vector3Like | number[] | number): Vector3;
@@ -7905,9 +7935,9 @@ export interface VarionEvents {
     consoleCommand(name: string, ...args: string[]): void;
     /** A client created a networked vehicle, ped or object. entityType is 0 for a car, 5 for an object and 6 for a ped. Return false synchronously to cancel creation; the server removes the entity on its owner too. With no verdict within 1 s it goes through. Entity lockdown can reject creation before this event. */
     entityCreating(entity: EntityCreatingInfo): boolean | void;
-    /** An entity entered a colshape. A colshape defaults to playersOnly=false; a checkpoint always tracks players only. */
+    /** An entity entered a colshape or checkpoint. Both default to playersOnly false. Set playersOnly to true to track players only. */
     entityEnterColshape(colshape: Colshape | Checkpoint, entity: Player | Vehicle | NativeVehicle | Ped | NativePed | Object): void;
-    /** An entity left a colshape or a player left a checkpoint. A player who disconnects inside leaves before playerDisconnect. Destroying the colshape or checkpoint emits this event for its occupants while the area is still valid. Destroying a Vehicle, Ped or Object inside does not emit this event. */
+    /** An entity left a colshape or checkpoint. A player who disconnects inside leaves before playerDisconnect. Destroying the colshape or checkpoint emits this event for its occupants while the area is still valid. Destroying a Vehicle, Ped or Object inside does not emit this event. */
     entityLeaveColshape(colshape: Colshape | Checkpoint, entity: Player | Vehicle | NativeVehicle | Ped | NativePed | Object): void;
     /** GTA on the reporting player cannot show the entity model. reason is not-in-game, wrong-type or not-loaded (the model did not load within 15 s). The server emits it once per player, entity instance and model. Stream-in of the same instance does not repeat it. For the reporting player’s own model, entity and player are the same Player. The event does not change the assigned model. */
     entityModelMissing(entity: Player | Vehicle | Ped | Object, player: Player, model: number, reason: "not-in-game" | "wrong-type" | "not-loaded"): void;
@@ -8023,7 +8053,7 @@ export interface VarionEvents {
     vehicleHorn(vehicle: Vehicle, player: Player, state: boolean): boolean | void;
     /** A Vehicle or NativeVehicle turned its siren on or off. state is true when the siren is on. */
     vehicleSiren(vehicle: Vehicle | NativeVehicle, state: boolean): void;
-    /** A voice state change. Reports 2 once the JavaScript resource host is ready. The shutdown notification with 0 can be missed. Use resourceStop to clean up a resource. */
+    /** When the JavaScript resource host is ready, the server emits VoiceConnectionState.Connected (2). On graceful shutdown after that, it emits VoiceConnectionState.Disconnected (0) before resourceStop. Close connections and files in resourceStop. */
     voiceConnection(state: number): void;
     /** The server received a weapon hit. Return false synchronously to cancel it or a number to set its damage. source and sourceEntity are the same Player. target can be null for a reported hit on an entity scripts do not know. A hit applied locally in GTA can occur without this event. shot contains the measured distance to the target and whether GTA reported a bullet. If so, it also contains the bullet age and distances from shooter to bullet start and target to bullet path. */
     weaponDamage(source: Player, target: Player | Ped | NativeVehicle | NativePed | null, weaponHash: number, damage: number, offset: Vector3, bodyPart: number, sourceEntity: Player, shot: WeaponDamageShot | null): number | boolean | void;
@@ -8075,10 +8105,10 @@ declare const varion: {
     console: typeof console;
     /** An area blip of width × height metres (100 each when missing) centred on the point; color is a BlipColor, dimension 0 by default. Removed when the resource stops. */
     createAreaBlip(x: number, y: number, z: number, width: number, height: number, color?: number, dimension?: number): AreaBlip;
-    /** A blip of the calling resource, removed when it stops: kind "radius" makes a RadiusBlip, "area" an AreaBlip, anything else a PointBlip. By default sprite 1, colour 0, scale 1, short-range and in dimension 0 (-2147483648: every dimension), and every player sees it; with global false only its targets do. */
+    /** A blip of the calling resource, removed when it stops: kind "radius" makes a RadiusBlip, "area" an AreaBlip, anything else a PointBlip. By default sprite 1, colour 0, scale 1, shortRange false and in dimension 0 (-2147483648: every dimension), and every player sees it; with global false only its targets do. */
     createBlip(options: BlipOptions): PointBlip | RadiusBlip | AreaBlip;
     /** A checkpoint: by default CheckpointType 0, radius 2 m, height 1 m, colour 255, 200, 0, 180, visible, dimension 0. It is also a colshape: entering and leaving it fire entityEnterColshape and entityLeaveColshape. */
-    createCheckpoint(options: { pos?: Vector3Like; x?: number; y?: number; z?: number; type?: number; radius?: number; height?: number; color?: RGBALike; streamingDistance?: number; visible?: boolean; dimension?: number; [option: string]: any }): Checkpoint;
+    createCheckpoint(options: { pos?: Vector3Like; x?: number; y?: number; z?: number; type?: number; radius?: number; height?: number; color?: RGBALike; streamingDistance?: number; visible?: boolean; dimension?: number; playersOnly?: boolean; [option: string]: any }): Checkpoint;
     /** A colshape of that kind, matched without regard to case and handed to the server in lower case (a sphere by default and for an unknown kind): radius 2, half sizes 1, height 2, minZ 0, maxZ 2, dimension 0 unless given. It reports every entity kind unless playersOnly is true. */
     createColshape(options: { kind?: "sphere" | "box" | "cylinder" | "circle" | "rectangle" | "polygon"; pos?: Vector3Like; x?: number; y?: number; z?: number; radius?: number; halfX?: number; halfY?: number; halfZ?: number; height?: number; minZ?: number; maxZ?: number; points?: ({ x: number; y: number } | number)[]; playersOnly?: boolean; dimension?: number; [option: string]: any }): ColshapeSphere | ColshapeBox | ColshapeCylinder | ColshapeCircle | ColshapeRectangle | ColshapePolygon;
     /** A box centred on the point with half sizes along x, y and z in metres (1 for a missing one); dimension 0 by default. */
@@ -8297,17 +8327,17 @@ declare const varion: {
     /** Removes the RPC handler of that name if this resource registered it (with a handler: only if it is that one). There is one handler per name. */
     offRpc<K extends string>(rpcName: K, handler?: (player: Player, ...args: CustomEventArgs<ICustomClientServerRpc, K>) => CustomRpcResult<ICustomClientServerRpc, K> | Promise<CustomRpcResult<ICustomClientServerRpc, K>>): void;
     /** Calls the handler on each such event, from the server or varion.emit; on(handler) gets every event a script emits (not the built-in ones), its name first. It runs only while its resource runs and goes when it stops, a throw in it is logged, and registering outside a resource's code throws. */
-    on<E extends VarionEventName>(event: E, handler: VarionEventHandler<E>): void;
-    on(handler: (event: string, ...args: any[]) => void): void;
+    on<E extends VarionEventName>(event: E, handler: VarionEventHandler<E>): VarionEventHandle;
+    on(handler: (event: string, ...args: any[]) => void): VarionEventHandle;
     /** As on, but the handler is removed before its first call. */
-    once<E extends VarionEventName>(event: E, handler: VarionEventHandler<E>): void;
-    once(handler: (event: string, ...args: any[]) => void): void;
+    once<E extends VarionEventName>(event: E, handler: VarionEventHandler<E>): VarionEventHandle;
+    once(handler: (event: string, ...args: any[]) => void): VarionEventHandle;
     /** As onClient, but the handler is removed after its first call. Throws outside a resource's code; a non-function handler is ignored. */
-    onceClient<K extends string>(eventName: K, handler: (player: Player, ...args: CustomEventArgs<ICustomClientServerEvent, K>) => void): void;
-    onceClient(handler: (eventName: string, player: Player, ...args: any[]) => void): void;
+    onceClient<K extends string>(eventName: K, handler: (player: Player, ...args: CustomEventArgs<ICustomClientServerEvent, K>) => void): VarionEventHandle;
+    onceClient(handler: (eventName: string, player: Player, ...args: any[]) => void): VarionEventHandle;
     /** Calls the handler with the sending player and the arguments when a client sends the event (emitServer there); onClient(handler) gets every client event, its name first. Entity references arrive as this server's objects (null where it has none), a byte array (MValue.byteArray there) as an ArrayBuffer; registering outside a resource's code throws. */
-    onClient<K extends string>(eventName: K, handler: (player: Player, ...args: CustomEventArgs<ICustomClientServerEvent, K>) => void): void;
-    onClient(handler: (eventName: string, player: Player, ...args: any[]) => void): void;
+    onClient<K extends string>(eventName: K, handler: (player: Player, ...args: CustomEventArgs<ICustomClientServerEvent, K>) => void): VarionEventHandle;
+    onClient(handler: (eventName: string, player: Player, ...args: any[]) => void): VarionEventHandle;
     /** The handler's result (or the value its Promise resolves to) is the client's answer; a throw, or a returned Error, rejects the client's callServer with its message. One handler per name: a second throws while the first's resource runs. */
     onRpc<K extends string>(rpcName: K, handler: (player: Player, ...args: CustomEventArgs<ICustomClientServerRpc, K>) => CustomRpcResult<ICustomClientServerRpc, K> | Promise<CustomRpcResult<ICustomClientServerRpc, K>>): void;
     Ped: typeof Ped;
@@ -8428,6 +8458,7 @@ declare const varion: {
     /** Removes a Rayfire target that registerRayfireTarget made, with its state. Throws for a bad name, position or dimension. */
     unregisterRayfireTarget(exactName: string, position: Vector3Like, dimension?: number): void;
     Utils: typeof Utils;
+    Timers: typeof Timers;
     Vector2: typeof Vector2;
     Vector3: typeof Vector3;
     Vehicle: typeof Vehicle;

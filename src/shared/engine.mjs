@@ -337,7 +337,7 @@ export class EngineStore {
   async fetch({ version, channel, dir, exe }) {
     const base = `${this.cdn}/Varion-Server/${channel}/${version}`;
     this.log?.info(
-      t('engine {version} ({channel}): downloading from {url}', { version, channel, url: base }),
+      t('engine {version} ({channel}): downloading', { version, channel }),
       { version, channel, url: base },
       'engine-download',
     );

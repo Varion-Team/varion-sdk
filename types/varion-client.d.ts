@@ -6776,6 +6776,7 @@ export class Profiler {
 }
 
 export class Quaternion {
+    static fromArray(values: number[]): Quaternion;
     /** Creates a quaternion from four numbers, an array, an object with x, y, z, w, or one number for all four; a missing or non-numeric component is 0. `new Quaternion()` is 0, 0, 0, 0, not the identity rotation. */
     constructor(x: number, y: number, z?: number, w?: number);
     constructor(value?: number);
@@ -6832,8 +6833,10 @@ export class RGBA {
     toArray(): [number, number, number, number];
     /** A new RGBA with r and b swapped. */
     toBGRA(): RGBA;
-    /** The colour as an unsigned 32-bit number 0xAABBGGRR (r in the lowest byte). */
+    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA (red in the high byte, alpha in the low byte). */
     toInt(): number;
+    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
+    static fromInt(value: number): RGBA;
     /** Text of the form "RGBA{ r: 255, g: 0, b: 0, a: 255 }". */
     toString(): string;
 }
@@ -7338,6 +7341,21 @@ export const TextLabelAlignment: {
     readonly Right: any;
 };
 
+export interface VarionTimer {
+    readonly id: number;
+    destroy(): void;
+}
+
+export const Timers: {
+    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    getByID(id: number): VarionTimer | null;
+    isValid(timer: VarionTimer | number): boolean;
+    readonly all: VarionTimer[];
+};
+
 export const Utils: {
     /** a + b component-wise, as a plain object; a missing or non-numeric component counts as 0. */
     add(a: Vector3Like, b: Vector3Like): Vector3Like;
@@ -7568,13 +7586,17 @@ export class Vector2 {
     /** The sum with the argument, component-wise, as a new Vector2. The argument is x, y; an array; an object with x, y; or one number for both; a non-numeric component counts as 0. */
     add(x: number, y: number): Vector2;
     add(value: Vector2Like | number[] | number): Vector2;
-    /** The angle to the other vector in radians, 0..π; 0 when either has length 0. Only the first argument is read: an object, an array or one number for both components. */
+    /** The angle to the other vector in radians, 0..π, or 0 when either has length 0. Accepts x, y, a vector, an array or one number for both components. */
+    angleTo(x: number, y: number): number;
     angleTo(value: Vector2Like | number[] | number): number;
     /** angleTo in degrees, 0..180. */
+    angleToDegrees(x: number, y: number): number;
     angleToDegrees(value: Vector2Like | number[] | number): number;
-    /** The distance to the point. Only the first argument is read (an object, an array or one number for both components), so distanceTo(x, y) uses x for both. */
+    /** The distance to the point. Accepts x, y, a vector, an array or one number for both components. */
+    distanceTo(x: number, y: number): number;
     distanceTo(value: Vector2Like | number[] | number): number;
-    /** The squared distance to the point; the argument is read as distanceTo reads it. */
+    /** The squared distance to the point. Accepts the same arguments as distanceTo. */
+    distanceToSquared(x: number, y: number): number;
     distanceToSquared(value: Vector2Like | number[] | number): number;
     /** A new Vector2: this divided by (x, y), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. A zero divisor component throws an Error "Division by zero". */
     div(x: number, y: number): Vector2;
@@ -7586,10 +7608,15 @@ export class Vector2 {
     inverse(): Vector2;
     /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
     isInRange(value: Vector2Like | number[] | number, range: number): boolean;
+    /** Tests each component against the range with the range-first form. */
+    isInRange(range: number, value: Vector2Like | number[]): boolean;
+    isInRange(range: number, x: number, y: number): boolean;
     /** Its length, Math.hypot(x, y). */
     readonly length: number;
     /** this + (value - this) * ratio as a new Vector2; ratio is not clamped. */
     lerp(value: Vector2Like | number[] | number, ratio: number): Vector2;
+    lerp(ratio: number, value: Vector2Like | number[]): Vector2;
+    lerp(ratio: number, x: number, y: number): Vector2;
     /** This multiplied by the argument, component-wise, as a new Vector2 (one number scales the vector). The argument is x, y; an array; an object with x, y; or one number for both. */
     mul(x: number, y: number): Vector2;
     mul(value: Vector2Like | number[] | number): Vector2;
@@ -7645,16 +7672,20 @@ export class Vector3 {
     /** The sum with the argument, component-wise, as a new Vector3. The argument is x, y, z; an array; an object with x, y, z; or one number for all three; a non-numeric component counts as 0. */
     add(x: number, y: number, z: number): Vector3;
     add(value: Vector3Like | number[] | number): Vector3;
-    /** The angle to the other vector in radians, 0..π; 0 when either has length 0. Only the first argument is read: an object, an array or one number for all components. */
+    /** The angle to the other vector in radians, 0..π, or 0 when either has length 0. Accepts x, y, z, a vector, an array or one number for all components. */
+    angleTo(x: number, y: number, z: number): number;
     angleTo(value: Vector3Like | number[] | number): number;
     /** angleTo in degrees, 0..180. */
+    angleToDegrees(x: number, y: number, z: number): number;
     angleToDegrees(value: Vector3Like | number[] | number): number;
     /** The cross product of this vector and the argument as a new Vector3. The argument is x, y, z; an array; an object with x, y, z; or one number for all three. */
     cross(x: number, y: number, z: number): Vector3;
     cross(value: Vector3Like | number[] | number): Vector3;
-    /** The distance to the point. Only the first argument is read (an object, an array or one number for all components), so distanceTo(x, y, z) uses x for all three. */
+    /** The distance to the point. Accepts x, y, z, a vector, an array or one number for all components. */
+    distanceTo(x: number, y: number, z: number): number;
     distanceTo(value: Vector3Like | number[] | number): number;
-    /** The squared distance to the point; the argument is read as distanceTo reads it. */
+    /** The squared distance to the point. Accepts the same arguments as distanceTo. */
+    distanceToSquared(x: number, y: number, z: number): number;
     distanceToSquared(value: Vector3Like | number[] | number): number;
     /** A new Vector3: this divided by (x, y, z), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. A zero divisor component throws an Error "Division by zero". */
     div(x: number, y: number, z: number): Vector3;
@@ -7666,10 +7697,15 @@ export class Vector3 {
     inverse(): Vector3;
     /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
     isInRange(value: Vector3Like | number[] | number, range: number): boolean;
+    /** Tests each component against the range with the range-first form. */
+    isInRange(range: number, value: Vector3Like | number[]): boolean;
+    isInRange(range: number, x: number, y: number, z: number): boolean;
     /** Its length, Math.hypot(x, y, z). */
     readonly length: number;
     /** this + (value - this) * ratio as a new Vector3; ratio is not clamped. */
     lerp(value: Vector3Like | number[] | number, ratio: number): Vector3;
+    lerp(ratio: number, value: Vector3Like | number[]): Vector3;
+    lerp(ratio: number, x: number, y: number, z: number): Vector3;
     /** This multiplied by the argument, component-wise, as a new Vector3 (one number scales the vector). The argument is x, y, z; an array; an object with x, y, z; or one number for all three. */
     mul(x: number, y: number, z: number): Vector3;
     mul(value: Vector3Like | number[] | number): Vector3;
@@ -9333,7 +9369,7 @@ declare const varion: {
     muteInput(muted?: boolean): void;
     MValue: typeof MValue;
     natives: typeof natives;
-    /** Calls callback once, on the next frame; clearNextTick with the returned id cancels it. A callback that is not a function throws a TypeError. */
+    /** Calls callback once on the next frame. When scheduled inside a timer callback, it can run later in the same frame. Cancel it with clearNextTick using the returned id. */
     nextTick(callback: () => void): number;
     Object: typeof Object;
     /** Removes the handler from that local event: every registration of it this resource made with on or once. off(handler) removes one added with on(handler). Without a handler nothing is removed. */
@@ -9505,6 +9541,7 @@ declare const varion: {
     /** Clip context: Varion records no clips, so it changes nothing; anything but an object throws a TypeError. */
     updateClipContext(context: Record<string, string>): void;
     Utils: typeof Utils;
+    Timers: typeof Timers;
     Vector2: typeof Vector2;
     Vector3: typeof Vector3;
     Vehicle: typeof Vehicle;

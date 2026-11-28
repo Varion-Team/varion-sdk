@@ -125,8 +125,7 @@ export default {
     'движок {version} в {dir} не прошёл проверку ({reason}) и занят: останови серверы на нём',
   'engine {version} failed its check ({reason}); moved to {aside}, downloading it again':
     'движок {version} не прошёл проверку ({reason}); копия отложена в {aside}, скачиваю заново',
-  'engine {version} ({channel}): downloading from {url}':
-    'движок {version} ({channel}): скачиваю с {url}',
+  'engine {version} ({channel}): downloading': 'скачиваю движок {version} ({channel})',
   'engine manifest': 'манифест движка',
   'engine manifest signature': 'подпись манифеста движка',
   'the signature of the engine {version} manifest does not match the Varion release key: the package is not installed':
