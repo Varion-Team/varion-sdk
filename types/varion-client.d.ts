@@ -66,7 +66,7 @@ export interface WebViewOptions {
     headers?: { [name: string]: string };
     /** The page is a rectangle in the world, not on the screen; what is left out is 1.6 by 0.9 metres at the origin. */
     world?: Partial<WebViewWorld>;
-    /** Experimental world-only paint rate (integer 1–59) after 250 ms out of range, fully behind the camera, or while an attached entity is unavailable. The view resumes 60 FPS when it can be seen again. Omit to keep the regular cadence. */
+    /** When an inactive world WebView can reduce its paint rate, use this integer from 1 to 59 FPS. Omit to keep the regular cadence. */
     worldIdleFrameRate?: number;
     /** With targetTexture: the page is shown on that texture of the model (its name or hash), on every object of the model. */
     drawable?: number | string;
@@ -206,6 +206,12 @@ export interface ConsoleCommandOptions {
     /** "everyone" (the default), or "developer": only for a player who has the developer's console. */
     access?: "everyone" | "developer";
 }
+export interface VarionTimer {
+    readonly id: number;
+    destroy(): void;
+}
+export interface RaycastOptions { flags?: number; optionFlags?: number; ignoreEntity?: Entity | null; timeoutMs?: number; }
+export interface RaycastHit { pos: Vector3; normal: Vector3; entity: Entity | null; scriptID: number; }
 
 export class AreaBlip {
     /** Creates an area blip of `width` × `height` metres around x, y, z, only for this client, in dimension 0; non-numeric values and negative sizes count as 0. GTA's blip appears asynchronously (`waitForSpawn()`). */
@@ -6776,12 +6782,12 @@ export class Profiler {
 }
 
 export class Quaternion {
-    static fromArray(values: number[]): Quaternion;
     /** Creates a quaternion from four numbers, an array, an object with x, y, z, w, or one number for all four; a missing or non-numeric component is 0. `new Quaternion()` is 0, 0, 0, 0, not the identity rotation. */
     constructor(x: number, y: number, z?: number, w?: number);
     constructor(value?: number);
     constructor(xyzw: number[]);
     constructor(q: { x: number; y: number; z: number; w: number });
+    static fromArray(values: number[]): Quaternion;
     /** Quaternion(1, 1, 1, 1): every component 1, as Vector3.one; the identity rotation is (0, 0, 0, 1). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly one: Quaternion;
     /** Quaternion(0, 0, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
@@ -6813,6 +6819,8 @@ export class RGBA {
     static readonly blue: RGBA;
     /** RGBA(0, 0, 0, 0), fully transparent. A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly clear: RGBA;
+    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
+    static fromInt(value: number): RGBA;
     /** RGBA(0, 255, 0, 255). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly green: RGBA;
     /** RGBA(255, 0, 0, 255). A new instance on every read; assigning the constant itself throws in strict code. */
@@ -6833,10 +6841,8 @@ export class RGBA {
     toArray(): [number, number, number, number];
     /** A new RGBA with r and b swapped. */
     toBGRA(): RGBA;
-    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA (red in the high byte, alpha in the low byte). */
+    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA, with red in the high byte and alpha in the low byte. */
     toInt(): number;
-    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
-    static fromInt(value: number): RGBA;
     /** Text of the form "RGBA{ r: 255, g: 0, b: 0, a: 255 }". */
     toString(): string;
 }
@@ -7248,6 +7254,11 @@ export class RmlElement {
     readonly zIndex: number;
 }
 
+export const Seat: {
+    readonly "1": any;
+    readonly Driver: 1;
+};
+
 export const StatName: {
     readonly Flying: any;
     readonly LungCapacity: any;
@@ -7341,19 +7352,14 @@ export const TextLabelAlignment: {
     readonly Right: any;
 };
 
-export interface VarionTimer {
-    readonly id: number;
-    destroy(): void;
-}
-
 export const Timers: {
-    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
-    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
-    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    readonly all: VarionTimer[];
     everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
     getByID(id: number): VarionTimer | null;
     isValid(timer: VarionTimer | number): boolean;
-    readonly all: VarionTimer[];
+    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
 };
 
 export const Utils: {
@@ -7569,6 +7575,8 @@ export class Vector2 {
     constructor(v: Vector2Like);
     /** Vector2(0, -1). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly down: Vector2;
+    static fromArray(values: readonly number[]): Vector2;
+    static fromObject(value: { x: number; y: number }): Vector2;
     /** Vector2(-1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly left: Vector2;
     /** Vector2(-Infinity, -Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
@@ -7606,13 +7614,13 @@ export class Vector2 {
     dot(value: Vector2Like | number[] | number): number;
     /** (1 / x, 1 / y) as a new Vector2 (1 / 0 is Infinity). */
     inverse(): Vector2;
-    /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
+    /** The range-first overload checks each axis. The value-first overload checks Euclidean distance. */
     isInRange(value: Vector2Like | number[] | number, range: number): boolean;
-    /** Tests each component against the range with the range-first form. */
     isInRange(range: number, value: Vector2Like | number[]): boolean;
     isInRange(range: number, x: number, y: number): boolean;
     /** Its length, Math.hypot(x, y). */
     readonly length: number;
+    readonly lengthSquared: number;
     /** this + (value - this) * ratio as a new Vector2; ratio is not clamped. */
     lerp(value: Vector2Like | number[] | number, ratio: number): Vector2;
     lerp(ratio: number, value: Vector2Like | number[]): Vector2;
@@ -7624,6 +7632,7 @@ export class Vector2 {
     negative(): Vector2;
     /** A new Vector2 of length 1 in the same direction; for a zero vector, a new zero vector. */
     normalize(): Vector2;
+    readonly normalized: Vector2;
     /** The difference with the argument, component-wise, as a new Vector2. The argument is x, y; an array; an object with x, y; or one number for both; a non-numeric component counts as 0. */
     sub(x: number, y: number): Vector2;
     sub(value: Vector2Like | number[] | number): Vector2;
@@ -7655,6 +7664,8 @@ export class Vector3 {
     static readonly down: Vector3;
     /** Vector3(0, 1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly forward: Vector3;
+    static fromArray(values: readonly number[]): Vector3;
+    static fromObject(value: Vector3Like): Vector3;
     /** Vector3(-1, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
     static readonly left: Vector3;
     /** Vector3(-Infinity, -Infinity, -Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
@@ -7695,13 +7706,13 @@ export class Vector3 {
     dot(value: Vector3Like | number[] | number): number;
     /** (1 / x, 1 / y, 1 / z) as a new Vector3 (1 / 0 is Infinity). */
     inverse(): Vector3;
-    /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
+    /** The range-first overload checks each axis. The value-first overload checks Euclidean distance. */
     isInRange(value: Vector3Like | number[] | number, range: number): boolean;
-    /** Tests each component against the range with the range-first form. */
     isInRange(range: number, value: Vector3Like | number[]): boolean;
     isInRange(range: number, x: number, y: number, z: number): boolean;
     /** Its length, Math.hypot(x, y, z). */
     readonly length: number;
+    readonly lengthSquared: number;
     /** this + (value - this) * ratio as a new Vector3; ratio is not clamped. */
     lerp(value: Vector3Like | number[] | number, ratio: number): Vector3;
     lerp(ratio: number, value: Vector3Like | number[]): Vector3;
@@ -7713,6 +7724,7 @@ export class Vector3 {
     negative(): Vector3;
     /** A new Vector3 of length 1 in the same direction; for a zero vector, a new zero vector. */
     normalize(): Vector3;
+    readonly normalized: Vector3;
     /** The difference with the argument, component-wise, as a new Vector3. The argument is x, y, z; an array; an object with x, y, z; or one number for all three; a non-numeric component counts as 0. */
     sub(x: number, y: number, z: number): Vector3;
     sub(value: Vector3Like | number[] | number): Vector3;
@@ -9415,6 +9427,8 @@ declare const varion: {
     Profiler: typeof Profiler;
     Quaternion: typeof Quaternion;
     RadiusBlip: typeof RadiusBlip;
+    /** Traces a line in world coordinates using GTA collision. Resolves to null when nothing is hit. */
+    raycast(from: Vector3Like, to: Vector3Like, options?: RaycastOptions): Promise<RaycastHit | null>;
     /** Reads a text file: "cache:<path>" or "<path>" in this server's script-files folder, "resource:<name>/<path>" in a loaded client resource. Rejects with the reason ("invalid_path", "unknown_resource" ...) or after 8 s; encoding is not used. */
     readFile(path: string, encoding?: string): Promise<string>;
     /** Takes back a label varion.addGxtText set, by name or hash: GTA shows its own text again. An empty label throws. */
@@ -9456,6 +9470,7 @@ declare const varion: {
     screenToWorldAsync(point: { x: number; y: number }, depth?: number): Promise<{ x: number; y: number; z: number; hit: boolean }>;
     /** The same as version: the version of this client, such as "1.0.83". */
     sdkVersion: string;
+    Seat: typeof Seat;
     /** true: the view stays where the camera on screen is (a script camera is put there) whatever the player does, and GTA's look controls are off; false: the camera that had the screen before (a script's own, or the gameplay camera) gets it back. The end of the session unfreezes it. */
     setCamFrozen(state: boolean): void;
     /** Turns a varion.ConfigFlag on or off for this client; GTA follows from the next frame, and when the session ends every flag goes back to GTA's own behaviour. An unknown name does nothing. DISABLE_AUTO_WEAPON_SWAP: the local player keeps an empty weapon in hand instead of GTA switching to another (the weapon picked on entering a vehicle is GTA's). DISABLE_PED_PROP_KNOCK_OFF: a melee attack no longer knocks a ped's hat or glasses off. DISABLE_IDLE_CAMERA: no cinematic idle camera, on foot or in a vehicle (where GTA starts it only for a passenger). DISABLE_VEHICLE_ENGINE_SHUTDOWN_ON_LEAVE: getting out leaves the engine running. DISABLE_SP_ENTER_VEHICLE_CLIPSET (true by default, as GTA in a network game): false gives a ped whose personality is not male (mp_f_freemode_01, for one) the single-player enter animations where the entry point has them; a male ped enters the same way either way. FORCE_RENDER_SNOW: snow on the ground in any weather. FORCE_HIDE_NIGHT_PROPS / FORCE_SHOW_NIGHT_PROPS: the models GTA shows by the hour (night lights, signs) hidden or shown at any hour, hide winning. DISABLE_EMISSIVE_LIGHTS_RENDERING: lit windows and glowing signs dark (street and vehicle lights stay). FORCE_VEHICLE_TYRE_BURST: a hit that does no damage still bursts a tyre. SWAP_ALLOW_HEAD_PROP_IN_VEHICLE_FLAG: a hat GTA takes off when a ped gets into a vehicle stays on, and ped reset flag 337, which keeps such a hat on in GTA, takes it off instead. */
@@ -9528,6 +9543,7 @@ declare const varion: {
     time(name?: string): void;
     /** Ends that timer, logs "<name>: <ms>ms" and returns the elapsed milliseconds; for a name that was not started it returns 0 and logs nothing. */
     timeEnd(name?: string): number;
+    Timers: typeof Timers;
     /** false stops push-to-talk and gameControlsOnly Keybinds and, while a WebView is visible, takes keyboard and mouse from GTA; true gives them back. The state is kept per resource: the controls are on only while no resource has turned them off, so one resource's true does not undo another's false, and a resource that stops gives back what it turned off. A visible WebView with focus also turns them off; one that shows, hides or loses focus does not undo a script's false. */
     toggleGameControls(state: boolean): void;
     /** Sets the flag rmlControlsEnabled reads. While it is true and an RmlDocument is shown, RmlUi gets the mouse (showCursor shows the pointer) and, while one of its elements has the focus and no WebView does, the keyboard. true also turns the game controls off (toggleGameControls(false)); false turns them back on if this turned them off, and leaves controls a script turned off itself. */
@@ -9541,7 +9557,6 @@ declare const varion: {
     /** Clip context: Varion records no clips, so it changes nothing; anything but an object throws a TypeError. */
     updateClipContext(context: Record<string, string>): void;
     Utils: typeof Utils;
-    Timers: typeof Timers;
     Vector2: typeof Vector2;
     Vector3: typeof Vector3;
     Vehicle: typeof Vehicle;

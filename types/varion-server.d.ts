@@ -125,8 +125,6 @@ export interface EntityCreatingInfo {
     readonly pos: Vector3;
 }
 /** Handler of event E: typed for the documented events and the keys of ICustomEmitEvent, any arguments for the rest. */
-export interface VarionEventHandle { destroy(): void; }
-
 export type VarionEventHandler<E extends string> =
     E extends keyof VarionEvents ? VarionEvents[E] :
     E extends keyof ICustomEmitEvent ? ICustomEmitEvent[E] : (...args: any[]) => void;
@@ -294,6 +292,13 @@ export interface ResourceLicense {
     on(event: "change", handler: (license: ResourceLicense) => void): this;
     off(event: "change", handler: (license: ResourceLicense) => void): this;
 }
+export interface VarionEventHandle { destroy(): void; }
+export interface VarionTimer {
+    readonly id: number;
+    destroy(): void;
+}
+export interface WorldDateTime { year: number; month: number; day: number; hour: number; minute: number; second?: number; }
+export interface WorldClock extends WorldDateTime { second: number; millisecond: number; clockRate: number; }
 
 export const AmmoSpecialType: {
     readonly "0": any;
@@ -4763,7 +4768,7 @@ export class Object {
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the object is valid again; A repeated call while removal is pending resolves false. After successful removal, another call throws Invalid base object. */
+    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the object is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
     destroy(): Promise<boolean>;
     /** Detaches it and resolves true once the server started the detach; false when it was not attached on the server or is invalid. On true this host's record (attached, attachedTo) clears; rejects when the server does not answer in 5 s. */
     detach(): Promise<boolean>;
@@ -4900,7 +4905,7 @@ export class Ped {
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the ped is valid again; A repeated call while removal is pending resolves false. After successful removal, another call throws Invalid base object. A native NPC resolves as destroyNativePed. */
+    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the ped is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. A native NPC resolves as destroyNativePed. */
     destroy(): Promise<boolean>;
     /** Detaches it and resolves true once the server started the detach; false when it was not attached on the server or is invalid. On true this host's record (attached, attachedTo) clears; rejects when the server does not answer in 5 s. */
     detach(): Promise<boolean>;
@@ -5930,8 +5935,9 @@ export class Player {
     setClothes(component: number, drawable: number, texture?: number, palette?: number): boolean;
     /** As setClothes, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setClothesByCollection(component: number, collection: string, drawable: number, texture?: number, palette?: number): boolean;
-    /** Sends a date and time to this player's client only: day 0–30 and month 0–11 (both from 0: 0 is the 1st, 0 is January), year 1–9999, values truncated; an invalid date is ignored. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
+    /** With named fields day and month both start at 1 and an invalid date or time throws RangeError. Sends a date and time to this player's client only. With positional arguments, day 0–30 and month 0–11 (both from 0: 0 is the 1st, 0 is January), year 1–9999, values truncated; an invalid date is ignored. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     setDateTime(day: number, month: number, year: number, hour: number, minute: number, second?: number): void;
+    setDateTime(date: WorldDateTime): void;
     /** As setClothes (palette 2 by default), with the drawable counted inside the DLC collection whose hash is dlc (a number, not 0); returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setDlcClothes(dlc: number, component: number, drawable: number, texture?: number, palette?: number): boolean;
     /** As setProp, with the drawable counted inside the DLC collection whose hash is dlc (a number, not 0); returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
@@ -5955,6 +5961,8 @@ export class Player {
     /** Warps into the seat (1 = driver). A Vehicle: at once; throws for an invalid vehicle or a seat outside 1..32. A NativeVehicle: SET_PED_INTO_VEHICLE on the player's own client: the RPC native goes to the ped's owner (seats 1..17); the outcome is what its GTA made of it, "not-found" while a car the server made has no owner yet. */
     setIntoVehicle(vehicle: Vehicle, seat?: number): void;
     setIntoVehicle(vehicle: NativeVehicle, seat?: number): Promise<NativeVehicleCommandOutcome>;
+    /** Waits for a native vehicle to stream to this player and confirms the requested seat. Defaults to 3000 ms. */
+    setIntoVehicleWhenReady(vehicle: NativeVehicle, seat?: number, timeoutMs?: number): Promise<NativeVehicleCommandOutcome | "timeout" | "player-left" | "dimension-changed" | "resource-stopped">;
     /** Data only this player's client gets (getLocalMeta there); localMetaChange fires here on a change. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent and for a player who left; before playerReady it waits and is sent then, in call order. */
     setLocalMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerLocalMeta, K, any>): void;
     setLocalMeta(values: CustomMetaValues<ICustomPlayerLocalMeta, any>): void;
@@ -6169,12 +6177,12 @@ export class PointBlip {
 }
 
 export class Quaternion {
-    static fromArray(values: number[]): Quaternion;
     /** Creates a quaternion from four numbers, an array, an object with x, y, z, w, or one number for all four; a missing or non-numeric component is 0. `new Quaternion()` is 0, 0, 0, 0, not the identity rotation. */
     constructor(x: number, y: number, z?: number, w?: number);
     constructor(value?: number);
     constructor(xyzw: number[]);
     constructor(q: { x: number; y: number; z: number; w: number });
+    static fromArray(values: number[]): Quaternion;
     /** (1, 1, 1, 1): every component 1, as Vector3.one, not the identity rotation (0, 0, 0, 1). A new Quaternion on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly one: Quaternion;
     /** (0, 0, 0, 0) as a new Quaternion on every read, so changing it affects nothing else; the property itself is read-only. */
@@ -6206,6 +6214,8 @@ export class RGBA {
     static readonly blue: RGBA;
     /** (0, 0, 0, 0) as a new RGBA on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly clear: RGBA;
+    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
+    static fromInt(value: number): RGBA;
     /** (0, 255, 0, 255) as a new RGBA on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly green: RGBA;
     /** (255, 0, 0, 255) as a new RGBA on every read, so changing it affects nothing else; the property itself is read-only. */
@@ -6226,10 +6236,8 @@ export class RGBA {
     toArray(): [number, number, number, number];
     /** A new RGBA with red and blue swapped: its r holds blue, its b red. */
     toBGRA(): RGBA;
-    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA (red in the high byte, alpha in the low byte). */
+    /** The colour packed as a signed 32-bit integer 0xRRGGBBAA, with red in the high byte and alpha in the low byte. */
     toInt(): number;
-    /** Unpacks the red, green, blue and alpha bytes of a 32-bit 0xRRGGBBAA colour. */
-    static fromInt(value: number): RGBA;
     /** Text such as "RGBA{ r: 255, g: 0, b: 0, a: 255 }". */
     toString(): string;
 }
@@ -6426,7 +6434,7 @@ export class Resource {
     private constructor();
     /** A new snapshot of every resource the server knows, started or not (as getAllResources). */
     static readonly all: Resource[];
-    /** The resource whose code is running, as a new snapshot on each read (name, path, main, a copy of its config, started, exports, dependencies, dependants); null outside a resource's code. */
+    /** The resource whose code is running, as the same handle while the resource stays loaded; null outside a resource's code. */
     static readonly current: Resource;
     /** A new snapshot of the resource of that name (name, path, main, type, a copy of its config, started, exports, dependencies, dependants); null for an unknown one. */
     static get(resourceName: string): Resource | null;
@@ -6448,7 +6456,7 @@ export class Resource {
     readonly name: string;
     /** optional-permissions from its [config] table as Permission numbers, as requiredPermissions; [] without one. Informational only: neither the server nor the client asks a player for these or checks them. */
     readonly optionalPermissions: number[];
-    /** The absolute path to the resource folder on this server, captured in the snapshot. */
+    /** The absolute path of the resource's folder on the server; a field of the snapshot, so assigning it changes nothing else. */
     readonly path: string;
     /** required-permissions from its [config] table as Permission numbers: 'Screen Capture' 1, 'WebRTC' 2, 'Clipboard Access' 3, 'Extended Voice API' 4, any other name 0; [] without one. Informational only: neither the server nor the client asks a player for these or checks them; a client script asks with requestPermission. */
     readonly requiredPermissions: number[];
@@ -6460,6 +6468,11 @@ export class Resource {
     readonly valid: boolean;
 }
 
+export const Seat: {
+    readonly "1": any;
+    readonly Driver: 1;
+};
+
 export const SortOrderEnum: {
     readonly Ascending: any;
     readonly Descending: any;
@@ -6467,8 +6480,8 @@ export const SortOrderEnum: {
 };
 
 export class TextLabel {
-    /** Creates a world text label with the same options as varion.createTextLabel. Passing a non-object value other than null or undefined throws TypeError. The label is visible to players according to its dimension, 0 by default. */
-    constructor(options?: { text?: string; pos?: Vector3Like; x?: number; y?: number; z?: number; scale?: number; font?: number; color?: RGBALike; outline?: boolean; dimension?: number; [option: string]: any } | null);
+    /** Creates a text label: `new TextLabel(options)` is `varion.createTextLabel(options)` (`text`, `pos`, `scale`, `font`, `color`, `outline`, `dimension`), and both make a `TextLabel`. A non-object argument throws a `TypeError`. Players see it by its dimension (0 by default), as every world object. */
+    constructor(options?: { text?: string; pos?: Vector3Like; x?: number; y?: number; z?: number; scale?: number; font?: number; color?: RGBALike; outline?: boolean; dimension?: number; [option: string]: any });
     /** Every valid text label of every resource, from new TextLabel and createTextLabel alike; a new array on each read. */
     static readonly all: TextLabel[];
     /** How many text labels TextLabel.all holds now. */
@@ -6529,19 +6542,14 @@ export class TextLabel {
     readonly valid: boolean;
 }
 
-export interface VarionTimer {
-    readonly id: number;
-    destroy(): void;
-}
-
 export const Timers: {
-    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
-    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
-    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    readonly all: VarionTimer[];
     everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
     getByID(id: number): VarionTimer | null;
     isValid(timer: VarionTimer | number): boolean;
-    readonly all: VarionTimer[];
+    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
 };
 
 export const Utils: {
@@ -6577,7 +6585,6 @@ export class UtilsConsoleCommand {
 
 /** Runtime path: `varion.Utils.EveryTick` */
 export class UtilsEveryTick {
-    /** Calls the callback every 16 ms until destroy or until the resource stops. */
     constructor(callback: () => void);
     /** Stops the calls every 16 ms; later calls do nothing. */
     destroy(): void;
@@ -6587,7 +6594,6 @@ export class UtilsEveryTick {
 
 /** Runtime path: `varion.Utils.Interval` */
 export class UtilsInterval {
-    /** Repeats the callback at the specified interval in milliseconds until destroy or until the resource stops. */
     constructor(callback: () => void, milliseconds: number);
     /** Stops the repeated calls; later calls do nothing. */
     destroy(): void;
@@ -6597,7 +6603,6 @@ export class UtilsInterval {
 
 /** Runtime path: `varion.Utils.NextTick` */
 export class UtilsNextTick {
-    /** Calls the callback once on a subsequent timer turn, unless cancelled first. */
     constructor(callback: () => void);
     /** Cancels the call if it has not run yet; later calls do nothing. */
     destroy(): void;
@@ -6607,7 +6612,6 @@ export class UtilsNextTick {
 
 /** Runtime path: `varion.Utils.Timeout` */
 export class UtilsTimeout {
-    /** Calls the callback once after the specified delay in milliseconds. */
     constructor(callback: () => void, milliseconds: number);
     /** Cancels the call if it has not run yet; later calls do nothing. */
     destroy(): void;
@@ -6633,6 +6637,8 @@ export class Vector2 {
     constructor(v: { x: number; y: number });
     /** (0, -1) as a new Vector2 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly down: Vector2;
+    static fromArray(values: readonly number[]): Vector2;
+    static fromObject(value: { x: number; y: number }): Vector2;
     /** (-1, 0) as a new Vector2 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly left: Vector2;
     /** (-Infinity on both axes) as a new Vector2 on every read, so changing it affects nothing else; the property itself is read-only. */
@@ -6666,13 +6672,13 @@ export class Vector2 {
     dot(value: { x: number; y: number } | number[] | number): number;
     /** A new Vector2 of the reciprocals (1/x, 1/y); a zero component gives Infinity. Not the negation. */
     inverse(): Vector2;
-    /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
+    /** The range-first overload checks each axis. The value-first overload checks Euclidean distance. */
     isInRange(value: { x: number; y: number } | number[], range: number): boolean;
-    /** Tests each component against the range with the range-first form. */
     isInRange(range: number, value: { x: number; y: number } | number[]): boolean;
     isInRange(range: number, x: number, y: number): boolean;
     /** The Euclidean length. */
     readonly length: number;
+    readonly lengthSquared: number;
     /** A new Vector2 ratio of the way from this to the other: 0 this, 1 the other; ratio is not clamped. */
     lerp(value: { x: number; y: number } | number[], ratio: number): Vector2;
     lerp(ratio: number, value: { x: number; y: number } | number[]): Vector2;
@@ -6684,6 +6690,7 @@ export class Vector2 {
     negative(): Vector2;
     /** A new Vector2 of length 1 in the same direction; for a zero vector a new (0, 0). */
     normalize(): Vector2;
+    readonly normalized: Vector2;
     /** A new Vector2: this minus (x, y), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. */
     sub(x: number, y: number): Vector2;
     sub(value: { x: number; y: number } | number[] | number): Vector2;
@@ -6715,6 +6722,8 @@ export class Vector3 {
     static readonly down: Vector3;
     /** (0, 1, 0) as a new Vector3 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly forward: Vector3;
+    static fromArray(values: readonly number[]): Vector3;
+    static fromObject(value: Vector3Like): Vector3;
     /** (-1, 0, 0) as a new Vector3 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly left: Vector3;
     /** (-Infinity on every axis) as a new Vector3 on every read, so changing it affects nothing else; the property itself is read-only. */
@@ -6751,13 +6760,13 @@ export class Vector3 {
     dot(value: Vector3Like | number[] | number): number;
     /** A new Vector3 of the reciprocals (1/x, 1/y, 1/z); a zero component gives Infinity. Not the negation. */
     inverse(): Vector3;
-    /** Whether every axis differs by at most range and the distance is at most range; a negative range is never in range. */
+    /** The range-first overload checks each axis. The value-first overload checks Euclidean distance. */
     isInRange(value: Vector3Like | number[], range: number): boolean;
-    /** Tests each component against the range with the range-first form. */
     isInRange(range: number, value: Vector3Like | number[]): boolean;
     isInRange(range: number, x: number, y: number, z: number): boolean;
     /** The Euclidean length. */
     readonly length: number;
+    readonly lengthSquared: number;
     /** A new Vector3 ratio of the way from this to the other: 0 this, 1 the other; ratio is not clamped. */
     lerp(value: Vector3Like | number[], ratio: number): Vector3;
     lerp(ratio: number, value: Vector3Like | number[]): Vector3;
@@ -6769,6 +6778,7 @@ export class Vector3 {
     negative(): Vector3;
     /** A new Vector3 of length 1 in the same direction; for a zero vector a new (0, 0, 0). */
     normalize(): Vector3;
+    readonly normalized: Vector3;
     /** A new Vector3: this minus (x, y, z), a vector or array component-wise, or one number on every component; a missing or non-numeric component counts as 0. */
     sub(x: number, y: number, z?: number): Vector3;
     sub(value: Vector3Like | number[] | number): Vector3;
@@ -6848,7 +6858,7 @@ export class Vehicle {
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While its removal queue is full the server refuses: then it resolves false and the vehicle is valid again. A repeated call while removal is pending resolves false. After successful removal, another call throws Invalid base object. */
+    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While its removal queue is full the server refuses: then it resolves false and the vehicle is valid again. a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
     destroy(): Promise<boolean>;
     /** Whether it is wrecked, by the server's record: set once its owner reports engine health -4000 or body health 0, cleared only by repair(). */
     readonly destroyed: boolean;
@@ -7475,7 +7485,7 @@ export class VirtualEntity {
     deleteSyncedMeta(key: string): boolean;
     /** Removes the synced key here and on the clients: true, and syncedMetaChange fires with the value undefined; false when it was not there. On a destroyed entity only this host's copy goes. The same function as deleteSyncedMeta. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While the server's removal queue is full it resolves false and the entity is valid again; A repeated call while removal is pending resolves false. After successful removal, another call throws Invalid base object. */
+    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While the server's removal queue is full it resolves false and the entity is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
     destroy(): Promise<boolean>;
     /** Resolves false at once: a virtual entity is never attached. */
     detach(): Promise<boolean>;
@@ -8173,9 +8183,11 @@ declare const varion: {
     emitClient<K extends string>(target: Player | Player[], eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** As emitClient, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle or nesting past 32 levels throws here. */
     emitClientRaw<K extends string>(target: Player | Player[], eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
+    /** Sends a reliable event to players within a positive radius and in the selected dimension. */
+    emitClientsInRange<K extends string>(position: Vector3Like, range: number, dimension: number, eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** As emitClient, but over the unreliable channel: the event may be lost or arrive out of order. A Player no longer valid throws alone and is skipped in a list; duplicates and ids outside 1..65534 are skipped; arguments that cannot be sent throw. */
     emitClientUnreliable<K extends string>(target: Player | Player[], eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
-    /** Emits an event to local server handlers. Each argument is copied separately. Map, Set, Date, binary data, Vector3 and RGBA are copied. Within one argument, repeated plain objects, arrays, Maps and Sets preserve their identity, including cycles. Other class instances, including server entities, are passed by reference. */
+    /** Emits a local server event. Each argument is copied separately. A copy preserves shared references within one argument. Server entities and other class instances are passed by reference. */
     emitRaw<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomEmitEvent, K>): void;
     Entity: typeof Entity;
     Event: typeof Event;
@@ -8278,6 +8290,8 @@ declare const varion: {
     getVoiceConnectionState(): number;
     /** A weapon of the built-in GTA catalog by hash or name, as WeaponModelInfo.get but with modelName for its model. Throws Error for a weapon the catalog lacks. */
     getWeaponModelInfoByHash(weapon: number | string): IWeaponModel;
+    /** Reads the current game clock from the server. Day and month start at 1. */
+    getWorldTime(): Promise<WorldClock>;
     /** The dimension every player sees, -2147483648. */
     readonly globalDimension: number;
     /** Whether the server has a paid feature (Benefit): a Varion server has none, so always false. */
@@ -8363,6 +8377,7 @@ declare const varion: {
     readonly rootDir: string;
     /** The same text as version, the engine version: the engine's SDK (types and client runtime) carries the engine's version. It is not the version of the varion command-line tools. */
     readonly sdkVersion: string;
+    Seat: typeof Seat;
     /** "local" (or 1): each GTA makes its own ambient NPCs and cars at these densities, 0–1 (1 by default; scenarioPeds follows peds, parkedVehicles follows vehicles), not synced between players. Any other mode: only server entities, random events suppressed; a density outside 0–1 makes the server ignore the call. */
     setAmbientPopulation(mode?: "server" | "local" | 0 | 1, densities?: { peds?: number; scenarioPeds?: number; vehicles?: number; parkedVehicles?: number }): void;
     /** Turns the city's artificial lights off for every player (SET_ARTIFICIAL_LIGHTS_STATE); affectsVehicles (true by default) takes vehicle lights too. */
@@ -8371,8 +8386,9 @@ declare const varion: {
     setClockRate(gameSecondsPerRealSecond: number): void;
     /** Sets the milliseconds between the server's colshape checks: truncated and clamped to 1–60000; a value that is not a finite number keeps the current one. */
     setColShapeTickRate(rate: number): void;
-    /** Sets the world date and time for every player: month 0–11 (0 is January), day 1–31 within that month, year 1–9999, values truncated to integers. An invalid date is ignored. */
+    /** With named fields day and month both start at 1 and an invalid date or time throws RangeError. Sets the world date and time for every player. With positional arguments, month 0–11 (0 is January), day 1–31 within that month, year 1–9999, values truncated to integers. An invalid date is ignored. */
     setDateTime(day: number, month: number, year: number, hour: number, minute: number, second?: number): void;
+    setDateTime(date: WorldDateTime): void;
     /** Sets a map door's door-system state (an integer 0–6) and, when given, its open ratio (-1 to 1) for the players of the dimension (worldStateGlobalDimension: all). A bad door, state, ratio, position or dimension throws. */
     setDoorState(doorHash: number | string, position: Vector3Like, systemState: number, openRatio?: number | null, dimension?: number): void;
     /** Sets the entity lockdown of the server, or of one dimension; null with a dimension gives it the server's mode again. A client's new entity is judged by its owner's dimension; one the mode refuses is removed at once, at its owner too. */
@@ -8453,12 +8469,12 @@ declare const varion: {
     time(label?: string): void;
     /** Logs "label: N.NNNms" since time(label) and forgets the label; does nothing for a label time did not start. */
     timeEnd(label?: string): void;
+    Timers: typeof Timers;
     /** Switches the world sync profiler (server.toml worldProfiler) on or off while the server runs: its report goes to the server log every worldProfilerIntervalMs, the first one a period after it is switched on. */
     toggleWorldProfiler(state: boolean): void;
     /** Removes a Rayfire target that registerRayfireTarget made, with its state. Throws for a bad name, position or dimension. */
     unregisterRayfireTarget(exactName: string, position: Vector3Like, dimension?: number): void;
     Utils: typeof Utils;
-    Timers: typeof Timers;
     Vector2: typeof Vector2;
     Vector3: typeof Vector3;
     Vehicle: typeof Vehicle;
