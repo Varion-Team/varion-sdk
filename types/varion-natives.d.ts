@@ -2215,8 +2215,8 @@ declare module "@varion/natives" {
     export function setParticleFxBulletImpactScale(scale: number): void;
     /** GRAPHICS::PHONEPHOTOEDITOR_SET_FRAME_TXD 0x27FEB5254759CDE3 */
     export function phonephotoeditorSetFrameTxd(textureDict: string, p1: boolean): boolean;
-    /** GRAPHICS::DRAW_MARKER 0x28477EC23D892089 */
-    export function drawMarker(type: number, posX: number, posY: number, posZ: number, dirX: number, dirY: number, dirZ: number, rotX: number, rotY: number, rotZ: number, scaleX: number, scaleY: number, scaleZ: number, red: number, green: number, blue: number, alpha: number, bobUpAndDown: boolean, faceCamera: boolean, p19: number, rotate: boolean, textureDict: string, textureName: string, drawOnEnts: boolean): void;
+    /** GRAPHICS::DRAW_MARKER 0x28477EC23D892089. Without a texture pass null as textureDict and textureName, not "": GTA fails on an empty name. */
+    export function drawMarker(type: number, posX: number, posY: number, posZ: number, dirX: number, dirY: number, dirZ: number, rotX: number, rotY: number, rotZ: number, scaleX: number, scaleY: number, scaleZ: number, red: number, green: number, blue: number, alpha: number, bobUpAndDown: boolean, faceCamera: boolean, p19: number, rotate: boolean, textureDict: string | null, textureName: string | null, drawOnEnts: boolean): void;
     /** GRAPHICS::DRAW_TEXTURED_POLY 0x29280002282F1928 */
     export function drawTexturedPoly(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, x3: number, y3: number, z3: number, red: number, green: number, blue: number, alpha: number, textureDict: string, textureName: string, u1: number, v1: number, w1: number, u2: number, v2: number, w2: number, u3: number, v3: number, w3: number): void;
     /** GRAPHICS::SET_TV_VOLUME 0x2982BF73F66E9DDC */
@@ -2795,8 +2795,8 @@ declare module "@varion/natives" {
     export function doesThisPhotoSlotContainAValidPhoto(p0: number): boolean;
     /** GRAPHICS::DRAW_SPRITE 0xE7FFAE5EBF23D890 */
     export function drawSprite(textureDict: string, textureName: string, screenX: number, screenY: number, width: number, height: number, heading: number, red: number, green: number, blue: number, alpha: number, p11: boolean, p12: number): void;
-    /** GRAPHICS::DRAW_MARKER_EX 0xE82728F0DE75D13A */
-    export function drawMarkerEx(type: number, posX: number, posY: number, posZ: number, dirX: number, dirY: number, dirZ: number, rotX: number, rotY: number, rotZ: number, scaleX: number, scaleY: number, scaleZ: number, red: number, green: number, blue: number, alpha: number, bobUpAndDown: boolean, faceCamera: boolean, p19: number, rotate: boolean, textureDict: string, textureName: string, drawOnEnts: boolean, p24: boolean, p25: boolean): void;
+    /** GRAPHICS::DRAW_MARKER_EX 0xE82728F0DE75D13A. Without a texture pass null as textureDict and textureName, not "": GTA fails on an empty name. */
+    export function drawMarkerEx(type: number, posX: number, posY: number, posZ: number, dirX: number, dirY: number, dirZ: number, rotX: number, rotY: number, rotZ: number, scaleX: number, scaleY: number, scaleZ: number, red: number, green: number, blue: number, alpha: number, bobUpAndDown: boolean, faceCamera: boolean, p19: number, rotate: boolean, textureDict: string | null, textureName: string | null, drawOnEnts: boolean, p24: boolean, p25: boolean): void;
     /** GRAPHICS::SCALEFORM_MOVIE_METHOD_ADD_PARAM_PLAYER_NAME_STRING 0xE83A3E3557A56640 */
     export function scaleformMovieMethodAddParamPlayerNameString(string: string): void;
     /** GRAPHICS::REMOVE_DECALS_FROM_VEHICLE 0xE91F1B65F2B48D57 */
