@@ -153,7 +153,7 @@ export async function run(argv, { output: root }) {
   if (!engine.version) {
     throw new CliError(
       t(
-        'a release needs the engine version: [engine] version, or version.json in the [engine] path folder',
+        'a release needs the engine version. With [engine] path, put the matching version.json next to the server executable.',
       ),
     );
   }

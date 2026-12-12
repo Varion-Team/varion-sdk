@@ -252,6 +252,8 @@ function readBuild(check, raw, { root, resolve }) {
       'deps',
       'external',
       'loadscreen',
+      'pauseMenu',
+      'disconnectScreen',
       'steps',
       'target',
     ],
@@ -282,6 +284,8 @@ function readBuild(check, raw, { root, resolve }) {
     deps: check.strings(buildTable, 'deps', '[build]'),
     external: check.strings(buildTable, 'external', '[build]'),
     loadscreen: check.string(buildTable, 'loadscreen', '[build]', { fallback: null }),
+    pauseMenu: check.string(buildTable, 'pauseMenu', '[build]', { fallback: null }),
+    disconnectScreen: check.string(buildTable, 'disconnectScreen', '[build]', { fallback: null }),
     target: check.string(buildTable, 'target', '[build]', { fallback: 'node22' }),
     steps,
   };

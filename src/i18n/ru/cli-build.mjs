@@ -35,8 +35,8 @@ export default {
     'окружение выкладки «{env}» — не test, не prod и не preview-<branch> (строчные латинские буквы, цифры, . _ -)',
   'environment {env}: [env.{overrides}] over [server]':
     'окружение {env}: [env.{overrides}] поверх [server]',
-  'a release needs the engine version: [engine] version, or version.json in the [engine] path folder':
-    'выпуску нужна версия движка: [engine] version или version.json в папке [engine] path',
+  'a release needs the engine version. With [engine] path, put the matching version.json next to the server executable.':
+    'Для выпуска нужна версия движка. При заданном [engine] path помести version.json из того же комплекта рядом с исполняемым файлом сервера.',
   'the release build failed (errors above)': 'сборка выпуска не прошла (ошибки выше)',
   'the server refused the release resources (--pack-resources, exit code {code})':
     'сервер не принял ресурсы выпуска (--pack-resources, код {code})',

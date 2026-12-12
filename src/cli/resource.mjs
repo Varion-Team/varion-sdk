@@ -19,6 +19,8 @@ export function resourceTomlText(project, { envName = null, parts = {} } = {}) {
   clientFiles.push(...build.clientFiles);
   if (clientFiles.length) lines.push(`client-files = ${tomlValue(clientFiles)}`);
   if (build.loadscreen) lines.push(`loadscreen = ${tomlValue(build.loadscreen)}`);
+  if (build.pauseMenu) lines.push(`pauseMenu = ${tomlValue(build.pauseMenu)}`);
+  if (build.disconnectScreen) lines.push(`disconnectScreen = ${tomlValue(build.disconnectScreen)}`);
   lines.push('enabled = true', `deps = ${tomlValue(build.deps)}`);
   const config = resourceConfig(project.config, { envName });
   let text = `${lines.join('\n')}\n`;

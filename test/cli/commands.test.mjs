@@ -306,13 +306,16 @@ test('varion deploy refuses what cannot be a deploy', async () => {
   assert.match(await refused('Staging'), /is not test, prod or preview-<branch>/);
   assert.match(await refused('test', '--rollback', '--pack-only'), /does not go with --pack-only/);
 
-  const noVersion = project({ engine: `path = "${engineFolder()}"` });
+  const noVersion = project({ engine: `path = "${engineFolder()}"\nversion = "1.0.99"` });
   const enginePath = parseToml(fs.readFileSync(path.join(noVersion, 'varion.toml'), 'utf8')).engine
     .path;
   fs.rmSync(path.join(enginePath, 'version.json'));
   const result = await varion('deploy', 'test', '--pack-only', '-C', noVersion, '--json');
   assert.equal(result.code, 1);
-  assert.match(result.find('fatal').text, /a release needs the engine version/);
+  assert.match(
+    result.find('fatal').text,
+    /a release needs the engine version.*path.*version\.json/,
+  );
 });
 
 test('a release build that fails packs nothing', async () => {

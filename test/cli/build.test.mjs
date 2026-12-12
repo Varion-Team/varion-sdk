@@ -60,7 +60,13 @@ function builderFor(loaded, options = {}) {
 const read = (...parts) => fs.readFileSync(path.join(...parts), 'utf8');
 
 test('a standard build writes the three parts, resource.toml and the copied files', async () => {
-  const loaded = project();
+  const loaded = project(
+    {},
+    TOML.replace(
+      '[build]',
+      '[build]\npauseMenu = "ui/index.html"\ndisconnectScreen = "ui/index.html"',
+    ),
+  );
   const { builder, output } = builderFor(loaded);
   const built = await builder.build();
   await builder.dispose();
@@ -85,6 +91,8 @@ test('a standard build writes the three parts, resource.toml and the copied file
   assert.match(toml, /^main = "server\/index\.js"$/m);
   assert.match(toml, /^client-main = "client\/index\.js"$/m);
   assert.match(toml, /^client-files = \["client\/\*\*", "ui\/\*\*"\]$/m);
+  assert.match(toml, /^pauseMenu = "ui\/index\.html"$/m);
+  assert.match(toml, /^disconnectScreen = "ui\/index\.html"$/m);
   assert.match(toml, /^greeting = "hello"$/m);
   assert.equal(read(resource, 'data', 'spawns.json'), '[]\n');
   assert.equal(read(resource, 'LICENSE.txt'), 'mine\n');

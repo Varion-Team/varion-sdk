@@ -45,26 +45,28 @@ export interface MarkerOptions {
     [option: string]: any;
 }
 /**
- * What came of a change to a native vehicle (its methods). From its owner: "done" (its GTA ran it),
- * "not-found" (no such car there, or another lifetime of its id), "not-owner" (it no longer controls
- * the car), "refused" (GTA would not take it: no such extra, a native that did not run), "unsupported",
- * "busy". From the server: "queued" (a car the server made waits for its owner; the change goes once
- * the owner has it -- and a property (colours, plate, mods, extras, livery, tint, dirt, locks, engine,
- * doors) whose owner did not run it: it left, did not answer, did not control the car yet; the server
- * sends it to the car's owner again until its GTA ran it), "gone", "invalid", "no-answer" (none in
- * 3 s: an older client, or a busy one -- then the change may still happen),
- * "owner-left", "not-sent", "full" (64 changes for the car already wait or travel), "sent". A
- * property hears "queued" for "not-found", "not-owner", "busy", "no-answer", "owner-left" and
- * "not-sent"; an action (setPosition, a NativePed's task) hears them: it never goes twice.
- * A NativePed's tasks end the same way (its owner refuses a task GTA would not take, or one for
- * a dictionary GTA does not have).
+ * Result of a native vehicle command or a `NativePed` task.
+ *
+ * Owner response
+ *
+ * - `done` means GTA ran the command.
+ * - `not-found` means the entity is missing or its ID was reused. `not-owner` means this client no longer controls it.
+ * - `refused` means GTA rejected the command. `unsupported` and `busy` indicate an unavailable operation or a busy client.
+ *
+ * Server response
+ *
+ * - `queued` means the server is waiting for an owner or will retry a property update.
+ * - `no-answer` means no reply within 3 seconds. GTA may still apply the change.
+ * - `full` means 64 changes are already queued or in flight for this vehicle.
+ * - Other results are `gone`, `invalid`, `owner-left`, `not-sent` and `sent`.
+ *
+ * For property updates the server returns `queued` instead of `not-found`, `not-owner`, `busy`, `no-answer`, `owner-left` and `not-sent`. One-off actions such as `setPosition` and NPC tasks return the original result. The server does not retry them.
  */
 export type NativeVehicleCommandOutcome = "done" | "not-found" | "not-owner" | "refused" | "unsupported" | "busy" | "queued" | "gone" | "invalid" | "no-answer" | "owner-left" | "not-sent" | "full" | "sent";
 /**
- * What came of a change to the dimension, streaming distance or network owner of a native vehicle or NPC
- * (setDimension, setStreamingDistance, setNetOwner, resetNetOwner): "done", "gone" (no such
- * entity now), "waiting" (one the server made has no owner yet to give or keep), "not-native" (that
- * player is not on the native path), "refused" (the server log says why), "invalid", "no-answer".
+ * Outcomes of `setDimension`, `setStreamingDistance`, `setStreamed`, `setNetOwner` and `resetNetOwner` for native vehicles and NPCs.
+ * `done` confirms success. Other outcomes indicate a missing entity (`gone`), a pending owner (`waiting`), a player outside native sync (`not-native`), refusal (`refused`), invalid input (`invalid`) or no reply (`no-answer`).
+ * After `setStreamed`, any outcome except `done` restores the previous value unless it has changed again.
  */
 export type NativeEntityControlOutcome = "done" | "gone" | "waiting" | "not-native" | "refused" | "invalid" | "no-answer";
 /**
@@ -332,8 +334,8 @@ export class AreaBlip {
     alpha: number;
     /** SET_BLIP_AS_MISSION_CREATOR_BLIP; false by default. */
     asMissionCreator: boolean;
-    /** The player, vehicle, ped or object it was given, while that one exists; null for none or once it is gone. Clients do not attach a area blip (GTA makes an area only at a position): assigning moves the blip to where the entity is now. Anything else, an invalid entity or a native vehicle or NPC throws a TypeError. */
-    attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
+    /** Copies the entity’s current position once. Moving the entity later leaves this blip in place. Set `null` to detach. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
+    attachedTo: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | null;
     /** BlipType.Area (11). Assigning Destination (4) makes it a point blip (detached) and Radius (7) a radius blip (100 m where it has no radius); the object becomes a PointBlip or RadiusBlip. Any other type throws a RangeError. Its size follows the new kind: scale for a point or radius blip, width and height for an area. */
     blipType: number;
     /** SET_BLIP_BRIGHT; false by default. */
@@ -348,7 +350,7 @@ export class AreaBlip {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the blip from every client and from Blip.all; valid turns false and baseObjectRemove fires. After it its setters and methods change and send nothing (an update would make it anew); later calls do nothing, and a resource's blips go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients show it to players whose dimension sees it: in this dimension, 0 by default; in every one at -2147483648; and at 0 also to players in a negative dimension. The blip still reaches its players in other dimensions, hidden. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -453,7 +455,7 @@ export class AreaBlip {
     tickVisible: boolean;
     /** BaseObjectType.Blip (4); the GTA blip type is blipType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** False hides it on clients (SET_BLIP_DISPLAY 0) without removing it; true by default. */
     visible: boolean;
@@ -703,7 +705,7 @@ export class BaseObject {
     static getByID(id: number): BaseObject | null;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key and notifies recipients. Fires `syncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. Check `valid` before access. */
     deleteSyncedMeta(key: string): boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
     getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
@@ -726,12 +728,12 @@ export class BaseObject {
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
     setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
-    /** Synced metadata the clients get with it (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the object is gone only this host's copy changes. A voice channel's or virtual entity group's stays on this host. */
+    /** Fires `syncedMetaChange` on change. Recipients depend on the object. Virtual groups send to every client. Voice channels keep these keys on the server. For private data use `setMeta`. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** Its BaseObjectType: Player 0, Vehicle 1, Ped 2, Object 3, Blip 4, VoiceChannel 6, Colshape 7, Checkpoint 8, VirtualEntity 20, VirtualEntityGroup 21, Marker 22, TextLabel 23; -1 while the server has not named an entity's kind. */
     readonly type: number;
-    /** False once it is gone: a player left, an old-path entity from its destroy() on (true again if the server refused the removal), a blip, marker, colshape, voice channel or group once destroyed or its resource stopped, a native vehicle or NPC once the server removed it. Once gone every member but valid (and a player's or entity's id) throws "Invalid base object". */
+    /** Check this flag before using an object. Removal sets it to `false`. For asynchronous removal, wait for `destroy()` to finish. A refusal can make the object valid again. */
     readonly valid: boolean;
 }
 
@@ -830,8 +832,8 @@ export class Blip {
     alpha: number;
     /** SET_BLIP_AS_MISSION_CREATOR_BLIP; false by default. */
     asMissionCreator: boolean;
-    /** For a point blip: the player, vehicle, ped or object it follows, while that one exists; a client that has it shows the blip on it (ADD_BLIP_FOR_ENTITY), others at the position it had when attached; null for none. Once the entity is gone it reads null and the blip stays where the entity was last seen. Assigning copies the entity's position, null detaches; anything else, an invalid entity or a native vehicle or NPC throws a TypeError. */
-    attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
+    /** A point blip follows a loaded entity. Area and radius blips copy its position once. Set `null` to detach. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
+    attachedTo: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | null;
     /** GTA's blip type, as BlipType: Radius (7) and Area (11) by the kind, Vehicle (1), Ped (2) and Object (3) by what it is attached to, else Destination (4). Assigning Destination, Radius or Area makes it that kind where it is (the class follows; a radius or area without a size gets 100 m; a destination is detached); any other type throws a RangeError unless the blip already has it. */
     blipType: number;
     /** SET_BLIP_BRIGHT; false by default. */
@@ -846,7 +848,7 @@ export class Blip {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the blip from every client and from Blip.all; valid turns false and baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too); a resource's blips go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients show it to players whose dimension sees it: in this dimension, 0 by default; in every one at -2147483648; and at 0 also to players in a negative dimension. The blip still reaches its players in other dimensions, hidden. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -951,7 +953,7 @@ export class Blip {
     tickVisible: boolean;
     /** BaseObjectType.Blip (4); the GTA blip type is blipType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** False hides it on clients (SET_BLIP_DISPLAY 0) without removing it; true by default. */
     visible: boolean;
@@ -2647,11 +2649,11 @@ export class Checkpoint {
     readonly colshapeType: number;
     /** Removes the key: true, and metaChange fires with the value undefined; false when it was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on every client: true; false when it was not there. No event fires here. streamSyncedMetaChange fires (checkpoint, key, value, old value), as for an entity. */
+    /** Deletes the key here and on every client. Fires `streamSyncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the checkpoint on the server and every client: players inside get their leave event first, then no more enter or leave events. valid turns false and baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too); a resource's checkpoints go when it stops. */
+    /** Players inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Players in this dimension enter it and see it, 0 by default (one in a negative dimension also enters a checkpoint in dimension 0); -2147483648 works in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -2707,7 +2709,7 @@ export class Checkpoint {
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointMeta, K, any>): void;
     setMeta(values: CustomMetaValues<ICustomCheckpointMeta, any>): void;
-    /** Metadata every connected player's client gets (checkpointStreamSyncedMeta and streamSyncedMetaChange there), later ones included, whatever their distance or dimension: the server streams no checkpoints. No event fires here. Throws a TypeError for a key outside 1..256 UTF-8 bytes or a value that cannot be sent. streamSyncedMetaChange fires (checkpoint, key, value, old value), as for an entity. */
+    /** Sends data to all clients, including later arrivals, regardless of distance and dimension. A change fires `streamSyncedMetaChange`. Keys outside 1–256 UTF-8 bytes and unsupported values throw `TypeError`. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomCheckpointStreamSyncedMeta, any>): void;
     /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
@@ -2717,7 +2719,7 @@ export class Checkpoint {
     readonly streamingDistance: number;
     /** BaseObjectType.Checkpoint (8); the GTA checkpoint type is checkpointType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** Whether clients draw it, true by default; a hidden checkpoint still reports players entering and leaving. */
     visible: boolean;
@@ -2827,7 +2829,7 @@ export class Colshape {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the colshape on the server and every client: entities inside get their leave event first, then no more enter or leave events. valid turns false and baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too); a resource's colshapes go when it stops. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -2884,7 +2886,7 @@ export class Colshape {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -2903,7 +2905,7 @@ export class ColshapeBox {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -2962,7 +2964,7 @@ export class ColshapeBox {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -2981,7 +2983,7 @@ export class ColshapeCircle {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3039,7 +3041,7 @@ export class ColshapeCircle {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3058,7 +3060,7 @@ export class ColshapeCuboid {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3117,7 +3119,7 @@ export class ColshapeCuboid {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3136,7 +3138,7 @@ export class ColshapeCylinder {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3193,7 +3195,7 @@ export class ColshapeCylinder {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3213,7 +3215,7 @@ export class ColshapePolygon {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3270,7 +3272,7 @@ export class ColshapePolygon {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3289,7 +3291,7 @@ export class ColshapeRectangle {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3348,7 +3350,7 @@ export class ColshapeRectangle {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3367,7 +3369,7 @@ export class ColshapeSphere {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys the colshape: entities inside leave first and baseObjectRemove fires. valid becomes false. After removal, other members (including destroy) throw "Invalid base object". Stopping the owning resource also removes the colshape. */
+    /** Entities inside receive a leave event first. Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -3425,7 +3427,7 @@ export class ColshapeSphere {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
@@ -3440,11 +3442,11 @@ export const ConnectDeniedReason: {
 export class ConnectionInfo {
     /** Cannot be constructed: `new` throws a `TypeError`. A connection waiting in the queue comes to `connectionQueueAdd` and `connectionQueueRemove` handlers and from `ConnectionInfo.all` and `ConnectionInfo.getByID(id)`. */
     private constructor();
-    /** Every connection that waits in the queue now (server.toml connectionQueue = true); a new array on each read. */
+    /** A new array of waiting connections. With `connectionQueue = true` the script decides whom to accept. When the server is full, approved clients also queue with `isAccepted = true` even if manual approval is off. */
     static readonly all: ConnectionInfo[];
     /** The waiting connection with this id, or null. */
     static getByID(id: number): ConnectionInfo | null;
-    /** Lets the client in, in queue order once a player slot is free; sendNames false (true by default) keeps the other players' names from it. Nothing for a connection that left the queue. */
+    /** Approves entry when a slot is available. Set `sendNames` to `false` to hide other players’ names. If omitted, the server uses `sendPlayerNames` from `server.toml`, which defaults to `true`. Has no effect after the client leaves the queue. */
     accept(sendNames?: boolean): void;
     /** The token the client got from the server's early-auth page (useEarlyAuth); empty without one. */
     readonly authToken: string;
@@ -3458,7 +3460,7 @@ export class ConnectionInfo {
     readonly cloudAuthResult: number;
     /** The account id the client gave for the cloud check; empty without one. */
     readonly cloudID: string;
-    /** Refuses the connection: the client is disconnected with the reason (cut to 512 characters, "connection declined" by default). Nothing for a connection that left the queue. */
+    /** Disconnects a waiting client. The default reason is `connection declined`. Keep the message within 512 UTF-8 bytes to avoid cutting a character. */
     decline(reason?: string): void;
     /** Always empty: the client's join request carries no Discord id. */
     readonly discordUserID: string;
@@ -3484,7 +3486,7 @@ export class ConnectionInfo {
     readonly socialClubName: string;
     /** Always empty: the client's join request carries no Social Club id. */
     readonly socialID: string;
-    /** The text the waiting client sees beside its queue position; assigning sends it, cut to 512 characters. Ignored once the connection left the queue. */
+    /** Text next to the queue position. Keep it within 512 UTF-8 bytes to avoid cutting a character. Changes after the client leaves the queue are ignored. */
     get text(): string;
     set text(value: string);
     /** True while the connection waits in the queue; false once connectionQueueRemove's handlers ran. */
@@ -3504,18 +3506,18 @@ export class Entity {
     readonly attached: boolean | Vehicle | null;
     /** The parent attachTo attached it to, of any kind, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). On a blip it is the entity the blip follows, assignable there. */
     readonly attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
-    /** Five arguments: GTA's bone index of the parent, offset in metres, rotation in degrees. Seven arguments (told by the third, a bone): rot in radians (turned into degrees), noFixedRotation the opposite of fixedRotation. Bone names, an own bone other than 0 (the root) and a ped parent's bone id other than 0 throw: not supported yet. These, an invalid entity or parent and a native vehicle or NPC as parent throw at the call; the promise rejects only for the server's refusal. */
+    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the stream-synced key: clients lose it and streamSyncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes; a checkpoint fires no event. */
+    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
@@ -3579,13 +3581,13 @@ export class Entity {
     setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
     /** Asks the server to make the player its owner; with disableMigration it then stays with that player. An old-path entity returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). A native one resolves to the outcome. A player and a virtual entity have no owner on the server: nothing is sent. An invalid player throws a TypeError. */
     setNetOwner(player: Player, disableMigration?: boolean): void | Promise<NativeEntityControlOutcome>;
-    /** Stream-synced metadata the clients that have it streamed in get (getStreamSyncedMeta there); streamSyncedMetaChange fires here unless the value is the same. Limits as setSyncedMeta (key 1..1024 UTF-8 bytes, value within 512 KiB); a checkpoint takes keys of up to 256 bytes and fires no event. */
+    /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
-    /** Synced metadata the clients get with it (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the object is gone only this host's copy changes. A voice channel's or virtual entity group's stays on this host. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
     /** Another name of setSyncedMeta: the same function. */
@@ -3599,7 +3601,7 @@ export class Entity {
     readonly timestamp: number;
     /** Its BaseObjectType: Player 0, Vehicle 1, Ped 2, Object 3, Blip 4, VoiceChannel 6, Colshape 7, Checkpoint 8, VirtualEntity 20, VirtualEntityGroup 21, Marker 22, TextLabel 23; -1 while the server has not named an entity's kind. */
     readonly type: number;
-    /** False once it is gone: a player left, an old-path entity from its destroy() on (true again if the server refused the removal), a blip, marker, colshape, voice channel or group once destroyed or its resource stopped, a native vehicle or NPC once the server removed it. Once gone every member but valid (and a player's or entity's id) throws "Invalid base object". */
+    /** Check this flag before using an object. Removal sets it to `false`. For asynchronous removal, wait for `destroy()` to finish. A refusal can make the object valid again. */
     readonly valid: boolean;
     /** Whether clients show it (true by default), by the server's record; assigning sends it to the clients that have it. Blips, markers and checkpoints take it as one of their options. */
     visible: boolean;
@@ -4042,7 +4044,7 @@ export class Marker {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the marker from every client and from Marker.all; valid turns false and baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too); a resource's markers go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients draw it for players whose dimension sees it: in this dimension, 0 by default; in every one at -2147483648; and at 0 also for players in a negative dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -4094,7 +4096,7 @@ export class Marker {
     readonly target: Player | null;
     /** BaseObjectType.Marker (22); the marker's own type is markerType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** Whether clients draw it; true by default. */
     visible: boolean;
@@ -4198,6 +4200,12 @@ export class NativePed {
     static getByID(id: number): NativePed | null;
     /** GET_PED_ARMOUR, as health. Assigning sends SET_PED_ARMOUR to its owner; the getter returns the value set until its node shows it (at most 3 s). */
     armour: number | null;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Clients see the change when they stream this entity. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyWidth: number;
     /** CLEAR_PED_TASKS on its owner; CLEAR_PED_TASKS_IMMEDIATELY with `immediately`. */
     clearTasks(immediately?: boolean): Promise<NativeVehicleCommandOutcome>;
     /** Whether it collides, from its owner's script game state node; true before it came. Assigning sends SET_ENTITY_COLLISION to its owner; the getter returns the value set until its node shows it (at most 3 s). */
@@ -4214,11 +4222,11 @@ export class NativePed {
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone, as destroyNativePed (DELETE_ENTITY); valid is false from the call on. True once it is gone (baseObjectRemove fires); false when it is gone or its owner's client did not negotiate owner migration. */
+    /** Requests removal for everyone. `valid` becomes `false` immediately. Await `true` to confirm removal. On `false`, check `valid` again. A refusal restores a live entity. A repeat after removal returns `false` and leaves it invalid. */
     destroy(): Promise<boolean>;
     /** Assigning moves it (setDimension) and reads back at once; a refusal puts the old value back. fetch() reads the server's value. */
     dimension: number;
-    /** The server's current reading of it; null once it is gone (it is then no longer valid). */
+    /** Requests the latest server state immediately. Returns `null` when the NPC is gone. Changed records arrive automatically via `nativePedUpdate` at most once per 100 ms. No polling is required. */
     fetch(): Promise<NativePed | null>;
     /** Whether its position is frozen, from its owner's script game state node. Assigning sends FREEZE_ENTITY_POSITION to its owner; the getter returns the value set until its node shows it (at most 3 s). */
     frozen: boolean;
@@ -4254,13 +4262,13 @@ export class NativePed {
     hasSyncedMeta(key: string): boolean;
     /** Another name of hasSyncedMeta: the same function. */
     hasSyncedMetaData(key: string): boolean;
-    /** Degrees, 0..360 (GET_ENTITY_HEADING), as fetch() last read it. */
+    /** Latest heading in degrees (0–360). The server updates it automatically. */
     readonly heading: number;
-    /** Its health as fetch() last read it from its owner's tree (GET_ENTITY_HEALTH); while it waits, as its last owner left it; null before the server read its health node. Assigning sends SET_ENTITY_HEALTH to its owner; the getter returns the value set until its node shows it (at most 3 s). */
+    /** Latest reported health, or `null` until the first reading. Assigning sends SET_ENTITY_HEALTH to its owner; the getter returns the value set until its node shows it (at most 3 s). */
     health: number | null;
     /** Its script id, of the native range (from 65536, shared with NativeVehicle; never a legacy entity's id): unique while the server runs. Ped.getByID and BaseObject.getByID find it. */
     readonly id: number;
-    /** GTA's own death state (dying or dead) from its owner's tree, as fetch() last read it; null before it was read. */
+    /** True while GTA reports the NPC as dying or dead. Updates automatically. Returns `null` before the first report. */
     readonly isDead: boolean | null;
     /** Always "ped", as for any Ped. */
     readonly kind: "ped";
@@ -4274,17 +4282,19 @@ export class NativePed {
     readonly netOwner: Player | null;
     /** True while a script keeps it with its owner (setNetOwner or resetNetOwner with disableMigration). */
     readonly netOwnershipDisabled: boolean;
-    /** The player whose client simulates it, as fetch() last read it; null while it waits. */
+    /** Player whose client simulates the NPC, or `null` while the NPC waits for an owner. Updates automatically. */
     readonly owner: Player | null;
     /** TASK_PLAY_ANIM on its owner, which loads the dictionary first ("refused" for one GTA does not have). Names: 1-64 printable ASCII characters without spaces. */
     playAnim(dict: string, name: string, blendInSpeed?: number, blendOutSpeed?: number, duration?: number, flag?: number, playbackRate?: number, lockX?: boolean, lockY?: boolean, lockZ?: boolean): Promise<NativeVehicleCommandOutcome>;
-    /** Where its owner's tree puts it (GET_ENTITY_COORDS), as fetch() last read it. Assigning a finite place within 100000 of the origin (else a RangeError) moves it through its owner (SET_ENTITY_COORDS, as setPosition without a heading) and reads back at once, until the owner's next report. */
+    /** Latest position. Assigning moves the NPC through its owner and updates this value until the next report. Non-finite coordinates or absolute values over 100000 on any axis throw `RangeError`. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
     /** The ordinary hand-overs again, or with disableMigration its current owner kept. */
     resetNetOwner(disableMigration?: boolean): Promise<NativeEntityControlOutcome>;
-    /** The size clients draw the NPC at: 1 is GTA's own, from 0.1 to 10. Assigning sends it to every client that has the NPC, and to the ones that get it later; a value out of the range throws a RangeError. Only the drawing changes: its collision body stays as at size 1, and its position reads the same. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
     scale: number;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Moves it to a dimension: the players that can see that dimension get it, the others lose it, and its owner hands it to one of them that holds it. One the server made whose owner cannot see that dimension starts over there at once: its owner lets it go and it waits there for an owner with its state (a new netId). A client's car stays with its owner until a player there holds it. */
     setDimension(dimension: number): Promise<NativeEntityControlOutcome>;
     /** SET_PED_INTO_VEHICLE on its owner, into a native vehicle (or the one of that network id); seat -1 is the driver's, -2 any free one. */
@@ -4296,7 +4306,7 @@ export class NativePed {
     setNetOwner(player: Player, disableMigration?: boolean): Promise<NativeEntityControlOutcome>;
     /** SET_ENTITY_COORDS on its owner, then SET_ENTITY_HEADING when a heading (degrees) is given. */
     setPosition(pos: Vector3Like, heading?: number): Promise<NativeVehicleCommandOutcome>;
-    /** Sets streamed; "waiting" for one the server made that has no owner yet. */
+    /** Changes `streamed` immediately. An outcome other than `"done"` restores the previous value unless it has changed again. */
     setStreamed(streamed: boolean): Promise<NativeEntityControlOutcome>;
     /** Sets streamingDistance; one the server made keeps it for each of its lifetimes. */
     setStreamingDistance(distance: number): Promise<NativeEntityControlOutcome>;
@@ -4326,7 +4336,7 @@ export class NativePed {
     readonly timestamp: number;
     /** BaseObjectType.Ped (2), as any Ped. */
     readonly type: number;
-    /** False once destroyed, or once fetch() found it gone. */
+    /** False during `destroy()` and after removal. A refusal restores `true` if the entity still exists. */
     readonly valid: boolean;
     /** Whether it is visible, from its owner's physical game state node; true before it came. Assigning sends SET_ENTITY_VISIBLE to its owner; the getter returns the value set until its node shows it (at most 3 s). */
     visible: boolean;
@@ -4373,7 +4383,7 @@ export class NativeVehicle {
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone, a client script's car too, as destroyNativeVehicle (DELETE_ENTITY); valid is false from the call on. True once the server removed it; false (and valid again) when it is gone, its owner's client did not negotiate owner migration, or it is a train carriage behind its engine. */
+    /** Requests removal for everyone. `valid` becomes `false` immediately. Await `true` to confirm removal. On `false`, check `valid` again. A refusal restores a live entity. A repeat after removal returns `false` and leaves it invalid. */
     destroy(): Promise<boolean>;
     /** Assigning moves it (setDimension) and reads back at once; a refusal puts the old value back. */
     dimension: number;
@@ -4534,7 +4544,7 @@ export class NativeVehicle {
     /** Assigning teleports it (SET_ENTITY_COORDS through its owner), its heading kept. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
-    /** Palette colour from its owner's appearance node (GET_VEHICLE_COLOURS); 0 until the server read it. Assigning sends SET_VEHICLE_COLOURS to its owner without waiting; this reads the new colour once the owner's next sync arrives. So do the other assignable properties. */
+    /** Primary palette index from the owner, or 0 before its first report. Assigning sends `SET_VEHICLE_COLOURS`. Read the new colour after the owner reports it. */
     primaryColor: number;
     /** Its rotation (rot, from its owner's orientation) as a unit quaternion { x, y, z, w }, a new object on each read. Assigning sends SET_ENTITY_QUATERNION (normalised) to its owner. Until the owner's node shows the change (at most 3 s) this getter returns the value set, then what the game shows. */
     quaternion: { x: number; y: number; z: number; w: number };
@@ -4599,7 +4609,7 @@ export class NativeVehicle {
     setSearchLightTo(entity: Entity | null, state: boolean): void;
     /** Keeps siren light 0..19 broken or not on the server, as setArmoredWindowHealth. */
     setSpecialLightDamaged(specialLightId: number, damaged: boolean): void;
-    /** Sets streamed; "waiting" for one the server made that has no owner yet. */
+    /** Changes `streamed` immediately. An outcome other than `"done"` restores the previous value unless it has changed again. */
     setStreamed(streamed: boolean): Promise<NativeEntityControlOutcome>;
     /** Sets streamingDistance; one the server made keeps it for each of its lifetimes. */
     setStreamingDistance(distance: number): Promise<NativeEntityControlOutcome>;
@@ -4707,7 +4717,7 @@ export class NativeVehicle {
     trainUnk3: boolean;
     /** BaseObjectType.Vehicle (1), as any Vehicle. */
     readonly type: number;
-    /** False once the server removed it: its owner or a script deleted it, or its owner left and nobody could take it over. It stays readable. */
+    /** False during `destroy()` and after removal. A refusal restores `true` if the entity still exists. */
     readonly valid: boolean;
     /** GET_VEHICLE_TYPE. */
     readonly vehicleType: "automobile" | "bike" | "boat" | "heli" | "plane" | "submarine" | "trailer" | "train" | "unknown";
@@ -4753,22 +4763,22 @@ export class Object {
     readonly attached: boolean;
     /** The parent attachTo attached it to, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** Five arguments: GTA's bone index of the parent, offset in metres, rotation in degrees. Seven arguments (told by the third, a bone): rot in radians (turned into degrees), noFixedRotation the opposite of fixedRotation. Bone names, an own bone other than 0 (the root) and a ped parent's bone id other than 0 throw: not supported yet. These, an invalid entity or parent and a native vehicle or NPC as parent throw at the call; the promise rejects only for the server's refusal. */
+    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the stream-synced key: clients lose it and streamSyncedMetaChange fires with undefined; false when the key was not there. Once the entity is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the object is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
+    /** Sets `valid` to `false` immediately. Await `true` for server confirmation. A refusal restores `valid` and returns `false`. A second call while waiting returns `false`. After removal only `id` and `valid` remain readable, and another `destroy()` throws `Invalid base object`. */
     destroy(): Promise<boolean>;
     /** Detaches it and resolves true once the server started the detach; false when it was not attached on the server or is invalid. On true this host's record (attached, attachedTo) clears; rejects when the server does not answer in 5 s. */
     detach(): Promise<boolean>;
@@ -4810,7 +4820,7 @@ export class Object {
     hasSyncedMetaData(key: string): boolean;
     /** Its network id, which clients know it by; after it is removed, a new entity may get the same id. */
     readonly id: number;
-    /** An object (varion.createObject) with no owner and no migration: the server alone places it, a static entity (otherwise, once its physics is active, the nearest player in reach owns it). Assigning true takes its owner away for good, false lets a player own it again. */
+    /** Set to `true` to remove the owner and disable migration. The server controls the position until you set it to `false` to allow owner assignment again. A fixed player owner does not count as static. */
     isStaticEntity: boolean;
     /** Always "object". */
     readonly kind: "object";
@@ -4843,13 +4853,13 @@ export class Object {
     setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
     /** Asks the server to make the player its owner; with disableMigration it then stays with that player. Returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). Throws for a removed entity or an invalid player. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
-    /** Stream-synced metadata the clients that have it streamed in get (getStreamSyncedMeta there); streamSyncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
-    /** Synced metadata every connected client gets (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
     /** Another name of setSyncedMeta: the same function. */
@@ -4888,24 +4898,30 @@ export class Ped {
     readonly attached: boolean;
     /** The parent attachTo attached it to, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** Five arguments: GTA's bone index of the parent, offset in metres, rotation in degrees. Seven arguments (told by the third, a bone): rot in radians (turned into degrees), noFixedRotation the opposite of fixedRotation. Bone names, an own bone other than 0 (the root) and a ped parent's bone id other than 0 throw: not supported yet. These, an invalid entity or parent and a native vehicle or NPC as parent throw at the call; the promise rejects only for the server's refusal. */
+    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Clients see the change when they stream this entity. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyWidth: number;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
     /** The weapon hash it holds by the server's record, 0 by default. Assigning takes a hash (as an unsigned 32-bit number) or a weapon name, hashed as varion.hash does. */
     currentWeapon: number;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the stream-synced key: clients lose it and streamSyncedMetaChange fires with undefined; false when the key was not there. Once the entity is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on. While the server's removal queue is full it resolves false and the ped is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. A native NPC resolves as destroyNativePed. */
+    /** Sets `valid` to `false` immediately. Await `true` for server confirmation. A refusal restores `valid` and returns `false`. A second call while waiting returns `false`. After removal only `id` and `valid` remain readable, and another `destroy()` throws `Invalid base object`. */
     destroy(): Promise<boolean>;
     /** Detaches it and resolves true once the server started the detach; false when it was not attached on the server or is invalid. On true this host's record (attached, attachedTo) clears; rejects when the server does not answer in 5 s. */
     detach(): Promise<boolean>;
@@ -4949,7 +4965,7 @@ export class Ped {
     health: number;
     /** Its network id, which clients know it by; after it is removed, a new entity may get the same id. */
     readonly id: number;
-    /** A ped of the old path (varion.createPed) with no owner and no migration: the server alone places it, a static entity (otherwise the nearest player in range owns it). Assigning true takes its owner away for good, false lets the nearest player own it again. */
+    /** Set to `true` to remove the owner and disable migration. The server controls the position until you set it to `false` to allow owner assignment again. A fixed player owner does not count as static. */
     isStaticEntity: boolean;
     /** Always "ped", a native NPC's too. */
     readonly kind: "ped";
@@ -4973,20 +4989,22 @@ export class Ped {
     /** The same as rot (radians): reading gives rot, assigning assigns it. */
     get rotation(): Vector3;
     set rotation(value: Vector3Like);
-    /** The size clients draw it at: 1 is GTA's own, from 0.1 to 10. Assigning sends it to every client that has the ped, and to the ones that get it later; a value out of the range throws a RangeError. Only the drawing changes: its collision body stays as at size 1, and its position reads the same. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
     scale: number;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K, any>): void;
     setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
     /** Asks the server to make the player its owner; with disableMigration it then stays with that player. Returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). Throws for a removed entity or an invalid player. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
-    /** Stream-synced metadata the clients that have it streamed in get (getStreamSyncedMeta there); streamSyncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
-    /** Synced metadata every connected client gets (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomPedSyncedMeta, any>): void;
     /** Another name of setSyncedMeta: the same function. */
@@ -5616,7 +5634,7 @@ export class Player {
     addWeaponComponent(weapon: number | string, component: number | string): void;
     /** The server's id of this player's admission, a uint64 as decimal text. Every player call carries it; a reconnect is a new admission and a new Player. */
     readonly admissionEpoch: string;
-    /** The point 80 m along his camera's view, as his client reports while he aims or shoots. */
+    /** The point the client reports 80 m along the camera view while aiming or firing. With an entity target, returns a zero vector. See `entityAimOffset`. */
     readonly aimPos: Vector3;
     /** Ammo of the weapon in his hands: 0–65535 as his client reports; after the server changes that ammo type, its count (-1: infinite). */
     readonly ammo: number;
@@ -5626,11 +5644,17 @@ export class Player {
     readonly attached: boolean;
     /** What attachTo attached him to, while he is attached: null before an attach, after detach() and once that parent is gone (the server then detaches him itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** Five arguments: GTA's bone index of the parent, offset in metres, rotation in degrees. Seven arguments (told by the third, a bone): rot in radians (turned into degrees), noFixedRotation the opposite of fixedRotation. Bone names, an own bone other than 0 (the root) and a ped parent's bone id other than 0 throw: not supported yet. These, an invalid entity or parent and a native vehicle or NPC as parent throw at the call; the promise rejects only for the server's refusal. */
+    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** The token the client got from the server's early-auth page (useEarlyAuth); empty without one. */
     readonly authToken: string;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Clients see the change when they stream this entity. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
+    bodyWidth: number;
     /** Clears the blood damage of his ped on his own client. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     clearBloodDamage(): void;
     /** Resets clothing component 0–11 to drawable 0, texture 0, palette 0. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
@@ -5695,7 +5719,7 @@ export class Player {
     emitUnreliable<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** The player or entity he aims at, as his client reports while he aims or shoots; null for none or one this host does not know. */
     readonly entityAimingAt: Player | Vehicle | Ped | Object | VirtualEntity | NativeVehicle | NativePed | null;
-    /** aimPos minus the position of entityAimingAt; a zero vector without a target. */
+    /** The original point reported by the client minus the target position. Without an entity target the offset is zero. */
     readonly entityAimOffset: Vector3;
     /** True while his weapon's flashlight is on, as his client reports; the same as isFlashlightActive. */
     readonly flashlightActive: boolean;
@@ -5913,7 +5937,7 @@ export class Player {
     /** Radians (heading gives z in degrees). Assigning turns a player on foot to z (x and y are not used) by the correction player.pos uses: the player's client puts the ped where the server last accepted it, facing z. A player in a vehicle is not turned (logged). The next spawn faces it, also when set before the spawn. */
     get rot(): Vector3;
     set rot(value: Vector3Like);
-    /** The size clients draw him at: 1 is GTA's own, 0.8 a fifth shorter, from 0.1 to 10. Assigning sends it to every client that has him, his own included, and to the ones that get him later; a value out of the range throws a RangeError. Only the drawing changes: his collision body stays as at size 1, and his position reads the same. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
     scale: number;
     /** Seat in Player#vehicle: 1 = driver, 2 = front passenger, 3-4 = rear; 0 outside a vehicle. */
     readonly seat: number;
@@ -5931,6 +5955,8 @@ export class Player {
     setAmmoMax50(ammoHash: string | number, amount: number): void;
     /** Sets GTA's special type of that ammo type (0..6, clamped and truncated) in this player's game until they disconnect; getAmmoSpecialType reads it back. Throws for an ammo hash of 0 or a player who left. */
     setAmmoSpecialType(ammoHash: string | number, specialType: number): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Sets clothing component 0–11 (drawable and texture integers 0–65534, palette 0–255, 2 by default) for him and the players who see him; returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setClothes(component: number, drawable: number, texture?: number, palette?: number): boolean;
     /** As setClothes, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
@@ -5977,13 +6003,13 @@ export class Player {
     setProp(component: number, drawable: number, texture?: number): boolean;
     /** As setProp, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); attach true by default. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setPropByCollection(component: number, collection: string, drawable: number, texture?: number, attach?: boolean): boolean;
-    /** Stream-synced metadata: his own client and the clients that stream him in read it (getStreamSyncedMeta there); streamSyncedMetaChange fires here. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent, and after he left only this object changes. */
+    /** The player and clients streaming the player receive the value. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta, any>): void;
     /** Another name for setStreamSyncedMeta. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta, any>): void;
-    /** Synced metadata: every client reads it (getSyncedMeta on the player there); syncedMetaChange fires here. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent, and after he left only this object changes. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomPlayerSyncedMeta, any>): void;
     /** Another name for setSyncedMeta. */
@@ -6030,10 +6056,10 @@ export class Player {
 }
 
 export class PointBlip {
-    /** Creates a point blip at x, y, z, at a position or on an entity (attached to it), in dimension 0; every player there sees it, or with `global` false (default true) only the players added with `addTarget`. A non-numeric coordinate counts as 0; any other server object than a valid player, vehicle, ped or object, and a native vehicle or NPC, throws a `TypeError`. */
+    /** Creates a point blip at coordinates or on an entity in dimension 0. With `global = false` only players added by `addTarget` see it. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
     constructor(x: number, y: number, z: number, global?: boolean);
     constructor(pos: Vector3Like, global?: boolean);
-    constructor(entity: Player | Vehicle | Ped | Object, global?: boolean);
+    constructor(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed, global?: boolean);
     /** Every valid point blip of every resource, attached ones included; a new array on each read. A blip whose kind blipType changes moves to that class's list. */
     static readonly all: PointBlip[];
     /** How many valid point blips there are now. */
@@ -6046,8 +6072,8 @@ export class PointBlip {
     alpha: number;
     /** SET_BLIP_AS_MISSION_CREATOR_BLIP; false by default. */
     asMissionCreator: boolean;
-    /** The player, vehicle, ped or object it follows, while that one exists; a client that has it shows the blip on it (ADD_BLIP_FOR_ENTITY), others at the position it had when attached; null for none. Once the entity is gone it reads null and the blip stays where the entity was last seen. Assigning copies the entity's position, null detaches; anything else, an invalid entity or a native vehicle or NPC throws a TypeError. */
-    attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
+    /** Clients with the entity follow it. Other clients see the attachment position. Set `null` to detach. Once the entity is gone, this reads `null`. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
+    attachedTo: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | null;
     /** GTA's blip type, as BlipType: Vehicle (1), Ped (2) or Object (3) by what it is attached to, else Destination (4). Assigning Radius (7) or Area (11) makes it that kind where it is and the object a RadiusBlip or AreaBlip (100 m where it has no size); Destination detaches it. Any other type throws a RangeError unless the blip already has it. Its size follows the new kind: scale for a point or radius blip, width and height for an area. */
     blipType: number;
     /** SET_BLIP_BRIGHT; false by default. */
@@ -6062,7 +6088,7 @@ export class PointBlip {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the blip from every client and from Blip.all; valid turns false and baseObjectRemove fires. After it its setters and methods change and send nothing (an update would make it anew); later calls do nothing, and a resource's blips go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients show it to players whose dimension sees it: in this dimension, 0 by default; in every one at -2147483648; and at 0 also to players in a negative dimension. The blip still reaches its players in other dimensions, hidden. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -6167,7 +6193,7 @@ export class PointBlip {
     tickVisible: boolean;
     /** BaseObjectType.Blip (4); the GTA blip type is blipType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** False hides it on clients (SET_BLIP_DISPLAY 0) without removing it; true by default. */
     visible: boolean;
@@ -6300,8 +6326,8 @@ export class RadiusBlip {
     alpha: number;
     /** SET_BLIP_AS_MISSION_CREATOR_BLIP; false by default. */
     asMissionCreator: boolean;
-    /** The player, vehicle, ped or object it was given, while that one exists; null for none or once it is gone. Clients do not attach a radius blip (GTA makes a radius only at a position): assigning moves the blip to where the entity is now. Anything else, an invalid entity or a native vehicle or NPC throws a TypeError. */
-    attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
+    /** Copies the entity’s current position once. Moving the entity later leaves this blip in place. Set `null` to detach. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
+    attachedTo: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | null;
     /** BlipType.Radius (7). Assigning Destination (4) makes it a point blip (detached, radius 0) and Area (11) an area (100 m where it has no width or height); the object becomes a PointBlip or AreaBlip. Any other type throws a RangeError. Its size follows the new kind: scale for a point or radius blip, width and height for an area. */
     blipType: number;
     /** SET_BLIP_BRIGHT; false by default. */
@@ -6316,7 +6342,7 @@ export class RadiusBlip {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the blip from every client and from Blip.all; valid turns false and baseObjectRemove fires. After it its setters and methods change and send nothing (an update would make it anew); later calls do nothing, and a resource's blips go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients show it to players whose dimension sees it: in this dimension, 0 by default; in every one at -2147483648; and at 0 also to players in a negative dimension. The blip still reaches its players in other dimensions, hidden. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -6421,7 +6447,7 @@ export class RadiusBlip {
     tickVisible: boolean;
     /** BaseObjectType.Blip (4); the GTA blip type is blipType. */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
     /** False hides it on clients (SET_BLIP_DISPLAY 0) without removing it; true by default. */
     visible: boolean;
@@ -6432,19 +6458,19 @@ export class RadiusBlip {
 
 export class Resource {
     private constructor();
-    /** A new snapshot of every resource the server knows, started or not (as getAllResources). */
+    /** A new array of all known resources, including stopped ones. Repeated reads reuse the same objects until the resource instance changes. */
     static readonly all: Resource[];
     /** The resource whose code is running, as the same handle while the resource stays loaded; null outside a resource's code. */
     static readonly current: Resource;
-    /** A new snapshot of the resource of that name (name, path, main, type, a copy of its config, started, exports, dependencies, dependants); null for an unknown one. */
+    /** Looks up a resource by name. Repeated calls return the same object for the same instance. Read it again after a restart. Returns `null` for an unknown name. */
     static get(resourceName: string): Resource | null;
     /** The same as Resource.get. */
     static getByName(resourceName: string): Resource | null;
-    /** A copy of its resource.toml [config] table, a field of the snapshot, fixed when it was taken. */
+    /** Each read returns a copy of `[config]` from `resource.toml`. Editing the copy leaves the settings unchanged. */
     readonly config: Record<string, any>;
-    /** Names of the known resources that list it as a dependency. */
+    /** Current list of resources that depend on this one. */
     readonly dependants: string[];
-    /** Names of the resources it depends on (resource.toml). */
+    /** Current names of the resources listed as dependencies in `resource.toml`. */
     readonly dependencies: string[];
     /** What the resource's main file exports (module.exports), read when asked; an empty object while it is not running. */
     readonly exports: Record<string, any>;
@@ -6456,7 +6482,7 @@ export class Resource {
     readonly name: string;
     /** optional-permissions from its [config] table as Permission numbers, as requiredPermissions; [] without one. Informational only: neither the server nor the client asks a player for these or checks them. */
     readonly optionalPermissions: number[];
-    /** The absolute path of the resource's folder on the server; a field of the snapshot, so assigning it changes nothing else. */
+    /** Absolute path to the resource directory. Read-only. */
     readonly path: string;
     /** required-permissions from its [config] table as Permission numbers: 'Screen Capture' 1, 'WebRTC' 2, 'Clipboard Access' 3, 'Extended Voice API' 4, any other name 0; [] without one. Informational only: neither the server nor the client asks a player for these or checks them; a client script asks with requestPermission. */
     readonly requiredPermissions: number[];
@@ -6464,7 +6490,7 @@ export class Resource {
     readonly started: boolean;
     /** Its type as resource.toml gives it ("js" by default). */
     readonly type: string;
-    /** Whether the resource is still loaded as the instance this snapshot saw: false once it stops or loads again (take a new snapshot then), and for a snapshot of a resource that was not loaded. Unlike the other fields it is read live. */
+    /** True while this instance is loaded. A stopped or replaced instance is invalid. Look up the current one with `Resource.get(name)`. */
     readonly valid: boolean;
 }
 
@@ -6495,7 +6521,7 @@ export class TextLabel {
     deleteMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the text label from every client; valid turns false and baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too); a resource's text labels go when it stops. */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
     /** Clients draw it for players whose dimension sees it, as every world object: in this dimension, 0 by default; in every one at -2147483648 (isGlobal); and at 0 also for players in a negative dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
@@ -6538,14 +6564,17 @@ export class TextLabel {
     text: string;
     /** BaseObjectType.TextLabel (23). */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or the resource that created the object stops. */
     readonly valid: boolean;
 }
 
 export const Timers: {
+    /** A new array of active handles created with `varion.Timers` in this resource. Numeric timers from `varion.setTimeout` and similar functions are excluded. */
     readonly all: VarionTimer[];
     everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    /** Finds a live `varion.Timers` handle in this resource. Returns `null` for other IDs, including those from `varion.setTimeout`. Cancel a handle with `handle.destroy()` or a numeric timeout with `varion.clearTimeout(id)`. */
     getByID(id: number): VarionTimer | null;
+    /** Checks a handle or its ID against the active `varion.Timers` handles in this resource. */
     isValid(timer: VarionTimer | number): boolean;
     nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
     setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
@@ -6637,7 +6666,9 @@ export class Vector2 {
     constructor(v: { x: number; y: number });
     /** (0, -1) as a new Vector2 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly down: Vector2;
+    /** Creates a vector from coordinates in `x, y` order. */
     static fromArray(values: readonly number[]): Vector2;
+    /** Creates a vector from the fields `x, y`. */
     static fromObject(value: { x: number; y: number }): Vector2;
     /** (-1, 0) as a new Vector2 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly left: Vector2;
@@ -6722,7 +6753,9 @@ export class Vector3 {
     static readonly down: Vector3;
     /** (0, 1, 0) as a new Vector3 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly forward: Vector3;
+    /** Creates a vector from coordinates in `x, y, z` order. */
     static fromArray(values: readonly number[]): Vector3;
+    /** Creates a vector from the fields `x, y, z`. */
     static fromObject(value: Vector3Like): Vector3;
     /** (-1, 0, 0) as a new Vector3 on every read, so changing it affects nothing else; the property itself is read-only. */
     static readonly left: Vector3;
@@ -6819,7 +6852,7 @@ export class Vehicle {
     readonly attached: Vehicle | null;
     /** The parent attachTo attached it to, of any kind (a player, vehicle, ped or object), while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** Five arguments: GTA's bone index of the parent, offset in metres, rotation in degrees. Seven arguments (told by the third, a bone): rot in radians (turned into degrees), noFixedRotation the opposite of fixedRotation. Bone names, an own bone other than 0 (the root) and a ped parent's bone id other than 0 throw: not supported yet. These, an invalid entity or parent and a native vehicle or NPC as parent throw at the call; the promise rejects only for the server's refusal. */
+    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether its boat anchor is down, by the server's record (false by default); assigning sends it to the clients that have it (SET_BOAT_ANCHOR). Only scripts change it: an owner's sync keeps it. */
@@ -6850,15 +6883,15 @@ export class Vehicle {
     daylightOn: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the stream-synced key: clients lose it and streamSyncedMetaChange fires with undefined; false when the key was not there. Once the entity is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While its removal queue is full the server refuses: then it resolves false and the vehicle is valid again. a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
+    /** Sets `valid` to `false` immediately. Await `true` for server confirmation. A refusal restores `valid` and returns `false`. A second call while waiting returns `false`. After removal only `id` and `valid` remain readable, and another `destroy()` throws `Invalid base object`. */
     destroy(): Promise<boolean>;
     /** Whether it is wrecked, by the server's record: set once its owner reports engine health -4000 or body health 0, cleared only by repair(). */
     readonly destroyed: boolean;
@@ -6996,7 +7029,7 @@ export class Vehicle {
     readonly isSecondaryColorRGB: boolean;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Index must be an integer from 0 to 7. */
     isSpecialLightDamaged(index: number): boolean;
-    /** A vehicle of the old path (varion.createVehicle) with no owner and no migration: the server alone places it, a static entity. Assigning true takes its owner away for good (resetNetOwner(true)), false lets the nearest player own it again. An owner kept with setNetOwner(player, true) is not static. */
+    /** Set to `true` to remove the owner and disable migration. The server controls the position until you set it to `false` to allow owner assignment again. A fixed player owner does not count as static. */
     isStaticEntity: boolean;
     /** Whether the toggle mod of slot 0..49 is on (turbo 18, tyre smoke 20, xenon 22) by the server's record (toggleMod, or its owner's report); false when unknown. A slot outside 0..49 throws a RangeError. */
     isToggleModOn(slot: number): boolean;
@@ -7132,13 +7165,13 @@ export class Vehicle {
     setSearchLightTo(entity: Player | Vehicle | Ped | Object | null, state: boolean): void;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Index must be an integer from 0 to 7. */
     setSpecialLightDamaged(index: number, state: boolean): void;
-    /** Stream-synced metadata the clients that have it streamed in get (getStreamSyncedMeta there); streamSyncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
-    /** Synced metadata every connected client gets (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the entity is gone only this host's copy changes. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomVehicleSyncedMeta, any>): void;
     /** Another name of setSyncedMeta: the same function. */
@@ -7477,15 +7510,15 @@ export class VirtualEntity {
     collision: boolean;
     /** Removes the key: true, and metaChange fires with the value undefined; false when it was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the stream-synced key here and on the clients: true, and streamSyncedMetaChange fires with the value undefined; false when it was not there. On a destroyed entity only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteStreamSyncedMeta(key: string): boolean;
-    /** Removes the stream-synced key here and on the clients: true, and streamSyncedMetaChange fires with the value undefined; false when it was not there. On a destroyed entity only this host's copy goes. The same function as deleteStreamSyncedMeta. */
+    /** Another name for `deleteStreamSyncedMeta`. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the synced key here and on the clients: true, and syncedMetaChange fires with the value undefined; false when it was not there. On a destroyed entity only this host's copy goes. */
+    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the synced key here and on the clients: true, and syncedMetaChange fires with the value undefined; false when it was not there. On a destroyed entity only this host's copy goes. The same function as deleteSyncedMeta. */
+    /** Another name for `deleteSyncedMeta`. */
     deleteSyncedMetaData(key: string): boolean;
-    /** Removes it for everyone and resolves true once the server took the removal; valid is false from the call on, and removeEntity and baseObjectRemove follow. While the server's removal queue is full it resolves false and the entity is valid again; a repeated call while removal is pending resolves false. After removal, another call throws Invalid base object. */
+    /** Sets `valid` to `false` immediately. Await `true` for server confirmation. A refusal restores `valid` and returns `false`. A second call while waiting returns `false`. After removal only `id` and `valid` remain readable, and another `destroy()` throws `Invalid base object`. */
     destroy(): Promise<boolean>;
     /** Resolves false at once: a virtual entity is never attached. */
     detach(): Promise<boolean>;
@@ -7499,17 +7532,17 @@ export class VirtualEntity {
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
-    /** The value under the key: the script's own until the server confirms it, then the copy as sent (an entity as a reference object, a Vector3 or RGBA as one); undefined for none. */
+    /** Returns the local value or `undefined` for a missing key. A matching server reply keeps the local representation. An update from another source can replace it with a decoded value. */
     getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>;
-    /** The value under the key: the script's own until the server confirms it, then the copy as sent (an entity as a reference object, a Vector3 or RGBA as one); undefined for none. The same function as getStreamSyncedMeta. */
+    /** Another name for `getStreamSyncedMeta`. */
     getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>;
     /** The keys setStreamSyncedMeta stored. The same function as getStreamSyncedMetaKeys. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored. */
     getStreamSyncedMetaKeys(): string[];
-    /** The value under the key: the script's own until the server confirms it, then the copy as sent (an entity as a reference object, a Vector3 or RGBA as one); undefined for none. */
+    /** Returns the local value or `undefined` for a missing key. A matching server reply keeps the local representation. An update from another source can replace it with a decoded value. */
     getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
-    /** The value under the key: the script's own until the server confirms it, then the copy as sent (an entity as a reference object, a Vector3 or RGBA as one); undefined for none. The same function as getSyncedMeta. */
+    /** Another name for `getSyncedMeta`. */
     getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
     /** The keys setSyncedMeta stored. The same function as getSyncedMetaKeys. */
     getSyncedMetaDataKeys(): string[];
@@ -7554,16 +7587,16 @@ export class VirtualEntity {
     setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
     /** Changes nothing and sends nothing: the server gives a virtual entity no owner. Throws an Error for a destroyed entity and a TypeError for a player who is not connected. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
-    /** Metadata the players who have it streamed in get (getStreamSyncedMeta, streamSyncedMetaChange there); one that streams it in later gets it then. streamSyncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent; on a destroyed entity only this host's copy changes. */
+    /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta, any>): void;
-    /** Metadata the players who have it streamed in get (getStreamSyncedMeta, streamSyncedMetaChange there); one that streams it in later gets it then. streamSyncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent; on a destroyed entity only this host's copy changes. The same function as setStreamSyncedMeta. */
+    /** Another name for `setStreamSyncedMeta`. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta, any>): void;
-    /** Metadata the server sends to every connected client; one that streams it in later gets it then. syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent; on a destroyed entity only this host's copy changes. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
-    /** Metadata the server sends to every connected client; one that streams it in later gets it then. syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent; on a destroyed entity only this host's copy changes. The same function as setSyncedMeta. */
+    /** Another name for `setSyncedMeta`. */
     setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMetaData(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** Always true for a virtual entity: it does not tell whether any player has it streamed in. */
@@ -7591,17 +7624,17 @@ export class VirtualEntityGroup {
     static getByID(id: number): VirtualEntityGroup | null;
     /** Removes the key: true, and metaChange fires with the value undefined; false when it was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key: true, and syncedMetaChange fires with the value undefined; false when it was not there. No client is involved. */
+    /** Removes the key on the server and all connected clients. Fires `syncedMetaChange` with `undefined` and returns `true`. Returns `false` for a missing key. */
     deleteSyncedMeta(key: string): boolean;
-    /** Destroys every virtual entity in it (each through its destroy()) and then the group; valid turns false and baseObjectRemove fires. Later calls do nothing; a resource's groups go when it stops. */
-    destroy(): void;
+    /** Await the result. Concurrent calls share a promise. `true` confirms removal of the group and all its members. On refusal, the result is `false` and the group becomes valid again, so you can retry. An already removed group returns `false`. */
+    destroy(): Promise<boolean>;
     /** The value setMeta stored under the key; undefined for none. */
     getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
-    /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
+    /** Returns the server value for the key or `undefined` if absent. */
     getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
@@ -7620,17 +7653,17 @@ export class VirtualEntityGroup {
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
     setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
-    /** Kept on this host only: no client gets it; syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
+    /** Sends each changed key to all connected clients and fires `syncedMetaChange`. Clients joining later receive current values. Use `setMeta` for server-only data. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.VirtualEntityGroup (21). */
     readonly type: number;
-    /** True until destroy() or until the resource that made it stops. */
+    /** False for the group and its members while `destroy()` is pending. A refusal restores them. After removal the flag stays false. */
     readonly valid: boolean;
 }
 
 export class VoiceChannel {
-    /** Creates a voice channel of the resource for the players added with `addPlayer`; a spatial one (`isSpatial` true) has a range of `maxDistance` metres (50 when that is not a positive number), a non-spatial one 0. Outside a resource it throws an `Error`; it is removed when the resource stops. */
+    /** Creates a channel for this resource. A spatial channel uses 50 m for missing, non-finite or ≤ 0.01 m ranges and clamps other values to 1–10000 m. Non-spatial channels have unlimited range (`maxDistance = 0`). Add members with `addPlayer`. Stopping the resource removes the channel. */
     constructor(isSpatial?: boolean, maxDistance?: number);
     /** Every live voice channel, of any resource; a new array on each read. */
     static readonly all: VoiceChannel[];
@@ -7638,15 +7671,15 @@ export class VoiceChannel {
     static readonly count: number;
     /** The live channel with this id (of any resource), or null. */
     static getByID(id: number): VoiceChannel | null;
-    /** Adds a player (or the id 1–65534 of a connected player) to the channel; nothing for a destroyed channel, a member, an id no connected player has or a player already in 32 channels of this host, whom the server refuses too. A Player who left throws "Invalid base object": their id may already be the next player's. */
+    /** Adds a connected player by object or ID (1–65534). Ignores unknown IDs, duplicates and players already in 32 channels. A disconnected player object throws `Invalid base object`. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     addPlayer(player: Player | number): void;
     /** Removes a key of its own metadata; false when it was not set. metaChange fires with value undefined. */
     deleteMeta(key: string): boolean;
     /** Removes a key setSyncedMeta set; false when it was not set. syncedMetaChange fires with value undefined. */
     deleteSyncedMeta(key: string): boolean;
-    /** Removes the channel for every member; baseObjectRemove fires. After it every member but valid throws "Invalid base object" (destroy again too). */
+    /** Removes the object and fires `baseObjectRemove`. Guard the call with `if (object.valid) object.destroy()`. After removal only `id` and `valid` remain readable. Other accesses, including another `destroy()`, throw `Invalid base object`. */
     destroy(): void;
-    /** The audio filter members hear the channel through, as a hash (0: none); assigning takes a name (hashed: 'walkietalkie', 'phone', 'underwater') or a hash. On a client whose scripts gave an AudioFilter of that name effects, those shape the voice instead. Ignored after destroy. */
+    /** Filter hash (0 disables filtering). Assign a hash or a name such as `walkietalkie`, `phone` or `underwater`. A client’s custom filter of that name takes precedence. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     get filter(): number;
     set filter(value: number | string);
     /** A value of its own metadata; undefined when unset. */
@@ -7677,15 +7710,15 @@ export class VoiceChannel {
     readonly kind: "voiceChannel";
     /** Metres within which members of a spatial channel hear each other, as the server keeps it: 1–10000 (a smaller positive value reads 1, a larger one 10000), 50 when not given or not above 0.01; 0 for a non-spatial one. */
     readonly maxDistance: number;
-    /** Mutes a member in this channel, so the others do not hear him through it; muted false unmutes. Nothing for a non-member or a destroyed channel. */
+    /** Mutes a member in this channel. Pass `false` to unmute. Has no effect for non-members. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     mutePlayer(player: Player | number, muted?: boolean): void;
     /** How many members the channel has. */
     readonly playerCount: number;
     /** The connected members; a new array on each read. */
     readonly players: Player[];
-    /** When a speaker and a listener share several channels, the one with the highest priority carries the voice (ties: non-spatial first, then the lower id). Assigning truncates to an integer; ignored after destroy. */
+    /** Highest priority wins when two players share multiple channels. Ties favour non-spatial channels, then lower IDs. Values are truncated to integers. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     priority: number;
-    /** Takes a member out of the channel (and out of its muted list); nothing for a non-member or a destroyed channel. */
+    /** Removes a member and clears their mute. Has no effect for non-members. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     removePlayer(player: Player | number): void;
     /** The same as assigning filter. */
     setFilter(filter: number | string): void;
@@ -7697,7 +7730,7 @@ export class VoiceChannel {
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** BaseObjectType.VoiceChannel (6). */
     readonly type: number;
-    /** Lets the other members hear a muted member again; nothing when he is not muted or the channel is destroyed. */
+    /** Restores a member’s voice in this channel. Has no effect for non-members. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
     unmutePlayer(player: Player | number): void;
     /** False once destroyed (destroy, or its resource stopped). */
     readonly valid: boolean;
@@ -7776,7 +7809,7 @@ export class WorldObject {
     static getByID(id: number): WorldObject | null;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the synced key: clients lose it and syncedMetaChange fires with undefined; false when the key was not there. Once the object is gone only this host's copy goes. */
+    /** Removes the key and notifies recipients. Fires `syncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. Check `valid` before access. */
     deleteSyncedMeta(key: string): boolean;
     /** The dimension it is in (0 by default); assigning moves it there. Old-path entities take a 32-bit integer (else a RangeError; the fraction is dropped) and lose their owner, a vehicle its occupants too; native ones go through setDimension; blips, markers and colshapes truncate the value. */
     dimension: number;
@@ -7804,12 +7837,12 @@ export class WorldObject {
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
     setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
-    /** Synced metadata the clients get with it (getSyncedMeta there); syncedMetaChange fires here unless the value is the same. The key must be 1..1024 UTF-8 bytes (RangeError) and the value serializable within 512 KiB (TypeError, RangeError); once the object is gone only this host's copy changes. A voice channel's or virtual entity group's stays on this host. */
+    /** Sends changes to clients that receive this object and fires `syncedMetaChange`. Use `setMeta` for server-only data. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
     /** Its BaseObjectType: Player 0, Vehicle 1, Ped 2, Object 3, Blip 4, VoiceChannel 6, Colshape 7, Checkpoint 8, VirtualEntity 20, VirtualEntityGroup 21, Marker 22, TextLabel 23; -1 while the server has not named an entity's kind. */
     readonly type: number;
-    /** False once it is gone: a player left, an old-path entity from its destroy() on (true again if the server refused the removal), a blip, marker, colshape, voice channel or group once destroyed or its resource stopped, a native vehicle or NPC once the server removed it. */
+    /** Check this flag before using an object. Removal sets it to `false`. For asynchronous removal, wait for `destroy()` to finish. A refusal can make the object valid again. */
     readonly valid: boolean;
 }
 
@@ -7925,9 +7958,9 @@ export type VarionEventName =
 export interface VarionEvents {
     /** A resource threw an uncaught error or failed to start. Loaded JS resources hear it after the resource's own resourceError handlers. */
     anyResourceError(resourceName: string): void;
-    /** A resource started, of any kind (JavaScript, C#, client-only, assets). Running resources hear it, the started one too; the ones the server started with it come after the JavaScript ones. */
+    /** The resource has started. All running JS resources receive its name, including the resource that just started if it uses JS. This event also covers C#, client-only and asset resources. */
     anyResourceStart(resourceName: string): void;
-    /** A resource stopped. Running JS resources hear it, including the JS resource being stopped. Client-only and asset resources may not report a stop when the server shuts down. */
+    /** For JS resources this follows `resourceStop`. The stopping resource still has `started = true`. The server then resets the flag and clears timers and handlers. Client-only and asset resources may skip this notification at server shutdown. */
     anyResourceStop(resourceName: string): void;
     /** A base object appeared. Also a native vehicle (just before nativeVehicleCreated) and an NPC createNativePed made (as the call resolves). */
     baseObjectCreate(baseObject: BaseObject | NativeVehicle | NativePed): void;
@@ -7937,9 +7970,9 @@ export interface VarionEvents {
     clientDeleteObject(player: Player, object: { readonly netId: number; readonly model: number; readonly pos: Vector3 }): boolean | void;
     /** A client created a networked object, including a door or pickup. Return false synchronously to cancel creation. entityCreating still follows when this handler returns false. */
     clientRequestObject(player: Player, model: number, pos: Vector3): boolean | void;
-    /** Only with `connectionQueue = true` in server.toml: a client waits to be let in. Answer with `info.accept()` or `info.decline(reason)`. */
+    /** A client joined the queue. If `info.isAccepted` is false, decide with `info.accept()` or `info.decline(reason)`. An approved client can wait for a free slot even with `connectionQueue = false`. */
     connectionQueueAdd(info: ConnectionInfo): void;
-    /** The client left the queue: accepted, declined or disconnected. `info` stops being valid after the handlers. */
+    /** The client left the queue. `info.isAccepted` records approval. Use `playerConnect` to confirm entry. After the handlers return, `info.valid` becomes false. */
     connectionQueueRemove(info: ConnectionInfo): void;
     /** A server console command. The name is lowercased and double quotes group arguments. Fires before built-in resource commands run. */
     consoleCommand(name: string, ...args: string[]): void;
@@ -8032,7 +8065,7 @@ export interface VarionEvents {
     requestSyncedScene(source: Player, sceneId: number): boolean | void;
     /** An error in this resource. Other thrown values are wrapped in Error. File and line come from the stack when available; line can be 0. A throw in a resourceError handler is only logged. */
     resourceError(error: Error, file: string, line: number, stack: string): void;
-    /** This resource started. errored, is always false here: a resource whose top-level code failed does not start. */
+    /** Initializes this JS resource after its code loads. `errored` and `Resource.current.started` are both `false`. Startup waits up to 30 seconds for returned promises. A thrown error, rejection or timeout fails startup. `anyResourceStart` confirms success. */
     resourceStart(errored: boolean): void;
     resourceStop(): void;
     /** Fires after the configured server-side JavaScript resources have been given a chance to start and again after recovery of the JavaScript host. Client-only and asset resources can start later. */
@@ -8155,7 +8188,7 @@ declare const varion: {
     createVirtualEntity(group: VirtualEntityGroup, pos: Vector3Like, streamingDistance: number, data?: { [key: string]: any }): Promise<VirtualEntity>;
     /** A group of virtual entities: a player streams at most maxEntitiesInStream of them (truncated, 1–512, the server's cap per group; 0 or missing: 1) within maxStreamingDistance metres (truncated, 1–20000, 20000 by default), and at most 1024 virtual entities over all groups. Rejects with Error when the server creates none. Destroyed with its entities when the resource stops. */
     createVirtualEntityGroup(maxEntitiesInStream: number, maxStreamingDistance?: number): Promise<VirtualEntityGroup>;
-    /** A voice channel of this resource: in a spatial one members hear each other within maxDistance metres (50 when missing or not positive; the server keeps it to 1–10000), in a non-spatial one every member hears all. Throws outside a resource's code; destroyed when the resource stops. */
+    /** Creates a channel for this resource. A spatial channel uses 50 m for missing, non-finite or ≤ 0.01 m ranges and clamps other values to 1–10000 m. Non-spatial channels have unlimited range (`maxDistance = 0`). Add members with `addPlayer`. Stopping the resource removes the channel. */
     createVoiceChannel(spatial: boolean, maxDistance?: number): VoiceChannel;
     /** True when server.toml sets debug = true; also when this resource's [config] table sets debug = true. logDebug writes only then. */
     readonly debug: boolean;
@@ -8198,7 +8231,7 @@ declare const varion: {
     fetchNativeVehicles(): Promise<NativeVehicle[]>;
     File: typeof File;
     FileEncoding: typeof FileEncoding;
-    /** A new snapshot of every resource the server knows, started or not (as Resource.get gives one). */
+    /** A new array of all known resources, including stopped ones. Repeated reads reuse the same objects until the resource instance changes. */
     getAllResources(): Resource[];
     /** The ammo type hash of a weapon from GTA's weapon data; 0 for a weapon without ammo (melee) or one the table lacks. The hash is read as uint32. */
     getAmmoHashForWeaponHash(weaponHash: number): number;
@@ -8370,7 +8403,7 @@ declare const varion: {
     Resource: typeof Resource;
     /** The name of the resource whose code is running. */
     readonly resourceName: string;
-    /** Stops and starts a resource. Queued. */
+    /** Queues a stop followed by a start. Check the resource name in `anyResourceStart` to confirm the new instance started. */
     restartResource(resourceName: string): void;
     RGBA: typeof RGBA;
     /** The server's root folder (the folder of server.toml) when the core names it to the script host; otherwise the host's working directory (process.cwd()), which is the server's root on Linux and the bundled Node runtime's folder on Windows. */
@@ -8456,9 +8489,9 @@ declare const varion: {
     /** A WeatherType value; transitionMs blends from the current weather (0: at once). */
     setWeather(weather: number, transitionMs?: number): void;
     SortOrderEnum: typeof SortOrderEnum;
-    /** Starts a resource. Queued: resourceStart follows when it runs. */
+    /** Queues a start request. The target runs `resourceStart` during initialization. In another resource, check the name in `anyResourceStart` and watch `anyResourceError` for errors. Starting an already running resource emits no new start event. */
     startResource(resourceName: string): void;
-    /** Stops a resource. Queued: resourceStop follows when it stops. */
+    /** Queues a stop request. For JS resources, `resourceStop` runs in the target. Other resources can check its name in `anyResourceStop`. Cleanup finishes after the notification. */
     stopResource(resourceName: string): void;
     /** Asks the server to shut down in order; it stops at its next tick. */
     stopServer(): void;

@@ -344,6 +344,39 @@ test('assets: an author locks the files of the source folder and uses them direc
   }
 });
 
+test('assets: moving an unchanged pack updates its path and preserves other locked packs', async () => {
+  const root = tempDir();
+  writeFiles(root, {
+    'varion.toml': TOML,
+    'assets-source/urus.rpf': 'URUS',
+    'assets-source/shared.rpf': 'shared',
+  });
+  const project = loadProject(root);
+  const output = createMemoryOutput();
+  const first = await lockAssets(project, output);
+  const file = (name) => path.join(root, 'assets-source', name);
+  fs.renameSync(file('shared.rpf'), path.join(root, 'shared.rpf'));
+  fs.mkdirSync(file('urus'));
+  fs.renameSync(file('urus.rpf'), file('urus/dlc.rpf'));
+  await lockAssets(project, output, { quiet: true });
+  const moved = readAssetsLock(project.config.assets.lock);
+  assert.equal(moved.assets.length, 2);
+  const original = first.assets.find((a) => a.name === 'urus');
+  assert.deepEqual(
+    moved.assets.find((a) => a.name === 'urus'),
+    {
+      ...original,
+      source: 'urus/dlc.rpf',
+    },
+  );
+  writeFiles(root, { 'assets-source/urus.zip': 'other' });
+  await assert.rejects(lockAssets(project, output), /the name is used twice/);
+  assert.deepEqual(readAssetsLock(project.config.assets.lock), moved);
+  fs.renameSync(file('urus/dlc.rpf'), path.join(root, 'dlc.rpf'));
+  const updated = await lockAssets(project, output);
+  assert.equal(updated.assets.find((a) => a.name === 'urus').kind, 'resource');
+});
+
 test('assets: a pack dropped into assets-source needs no line in varion.toml and no command', async () => {
   const root = tempDir();
   writeFiles(root, { 'varion.toml': TOML, 'assets-source/urus.rpf': 'URUS' });

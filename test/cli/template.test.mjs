@@ -23,6 +23,12 @@ const ENGINE = { version: '1.0.76', channel: 'rc' };
 
 const read = (dir, relative) => fs.readFileSync(path.join(dir, relative), 'utf8');
 
+test('the fallback server matches the type snapshot shipped in this SDK', () => {
+  const manifest = JSON.parse(read(CLI_DIR, 'types/engine.json'));
+  assert.equal(DEFAULT_ENGINE.version, manifest.engineVersion);
+  assert.equal(DEFAULT_ENGINE.channel, 'rc');
+});
+
 test('a new project: every file, no placeholder left, a varion.toml the CLI accepts', () => {
   const dir = path.join(tempDir(), 'my-mode');
   const files = generateProject({

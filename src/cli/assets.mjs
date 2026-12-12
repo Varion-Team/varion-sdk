@@ -265,8 +265,15 @@ export async function lockAssets(project, output, { quiet = false } = {}) {
       found.push({ kind: 'dlc', file: `${entry.name}/dlc.rpf`, name: entry.name });
   }
   let changed = 0;
+  const sources = new Map();
   for (const item of found) {
     const name = item.name.toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
+    if (sources.has(name)) {
+      throw new CliError(
+        `${name} (${sources.get(name)}, ${item.file}): ${t('the name is used twice')}`,
+      );
+    }
+    sources.set(name, item.file);
     const asset = known.get(name) || { name, kind: item.kind };
     const file = path.join(source, item.file);
     const sha256 = await hashCached(project, file);
@@ -278,8 +285,16 @@ export async function lockAssets(project, output, { quiet = false } = {}) {
           .replace(/\{name\}/g, name)
           .replace(/\{file\}/g, path.basename(item.file))
       : asset.url;
-    if (asset.sha256 === sha256 && asset.size === size && asset.url === address) continue;
-    Object.assign(asset, { sha256, size, source: item.file });
+    if (
+      asset.sha256 === sha256 &&
+      asset.size === size &&
+      asset.url === address &&
+      asset.source === item.file &&
+      asset.kind === item.kind
+    )
+      continue;
+    Object.assign(asset, { sha256, size, source: item.file, kind: item.kind });
+    if (item.kind !== 'dlc') delete asset.mount;
     if (address) asset.url = address;
     if (!known.has(name)) {
       known.set(name, asset);

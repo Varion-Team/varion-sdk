@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import bundledTypes from '../../types/engine.json' with { type: 'json' };
 import { getLocale, t } from '../i18n/index.mjs';
 import { walkFiles, writeFileAtomic } from '../shared/fs.mjs';
 import { isAlive } from '../shared/process.mjs';
@@ -8,8 +9,8 @@ import { DEFAULT_CABINET, RESOURCE_NAME } from './config.mjs';
 import { CliError } from './output.mjs';
 import { tomlString } from './toml.mjs';
 
-// The bundled snapshot is the fallback until the RC index has been published.
-export const DEFAULT_ENGINE = { version: '1.0.109', channel: 'rc' };
+// If the channel has no index, use exactly the engine the bundled declarations describe.
+export const DEFAULT_ENGINE = { version: bundledTypes.engineVersion, channel: 'rc' };
 
 // what the template is tested with
 const TEMPLATE_VERSIONS = {

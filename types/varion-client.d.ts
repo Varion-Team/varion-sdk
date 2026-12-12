@@ -31,7 +31,7 @@ export interface NativeVehicle extends NativeEntity {
     /** Burnout mode, as Vehicle#setBurnout: while it is on, accelerating spins the driven wheels and the vehicle stays where it is. */
     setBurnout(toggle: boolean): void;
 }
-export interface NativePed extends NativeEntity { readonly type: 2; }
+export interface NativePed extends NativeEntity, Pick<Ped, "scale" | "bodyWidth" | "bodyDepth" | "bodyShape" | "setBodyScale"> { readonly type: 2; }
 /** What on/once/onServer and WebView#on/once return: destroy() removes the handler. */
 export interface VarionEventHandle { destroy(): void; }
 export interface AudioEventHandlers {
@@ -210,7 +210,46 @@ export interface VarionTimer {
     readonly id: number;
     destroy(): void;
 }
+export type BaseObjectByID = PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | VirtualEntityGroup | LocalVehicle | LocalPed | LocalObject | Blip | Checkpoint | RemoteCheckpoint | ColShape | Marker | TextLabel | null;
+export type BaseObjectByRemoteID = PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | VirtualEntityGroup | Blip | RemoteCheckpoint | ColShape | Marker | TextLabel | null;
+/** A server checkpoint as seen by this client. Changes to its properties are local. */
+export interface RemoteCheckpoint {
+    readonly type: 8;
+    readonly id: number;
+    readonly remoteId: number;
+    readonly remoteID: number;
+    readonly isRemote: true;
+    readonly scriptID: number;
+    readonly valid: boolean;
+    readonly isStreamedIn: boolean;
+    pos: Vector3Like;
+    nextPos: Vector3Like;
+    iconColor: { r: number; g: number; b: number; a: number };
+    dimension: number;
+    checkpointType: number;
+    radius: number;
+    height: number;
+    color: { r: number; g: number; b: number; a: number };
+    readonly streamingDistance: number;
+    visible: boolean;
+    isPointIn(point: Vector3Like): boolean;
+    isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean;
+    getMeta(key: string): unknown;
+    hasMeta(key: string): boolean;
+    getMetaDataKeys(): string[];
+    setMeta(key: string, value: unknown): void;
+    setMeta(values: Record<string, unknown>): void;
+    deleteMeta(key: string): void;
+    getSyncedMeta(key: string): unknown;
+    hasSyncedMeta(key: string): boolean;
+    getSyncedMetaKeys(): string[];
+    getStreamSyncedMeta(key: string): unknown;
+    hasStreamSyncedMeta(key: string): boolean;
+    getStreamSyncedMetaKeys(): string[];
+}
+/** Options for `varion.raycast`. The timeout is limited to 1–5000 ms. */
 export interface RaycastOptions { flags?: number; optionFlags?: number; ignoreEntity?: Entity | null; timeoutMs?: number; }
+/** Hit details from `varion.raycast`. A miss returns `null`. */
 export interface RaycastHit { pos: Vector3; normal: Vector3; entity: Entity | null; scriptID: number; }
 
 export class AreaBlip {
@@ -244,7 +283,7 @@ export class AreaBlip {
     crewIndicatorVisible: boolean;
     /** Removes the key from the blip's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the blip from GTA (REMOVE_BLIP): valid turns false and baseObjectRemove fires; later calls do nothing. A resource's blips are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it shows in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated, and checked again with each update of the local player. */
     dimension: number;
@@ -373,7 +412,7 @@ export class Audio {
     static readonly OutputFrontend: number;
     /** The number 1. Nothing in the runtime reads it: where an Audio is heard is set with addOutput (an AudioOutputFrontend, AudioOutputWorld or AudioOutputAttached). */
     static readonly OutputWorld: number;
-    /** Creates an Audio and starts it at once; it is heard whatever its outputs. A failed start fires its error listeners once instead of throwing, and the audio is not destroyed when it ends. */
+    /** Starts a sound. Reuse it or call `destroy()` on `streamEnded` and `error`. Playback is independent of its outputs. */
     static playFrontend(url: string, volume?: number): Audio;
     /** Plays the audio through this output; from then on an Audio not made by playFrontend is heard only through its outputs. null, a destroyed output or one already added is ignored; anything else that is not an AudioOutput throws a TypeError. */
     addOutput(output: AudioOutput): void;
@@ -383,7 +422,7 @@ export class Audio {
     currentTime: number;
     /** Removes the key from this Audio's own metadata (setMeta); the metadata lives in this object only. */
     deleteMeta(key: string): void;
-    /** Stops the audio and frees its player, listeners and outputs; valid turns false and later calls do nothing. A resource's audio is destroyed when the resource stops. */
+    /** Stops playback, removes listeners and detaches the outputs. Destroy unused outputs separately. Further calls do nothing. The resource also releases its audio when it stops. */
     destroy(): void;
     /** The same as maxTime: the length in seconds once the player knows it, else 0 (also for a stream without an end). */
     readonly duration: number;
@@ -863,10 +902,10 @@ export class AudioOutputWorld {
 export class BaseObject {
     /** Only a base class for `instanceof`: the client's world objects, entities and WebSocketClient extend it. The objects come from their own classes (`all`, `get`, `getByID`, constructors) and from events. */
     private constructor();
-    /** The object of that BaseObjectType with that id: a player, vehicle, ped, object, virtual entity, local vehicle, local ped or local object as Entity.getByID finds it, a blip, checkpoint, colshape, marker or text label as its class's getByID does (this client's own first, then the server's); null for none. */
-    static getByID(type: number, id: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | LocalVehicle | LocalPed | LocalObject | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
-    /** The server's object of that BaseObjectType with that id: a player, vehicle, ped, object or virtual entity as Entity.getByID finds it, the server's blip, checkpoint, colshape, marker or text label (its class's getByRemoteID); null for none and for the local entity types (19, 24, 25). On a class with a lookup of its own (LocalVehicle, WebSocketClient ...) it takes the id alone and looks in that class. */
-    static getByRemoteID(type: number, remoteId: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
+    /** Looks up an entity, world object or virtual entity group (type 21) by type and ID. Local objects are checked first. Returns `null` if absent. */
+    static getByID(type: number, id: number): BaseObjectByID;
+    /** Looks up a server object by type and ID, including virtual entity groups (type 21). Returns `null` for local types and missing objects. */
+    static getByRemoteID(type: number, remoteId: number): BaseObjectByRemoteID;
     /** Removes what this client made itself (a local entity, blip, marker, checkpoint, colshape, socket ...) at once. What the server made is the server's to remove: its destroy refuses with a warning. */
     destroy(): void;
     /** Its id: a player's or server entity's server id (a native vehicle's or NPC's is the id server scripts know it by, 65536 and up), the local player's own (0 before its first state), a local entity's negative id. A blip, marker, checkpoint or colshape this client made has a negative id of its own kind. A WebSocketClient has its own number. */
@@ -941,7 +980,7 @@ export class Blip {
     crewIndicatorVisible: boolean;
     /** Removes the key from the blip's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. The server's blip has metadata of this client's own too, gone with the blip. */
     deleteMeta(key: string): void;
-    /** Removes the blip from GTA (REMOVE_BLIP): valid turns false and baseObjectRemove fires; later calls do nothing. A resource's blips are destroyed when it stops, and the server's blips have no destroy. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it shows in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated, and checked again with each update of the local player. On the server's blip, assigning moves it for this client only. */
     dimension: number;
@@ -2693,26 +2732,26 @@ export const BodyPart: {
 export class Checkpoint {
     /** Creates a GTA checkpoint only for this client, in dimension 0; it exists while the local player is within `streamingDistance` metres (300 by default). Defaults: `nextPos` = `pos`, radius 0, height 0, colour 255, 255, 255, 255, icon colour = colour; channels are clamped to 0–255. */
     constructor(type: number, pos: Vector3Like, nextPos?: Vector3Like, radius?: number, height?: number, color?: { r: number; g: number; b: number; a?: number }, iconColor?: { r: number; g: number; b: number; a?: number }, streamingDistance?: number);
-    /** The server's checkpoints this client has, as plain objects with fewer members (drawn as cylinder markers, so without nextPos and iconColor, and only the server destroys them; assigning their pos, dimension, radius, height, color, visible or checkpointType changes them for this client only), then the local checkpoints of every resource. A new array on each read. */
-    static readonly all: Array<Checkpoint | { type: 8; id: number; remoteId: number; remoteID: number; isRemote: true; scriptID: number; valid: boolean; isStreamedIn: boolean; pos: Vector3Like; dimension: number; checkpointType: number; radius: number; height: number; color: { r: number; g: number; b: number; a: number }; streamingDistance: number; visible: boolean; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean; getMeta(key: string): unknown; hasMeta(key: string): boolean; getMetaDataKeys(): string[]; setMeta(key: string, value: unknown): void; setMeta(values: Record<string, unknown>): void; deleteMeta(key: string): void; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[]; getStreamSyncedMeta(key: string): unknown; hasStreamSyncedMeta(key: string): boolean; getStreamSyncedMetaKeys(): string[] }>;
+    /** A fresh list of server checkpoints followed by local ones from all resources. On a `RemoteCheckpoint`, changes to position, dimension, size, colour, visibility, type, `nextPos` and `iconColor` affect this client only. Only the server can remove it. */
+    static readonly all: Array<Checkpoint | RemoteCheckpoint>;
     /** How many checkpoints Checkpoint.all holds. */
     static readonly count: number;
-    /** A local checkpoint by its id (negative), else the server's by its id; null for none. */
-    static get(id: number): Checkpoint | { type: 8; id: number; remoteId: number; remoteID: number; isRemote: true; scriptID: number; valid: boolean; isStreamedIn: boolean; pos: Vector3Like; dimension: number; checkpointType: number; radius: number; height: number; color: { r: number; g: number; b: number; a: number }; streamingDistance: number; visible: boolean; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean; getMeta(key: string): unknown; hasMeta(key: string): boolean; getMetaDataKeys(): string[]; setMeta(key: string, value: unknown): void; setMeta(values: Record<string, unknown>): void; deleteMeta(key: string): void; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[]; getStreamSyncedMeta(key: string): unknown; hasStreamSyncedMeta(key: string): boolean; getStreamSyncedMetaKeys(): string[] } | null;
+    /** Looks up a local checkpoint by its negative ID or a server checkpoint by its server ID. Returns `null` if absent. */
+    static get(id: number): Checkpoint | RemoteCheckpoint | null;
     /** The same as Checkpoint.get. */
-    static getByID(id: number): Checkpoint | { type: 8; id: number; remoteId: number; remoteID: number; isRemote: true; scriptID: number; valid: boolean; isStreamedIn: boolean; pos: Vector3Like; dimension: number; checkpointType: number; radius: number; height: number; color: { r: number; g: number; b: number; a: number }; streamingDistance: number; visible: boolean; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean; getMeta(key: string): unknown; hasMeta(key: string): boolean; getMetaDataKeys(): string[]; setMeta(key: string, value: unknown): void; setMeta(values: Record<string, unknown>): void; deleteMeta(key: string): void; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[]; getStreamSyncedMeta(key: string): unknown; hasStreamSyncedMeta(key: string): boolean; getStreamSyncedMetaKeys(): string[] } | null;
+    static getByID(id: number): Checkpoint | RemoteCheckpoint | null;
     /** The server's checkpoint with that id, as a plain object; null for none (local checkpoints are not searched). */
-    static getByRemoteID(id: number): { type: 8; id: number; remoteId: number; remoteID: number; isRemote: true; scriptID: number; valid: boolean; isStreamedIn: boolean; pos: Vector3Like; dimension: number; checkpointType: number; radius: number; height: number; color: { r: number; g: number; b: number; a: number }; streamingDistance: number; visible: boolean; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean; getMeta(key: string): unknown; hasMeta(key: string): boolean; getMetaDataKeys(): string[]; setMeta(key: string, value: unknown): void; setMeta(values: Record<string, unknown>): void; deleteMeta(key: string): void; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[]; getStreamSyncedMeta(key: string): unknown; hasStreamSyncedMeta(key: string): boolean; getStreamSyncedMetaKeys(): string[] } | null;
-    /** The local checkpoint with this GTA handle; null for 0 and for none. The server's checkpoints have no GTA checkpoint (their scriptID is 0). */
-    static getByScriptID(scriptID: number): Checkpoint | { type: 8; id: number; remoteId: number; remoteID: number; isRemote: true; scriptID: number; valid: boolean; isStreamedIn: boolean; pos: Vector3Like; dimension: number; checkpointType: number; radius: number; height: number; color: { r: number; g: number; b: number; a: number }; streamingDistance: number; visible: boolean; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean; getMeta(key: string): unknown; hasMeta(key: string): boolean; getMetaDataKeys(): string[]; setMeta(key: string, value: unknown): void; setMeta(values: Record<string, unknown>): void; deleteMeta(key: string): void; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[]; getStreamSyncedMeta(key: string): unknown; hasStreamSyncedMeta(key: string): boolean; getStreamSyncedMetaKeys(): string[] } | null;
-    /** GTA's checkpoint type (CheckpointType), truncated, 0 by default; assigning makes the GTA checkpoint again. On the server's checkpoint, assigning changes the type in this client's copy (sent as checkpointType), which draws it as a cylinder marker whatever its type. */
+    static getByRemoteID(id: number): RemoteCheckpoint | null;
+    /** Finds a local or server checkpoint by its GTA handle. Returns `null` for 0 or an unknown handle. */
+    static getByScriptID(scriptID: number): Checkpoint | RemoteCheckpoint | null;
+    /** GTA checkpoint type (`CheckpointType`). The local default is 0. Changing it recreates the checkpoint on this client. */
     checkpointType: number;
     /** Colour (SET_CHECKPOINT_RGBA), white by default; each component is clamped to 0..255, and a missing one keeps its value on assigning. On the server's checkpoint, assigning recolours it for this client only, unclamped. */
     get color(): { r: number; g: number; b: number; a: number };
     set color(value: { r?: number; g?: number; b?: number; a?: number });
     /** Removes the key from the checkpoint's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Deletes the GTA checkpoint (DELETE_CHECKPOINT): a player inside leaves first (entityLeaveColshape), then valid turns false and baseObjectRemove fires; later calls do nothing. A resource's checkpoints are destroyed when it stops, and the server's ones have no destroy. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it exists in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. On the server's checkpoint, assigning moves it for this client only. */
     dimension: number;
@@ -2722,34 +2761,34 @@ export class Checkpoint {
     getMetaDataKeys(): string[];
     /** Whether the checkpoint's own metadata (setMeta) holds the key. */
     hasMeta(key: string): boolean;
-    /** Height of the cylinder in metres, at least 0 (SET_CHECKPOINT_CYLINDER_HEIGHT); isPointIn counts from pos.z up to pos.z + height. On the server's checkpoint, assigning changes it for this client only. */
+    /** Height from `pos.z` in metres. Only local checkpoints clamp negative values to 0. Pass a non-negative value for server checkpoints. */
     height: number;
-    /** Colour of the icon (SET_CHECKPOINT_RGBA2), the colour by default; each component is clamped to 0..255, and a missing one keeps its value on assigning. The server's checkpoint has it as this client's own (the server sends none): GTA's icon colour until a script sets it, which reads as its colour. */
+    /** Icon colour. Client-side changes to a server checkpoint affect only its local copy. */
     get iconColor(): { r: number; g: number; b: number; a: number };
     set iconColor(value: { r?: number; g?: number; b?: number; a?: number });
     /** A local checkpoint's id is negative and unique on this client; the server's checkpoints have the server's id. */
     readonly id: number;
     /** Whether a valid entity stands inside it (isPointIn of its pos) in a matching dimension: the checkpoint's must equal the entity's unless it is -2147483648. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number }): boolean;
-    /** Whether the point is within radius of pos horizontally and between pos.z and pos.z + height; false for a destroyed local checkpoint. */
+    /** Check `valid` first. A destroyed local object throws. Checks the horizontal radius and the height between `pos.z` and `pos.z + height`. */
     isPointIn(point: Vector3Like): boolean;
     /** False for a local checkpoint; the server's checkpoints read true. */
     readonly isRemote: boolean;
     /** True while GTA has the checkpoint: visible, in the local player's dimension and within streamingDistance of the local player. The server's checkpoint: while the client draws it, visible, in the local player's dimension and within streamingDistance (0: at any distance). */
     readonly isStreamedIn: boolean;
-    /** The point its arrow faces (SET_CHECKPOINT_DIRECTION), a copy, pos by default; on assigning a missing or non-numeric component keeps its value. The server's checkpoint has it as this client's own (the server sends none): GTA's checkpoint is made again pointing there. */
+    /** For server checkpoints pass all three coordinates or missing components become 0 on this client. Local checkpoints keep omitted components. The arrow points here, by default at `pos`. */
     get nextPos(): Vector3Like;
     set nextPos(value: Partial<Vector3Like>);
     /** Its position, a copy; assigning makes the GTA checkpoint again there, a missing or non-numeric component keeping its value. On the server's checkpoint, assigning moves it for this client only. */
     get pos(): Vector3Like;
     set pos(value: Partial<Vector3Like>);
-    /** Radius in metres, at least 0; isPointIn uses it, and GTA draws the cylinder 2 × radius wide. GTA fixes a checkpoint's size when it is made, so assigning makes the checkpoint anew. On the server's checkpoint, assigning changes it for this client only. */
+    /** Radius in metres. Only local checkpoints clamp negative values to 0. Pass a non-negative value for server checkpoints. */
     radius: number;
     /** The server's id of a checkpoint of the server; 0 for one this client made. */
     readonly remoteId: number;
     /** 0 for a local checkpoint; the server's checkpoints read their id, as remoteId. */
     readonly remoteID: number;
-    /** GTA's handle of the checkpoint; 0 while GTA does not have it (hidden, another dimension, out of range, destroyed). The server's checkpoints report theirs as this client makes and removes them. */
+    /** GTA handle. For both local and server checkpoints it is 0 until GTA creates the checkpoint, including when hidden, out of range or in another dimension. */
     readonly scriptID: number;
     /** Stores the value under the key in the checkpoint's own metadata on this client and fires metaChange (checkpoint, key, value, old value); an object sets each of its entries. On the server's checkpoint the metadata goes when the server removes it. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointMeta, K, unknown>): void;
@@ -2853,7 +2892,7 @@ export class ColShape {
     readonly colshapeType: number;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. Only local colshapes have it. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and whoever is inside leaves first (entityLeaveColshape, the colshape still valid); later calls do nothing. A resource's colshapes are destroyed when it stops, and the server's ones have no destroy. */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. Read-only on the server's colshapes. */
     dimension: number;
@@ -2873,7 +2912,7 @@ export class ColShape {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point is inside: a sphere in 3D, a cylinder from pos.z up to pos.z + height, a circle or rectangle at any height, a cuboid by halfExtents, a polygon between minZ and maxZ. False for a destroyed local colshape. */
+    /** Check `valid` first. A destroyed local object throws. Tests the point against the shape in world coordinates. Circles and rectangles ignore height. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false for a local colshape; the server's ones read true. */
     readonly isRemote: false;
@@ -2935,7 +2974,7 @@ export class Colshape {
     readonly colshapeType: number;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. Only local colshapes have it. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and whoever is inside leaves first (entityLeaveColshape, the colshape still valid); later calls do nothing. A resource's colshapes are destroyed when it stops, and the server's ones have no destroy. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. Read-only on the server's colshapes. */
     dimension: number;
@@ -2955,7 +2994,7 @@ export class Colshape {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point is inside: a sphere in 3D, a cylinder from pos.z up to pos.z + height, a circle or rectangle at any height, a cuboid by halfExtents, a polygon between minZ and maxZ. False for a destroyed local colshape. */
+    /** Check `valid` first. A destroyed local object throws. Tests the point against the shape in world coordinates. Circles and rectangles ignore height. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false for a local colshape; the server's ones read true. */
     readonly isRemote: false;
@@ -3007,7 +3046,7 @@ export class ColshapeCircle {
     readonly colshapeType: 2;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3027,7 +3066,7 @@ export class ColshapeCircle {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies within radius of pos horizontally, at any height; false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Tests the horizontal distance from `pos` against `radius`. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3079,7 +3118,7 @@ export class ColshapeCuboid {
     readonly colshapeType: 3;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3099,7 +3138,7 @@ export class ColshapeCuboid {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies within halfExtents of pos on every axis; false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Checks all three axes against the `halfExtents` around `pos`. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3151,7 +3190,7 @@ export class ColshapeCylinder {
     readonly colshapeType: 1;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3171,7 +3210,7 @@ export class ColshapeCylinder {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies within radius of pos horizontally and between pos.z and pos.z + height; false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Checks the horizontal radius and the height between `pos.z` and `pos.z + height`. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3224,7 +3263,7 @@ export class ColshapePolygon {
     readonly colshapeType: 6;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3244,7 +3283,7 @@ export class ColshapePolygon {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies between minZ and maxZ and inside the polygon (even-odd rule; fewer than 3 points contain nothing); false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Checks the polygon by the even-odd rule between `minZ` and `maxZ`. Fewer than three vertices give `false`. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3296,7 +3335,7 @@ export class ColshapeRectangle {
     readonly colshapeType: 4;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3316,7 +3355,7 @@ export class ColshapeRectangle {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies within halfExtents of pos on x and y, at any height; false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Checks the bounds `pos ± halfExtents` along X and Y at any height. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3368,7 +3407,7 @@ export class ColshapeSphere {
     readonly colshapeType: 0;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the colshape: valid turns false, baseObjectRemove fires and enter and leave events stop (a player inside gets no leave); later calls do nothing. A resource's colshapes are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Each valid entity inside triggers `entityLeaveColshape` before `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it works in: an entity's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. The local player's enter and leave events follow it. */
     dimension: number;
@@ -3388,7 +3427,7 @@ export class ColshapeSphere {
     readonly id: number;
     /** Whether a valid entity in a matching dimension is inside (isPointIn of its pos): the colshape's dimension must equal the entity's unless it is -2147483648, and with playersOnly only players count. A number is taken as an entity id: the server's player, vehicle, ped, object or virtual entity with that id, or a local entity by its negative id. The server's colshapes answer the same way. */
     isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean;
-    /** Whether the point lies within radius of pos in 3D; false once destroyed. */
+    /** Check `valid` first. A destroyed local object throws. Tests the 3D distance from `pos` against `radius`. */
     isPointIn(point: Vector3Like): boolean;
     /** Always false: the colshape is local. */
     readonly isRemote: false;
@@ -3452,7 +3491,7 @@ export const CookieSameSite: {
 export const Discord: {
     /** The Discord user's avatar hash as Discord reports it, not a URL; empty while Discord is not connected. */
     readonly avatar: string;
-    /** Clears this player's Discord activity, in the Discord app too: getActivity() then reads null and discordActivityCleared fires. */
+    /** Clears local activity and fires `discordActivityCleared`. `getActivity()` then returns `null`. Clears the status in Discord only when connected. */
     clearActivity(): void;
     /** A copy of the user of the Discord app on this PC, the id as a string; null while Discord is not connected. */
     readonly currentUser: DiscordUser | null;
@@ -3462,9 +3501,9 @@ export const Discord: {
     getActivity(): DiscordActivityOptions | null;
     /** The same as ready: true while the client is connected to the Discord app with a user. */
     readonly isReady: boolean;
-    /** True while the client is connected to the Discord app on this PC with a user (currentUser is set). The launcher does not pass the Discord application id, so on a player's PC it stays false. */
+    /** The standard launcher supplies no application ID, so the value normally stays `false`. It is `true` when connected to Discord with a signed-in user. */
     readonly ready: boolean;
-    /** Sets this player's activity, sent to the Discord app when connected, and fires discordActivityUpdate with it; missing fields become empty or 0 and name stands in for details. Timestamps may be in seconds or milliseconds. */
+    /** Updates local activity and fires `discordActivityUpdate`. Sends the activity to Discord when connected. Uses `name` only when `details` is empty or missing. Timestamps accept seconds or milliseconds. */
     updateActivity(options: DiscordActivityOptions): void;
     /** Discord snowflake as a string. Empty when disconnected; never convert it to a JavaScript number. */
     readonly userID: string;
@@ -3765,10 +3804,12 @@ export const File: {
     /** Resolves whether the path names an existing file (a folder reads false); an empty path resolves false at once. Rejects for a path that names nothing allowed ("invalid_path", "unknown_resource" and the like) and with "File I/O timeout" after 8 s. */
     exists(path: string): Promise<boolean>;
     /** Resolves the whole file: as text, or with encoding "binary" as an ArrayBuffer of its bytes. "cache:<path>" or a plain path is a file of the scripts folder of this server (kept between its versions, shared by its resources); "resource:<name>/<path>" (or "@<name>/<path>") is a file of a loaded client resource. Rejects with "not_found", "invalid_path", "unknown_resource", at once with "empty_path" for an empty path, or, after 8 s, "File I/O timeout". "utf-16" (FileEncoding.Utf16) reads UTF-16 text, little-endian unless a byte order mark says big-endian; other encodings read the file as UTF-8 text. */
+    read(path: string, encoding: "binary"): Promise<ArrayBuffer>;
+    read(path: string, encoding?: "utf8" | "utf-8" | "utf-16"): Promise<string>;
     read(path: string, encoding?: string): Promise<string | ArrayBuffer>;
     /** The local path a File path names: "resource:<name>/<path>" (or "@<name>/<path>") as Resource.getPath gives it ("" for an unknown resource), anything else inside the scripts folder of this server. It only builds the text and checks nothing. */
     resolvePath(path: string): string;
-    /** Writes data to a file of the scripts folder of this server, creating folders, and resolves true: text as UTF-8, an ArrayBuffer or a typed array as its bytes. Rejects with "read_only" for a resource: path, "invalid_path" or "empty_path", "write_failed" when the disk does not take it, and "File I/O timeout" after 8 s. encoding is not used. */
+    /** Writes to the server-specific script files folder and creates missing directories. Strings use UTF-8 by default. With `"base64"` the string is decoded into bytes and invalid input rejects with `invalid_data`. Buffers and their views are written as raw bytes. Returns `true` on success. Errors include `read_only` for resource paths, `invalid_path`, `empty_path`, `write_failed` and `File I/O timeout` after 8 seconds. */
     write(path: string, data: string | ArrayBuffer | ArrayBufferView, encoding?: string): Promise<boolean>;
 };
 
@@ -3798,9 +3839,9 @@ export const FocusData: {
 export class Font {
     constructor(...args: any[]);
     /** BaseObject.getByID as it is: the object of that BaseObjectType with that id, not a Font by its id; null for none. */
-    static getByID(type: number, id: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | LocalVehicle | LocalPed | LocalObject | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
+    static getByID(type: number, id: number): BaseObjectByID;
     /** BaseObject.getByRemoteID as it is: the server's object of that BaseObjectType with that id, not a Font; null for none. */
-    static getByRemoteID(type: number, remoteId: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
+    static getByRemoteID(type: number, remoteId: number): BaseObjectByRemoteID;
     /** Adds a Scaleform font library (.gfx) to GTA’s text and returns its Font, the same object for the same font. The path is "@resource/file.gfx", "/file.gfx" from the resource’s root, "dir/file.gfx" from client-main’s folder, or the bare name GTA’s streaming knows the .gfx by; it must be one of the server’s stream files (stream.toml). The library’s first font is used, by its export name or else its own. GTA’s text cannot draw a TrueType font, so a .ttf or .otf throws, as does a file that is no font library, a build where GTA’s font lookup is not found, and a call outside the game. The font streams in over the next frames; until then its id draws GTA’s default font. */
     static register(path: string): Font;
     /** GTA’s font id, 13 and up: what SET_TEXT_FONT, drawText2d/drawText3d and a TextLabel take. */
@@ -4052,9 +4093,9 @@ export class HttpClient {
     static create(): HttpClient;
     /** The client with this id; null when there is none or the resource that made it stopped. */
     static getByID(id: number): HttpClient | null;
-    /** A CONNECT request. The client's HTTP bridge does not allow this method (nor does a browser's fetch), so it always resolves with statusCode 0 and the refusal in the log. */
+    /** An invalid or disallowed URL rejects the promise. After URL validation the client blocks CONNECT and returns `statusCode: 0` with an empty body. */
     connect(url: string, body?: string): Promise<IHttpResponse>;
-    /** How long a request may take in milliseconds before it rejects, 15000 by default; values under 1000 (or not a number) count as 1000 or the default. */
+    /** Time limit in milliseconds. A timeout returns `statusCode: 0` and an empty body. 0 uses 15,000 ms. Other numeric values have a 1,000 ms minimum. */
     connectTimeout: number;
     /** A DELETE request with an optional body (sent as text); resolves as get (statusCode 0 when the request fails). */
     delete(url: string, body?: string): Promise<IHttpResponse>;
@@ -4078,15 +4119,15 @@ export class HttpClient {
     put(url: string, body?: string): Promise<IHttpResponse>;
     /** Adds a header (both as text) to every later request of this client. */
     setExtraHeader(header: string, value: string): void;
-    /** A TRACE request. The client's HTTP bridge does not allow this method (nor does a browser's fetch), so it always resolves with statusCode 0 and the refusal in the log. */
+    /** An invalid or disallowed URL rejects the promise. After URL validation the client blocks TRACE and returns `statusCode: 0` with an empty body. */
     trace(url: string, body?: string): Promise<IHttpResponse>;
-    /** True until destroy() or until the resource that made it stops. */
+    /** True until `destroy()` or until the resource that created the HTTP client stops. */
     readonly valid: boolean;
 }
 
 export class Interior {
     constructor(...args: any[]);
-    /** The interior GTA knows by this id (GET_INTERIOR_AT_COORDS, GET_INTERIOR_FROM_ENTITY), read from its proxy and its archetype; throws when it is not loaded (no player near or in it) or GTA does not know the id. */
+    /** Look up a loaded interior by GTA ID inside `try/catch`. An unknown or unloaded interior throws. Keep later property reads inside `try/catch` too, as GTA can unload the interior. */
     static getForInteriorID(id: number): Interior;
     /** The box around its entities (GTA’s current value, read again on each access). */
     readonly entitiesExtents: { min: Vector3; max: Vector3 };
@@ -4383,12 +4424,26 @@ export class Keybind {
     constructor(key: number | string, hold?: boolean);
     /** Stops the keybind: its handlers go and isPressed reads false (released does not fire). A resource's keybinds are destroyed when it stops. */
     destroy(): void;
-    /** True between the pressed and released events of its key. */
+    /** Set to `true` to suspend both events. */
+    disabled: boolean;
+    /** Set to `true` to allow input with a visible cursor or a focused visible WebView. The `gameControlsOnly` check still applies. */
+    enableInUi: boolean;
+    /** By default, the binding requires game controls to be enabled. Set to `false` to skip this check. */
+    gameControlsOnly: boolean;
+    /** Allow repeated keydown events to fire `pressed` while held. Defaults to `false`. */
+    hold: boolean;
+    /** Numeric ID of this binding. */
+    readonly id: number;
+    /** True from an accepted press until keyup, even if a menu blocks the release event. */
     readonly isPressed: boolean;
+    /** Virtual key code resolved from the constructor argument. */
+    key: number;
     /** Removes one registration of the handler from that event. */
     off(event: "pressed" | "released", handler: () => void): void;
-    /** Adds a handler: pressed fires when the key goes down while the keybind may act (by default with game controls on, no cursor and no focused visible WebView: gameControlsOnly, enableInUi), released when it comes up. Other names and non-functions are ignored; nothing is returned, so off removes it. */
+    /** Registers a `pressed` or `released` handler. The binding must be enabled and pass the `gameControlsOnly` and `enableInUi` checks at the time of each event. Use `off` to unsubscribe. */
     on(event: "pressed" | "released", handler: () => void): void;
+    /** Interval in milliseconds between automatic `pressed` events while held. 0 disables automatic repeats. */
+    repeatIntervalMs: number;
 }
 
 export const LicenseType: {
@@ -4410,8 +4465,8 @@ export class LocalObject {
     static readonly count: number;
     /** The LocalObject not destroyed with this id, given as its negative id or as the number without the sign (-3 or 3); null for none. */
     static getByID(id: number): LocalObject | null;
-    /** The LocalObject whose remoteId (the same as its id) this is; null for any other id. A local object has no server id: the server's ones are found with Object.getByRemoteID. */
-    static getByRemoteID(remoteId: number): LocalObject | null;
+    /** Always null. A local entity has no server ID. Use `LocalObject.getByID(id)`. */
+    static getByRemoteID(remoteId: number): null;
     /** The LocalObject not destroyed whose GTA handle this is; null for 0 or below and for none. */
     static getByScriptID(scriptID: number): LocalObject | null;
     /** Activates physics of its GTA object on this client (ACTIVATE_PHYSICS), at once or once it is created. */
@@ -4426,7 +4481,7 @@ export class LocalObject {
     collision: boolean;
     /** Removes the key from its own data (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Destroys it: its GTA entity is deleted (gameEntityDestroy fires if it had one, then baseObjectRemove), valid turns false and pending waitForSpawn promises reject. A second call does nothing; a resource's local entities are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. If the entity has spawned, `gameEntityDestroy` fires before `baseObjectRemove`. Pending `waitForSpawn` calls reject. Resource stop removes local objects automatically. */
     destroy(): void;
     /** Detaches its GTA entity on this client (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves false when it has no GTA entity here or GTA refused. */
     detach(dynamic?: boolean): Promise<boolean>;
@@ -4516,10 +4571,10 @@ export class LocalObject {
     set pos(value: Partial<Vector3Like>);
     /** The same as frozen; assigning sets frozen. */
     positionFrozen: boolean;
-    /** The same as id. */
-    readonly remoteId: number;
-    /** The same as id. */
-    readonly remoteID: number;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteId: 0;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteID: 0;
     /** Sets alpha to 255. */
     resetAlpha(): void;
     /** Its rotation in radians (z is the heading), a copy on each read: as its GTA entity is turned now (GET_ENTITY_ROTATION), the last known while it has none. Assigning sets the given components and turns its GTA entity on this client. */
@@ -4574,21 +4629,27 @@ export class LocalPed {
     static readonly count: number;
     /** The LocalPed not destroyed with this id, given as its negative id or as the number without the sign (-3 or 3); null for none. */
     static getByID(id: number): LocalPed | null;
-    /** The LocalPed whose remoteId (the same as its id) this is; null for any other id. A local ped has no server id: the server's ones are found with Ped.getByRemoteID. */
-    static getByRemoteID(remoteId: number): LocalPed | null;
+    /** Always null. A local entity has no server ID. Use `LocalPed.getByID(id)`. */
+    static getByRemoteID(remoteId: number): null;
     /** The LocalPed not destroyed whose GTA handle this is; null for 0 or below and for none. */
     static getByScriptID(scriptID: number): LocalPed | null;
     /** Its armour as its GTA ped has it now (GET_PED_ARMOUR); 0 while it has no GTA ped. */
     readonly armour: number;
     /** Attaches its GTA entity to a bone of another entity (an object with scriptID, or a GTA handle) on this client with ATTACH_ENTITY_TO_ENTITY, the rotation in radians (GTA gets degrees); useSoftPinning, collision and fixedRot default to false. Resolves true once GTA ran it, false when either has no GTA entity here or GTA refused (logged). */
     attachTo(entity: { scriptID: number } | number, bone?: number, offset?: Partial<Vector3Like>, rotation?: Partial<Vector3Like>, useSoftPinning?: boolean, collision?: boolean, fixedRot?: boolean): Promise<boolean>;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Only affects this client. Wait for the ped to spawn. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyWidth: number;
     /** Its own collision setting, true at creation; assigning applies it in this client's GTA (SET_ENTITY_COLLISION), at once or when it is created. setCollision does not change it. */
     collision: boolean;
     /** The hash of the weapon its GTA ped holds (GET_SELECTED_PED_WEAPON), unsigned; 0 while it has no GTA ped. */
     readonly currentWeapon: number;
     /** Removes the key from its own data (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Destroys it: its GTA entity is deleted (gameEntityDestroy fires if it had one, then baseObjectRemove), valid turns false and pending waitForSpawn promises reject. A second call does nothing; a resource's local entities are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. If the entity has spawned, `gameEntityDestroy` fires before `baseObjectRemove`. Pending `waitForSpawn` calls reject. Resource stop removes local objects automatically. */
     destroy(): void;
     /** Detaches its GTA entity on this client (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves false when it has no GTA entity here or GTA refused. */
     detach(dynamic?: boolean): Promise<boolean>;
@@ -4666,21 +4727,23 @@ export class LocalPed {
     /** Its position, a copy on each read: where its GTA entity is now (GET_ENTITY_COORDS, so physics and placeOnGroundProperly show), the last known while it has none. Assigning sets the given components (the others stay), moves its GTA entity on this client and checks streaming again, which may create or delete it. */
     get pos(): Vector3Like;
     set pos(value: Partial<Vector3Like>);
-    /** The same as id. */
-    readonly remoteId: number;
-    /** The same as id. */
-    readonly remoteID: number;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteId: 0;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteID: 0;
     /** Keeps 255 as its alpha for the creation of its GTA entity and, when it has one, resets it on this client (RESET_ENTITY_ALPHA); resolves false without a GTA entity yet or when GTA refused. */
     resetAlpha(): Promise<boolean>;
     /** Its rotation in radians, a copy on each read: as its GTA entity is turned now (GET_ENTITY_ROTATION), the last known while it has none. Assigning sets the given components; its GTA ped takes only z, the heading. */
     get rot(): Vector3Like;
     set rot(value: Partial<Vector3Like>);
-    /** The size this game draws it at, 1 for GTA's own. Assigning sizes its GTA ped: 0.1 to 10, else a RangeError; while it has no GTA ped nothing is sized and a warning is logged. Only the drawing changes: natives and scripts read its position and matrix as at size 1. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Wait for the ped to spawn. */
     scale: number;
     /** Its GTA handle on this client; 0 until it is created, while it is out of streaming range or in another dimension, and after destroy(). */
     readonly scriptID: number;
     /** Keeps the alpha for the creation of its GTA entity and, when it has one, sets it on this client (SET_ENTITY_ALPHA): alpha is clamped to 0–255 and made whole (a non-number counts as 0) and skin is passed on as the native's skin flag. Resolves false without a GTA entity yet or when GTA refused. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Sets collision (the same as assigning it) and, when it has a GTA entity, turns its collision on or off on this client with SET_ENTITY_COLLISION (keepPhysics true by default); resolves true once GTA ran it, false without a GTA entity yet (collision applies at its creation) or when GTA refused. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Stores a copy of the value under the key on it and fires metaChange; an object given alone sets each of its entries. Its own data on this client, kept until destroy(). */
@@ -4711,11 +4774,11 @@ export class LocalPed {
 }
 
 export const LocalStorage: {
-    /** Removes every key of the calling resource's store, as deleteAll; the disk changes with the next save() or auto-save. Throws outside a resource's code. */
+    /** Wait for `LocalStorage.ready()` first. Removes all keys from the current resource’s loaded data only. Unloaded entries may reappear. The next save persists the change. Throws outside a resource. */
     clear(): void;
-    /** Removes the key from the calling resource's store; the disk changes with the next save() or auto-save. Throws outside a resource's code. */
+    /** Wait for `LocalStorage.ready()` first. Removes the key from the current resource’s loaded data only. Unloaded entries may reappear. The next save persists the change. Throws outside a resource. */
     delete(key: string): void;
-    /** Removes every key of the calling resource's store; the disk changes with the next save() or auto-save. Throws outside a resource's code. */
+    /** Wait for `LocalStorage.ready()` first. Removes all keys from the current resource’s loaded data only. Unloaded entries may reappear. The next save persists the change. Throws outside a resource. */
     deleteAll(): void;
     /** The value LocalStorage.set stored under the key, of the same type (a string as it is; BigInt, NaN, ArrayBuffer, Vector3, Vector2 and RGBA as those; other values through JSON), a fresh copy each time; undefined when it is not set. Before the store has loaded it warns once and sees only this session's writes; throws outside a resource's code. */
     get(key: string): any;
@@ -4725,9 +4788,9 @@ export const LocalStorage: {
     readonly isReady: boolean;
     /** Resolves true once the calling resource's store has loaded. It never rejects and keeps waiting while the store cannot be read; throws outside a resource's code. */
     ready(): Promise<boolean>;
-    /** The same as delete. */
+    /** The same as `delete`. Wait for `LocalStorage.ready()` first. */
     remove(key: string): void;
-    /** Writes the calling resource's whole store for this server and returns true; before the store has loaded it returns false and saves once it loads. A write the client cannot make fires localStorageError("saveAll", detail); changed stores are also saved when the resource stops, when the session ends and on exit through the menu or the F8 quit command. */
+    /** Returns `true` when a save request has been sent. Disk writes can still fail. Listen for `localStorageError("saveAll", detail)`. Before loading finishes it returns `false` and defers the save. Changes are also saved on resource stop, session end and exit via the menu or F8 `quit`. */
     save(): boolean;
     /** Stores a value under the key in the calling resource's store, and get gives the same type back: a string as it is; null, numbers (NaN and the infinities too), BigInt, booleans, arrays and plain objects; an ArrayBuffer's bytes (read back as an ArrayBuffer); and the Vector3, Vector2 and RGBA classes (read back as those classes). Throws a TypeError for a function, symbol, Map, Set, typed array or DataView (keep its buffer) or nesting deeper than 32 levels; nothing reaches the disk before save() or an auto-save. */
     set(key: string, value: any): void;
@@ -4743,8 +4806,8 @@ export class LocalVehicle {
     static readonly count: number;
     /** The LocalVehicle not destroyed with this id, given as its negative id or as the number without the sign (-3 or 3); null for none. */
     static getByID(id: number): LocalVehicle | null;
-    /** The LocalVehicle whose remoteId (the same as its id) this is; null for any other id. A local vehicle has no server id: the server's ones are found with Vehicle.getByRemoteID. */
-    static getByRemoteID(remoteId: number): LocalVehicle | null;
+    /** Always null. A local entity has no server ID. Use `LocalVehicle.getByID(id)`. */
+    static getByRemoteID(remoteId: number): null;
     /** The LocalVehicle not destroyed whose GTA handle this is; null for 0 or below and for none. */
     static getByScriptID(scriptID: number): LocalVehicle | null;
     /** The ABS lamp of the dashboard: what a script set, else what GTA last drew for this vehicle while the local player drives it, else false. Assigning puts the lamp into the dashboard GTA draws for this vehicle whenever the local player drives it, until resetDashboardLights or the session’s end. Not set, with a warning once, while it has no GTA entity here or on a build where GTA’s dashboard update is not found. */
@@ -4759,7 +4822,7 @@ export class LocalVehicle {
     collision: boolean;
     /** Removes the key from its own data (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Destroys it: its GTA entity is deleted (gameEntityDestroy fires if it had one, then baseObjectRemove), valid turns false and pending waitForSpawn promises reject. A second call does nothing; a resource's local entities are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. If the entity has spawned, `gameEntityDestroy` fires before `baseObjectRemove`. Pending `waitForSpawn` calls reject. Resource stop removes local objects automatically. */
     destroy(): void;
     /** Detaches its GTA entity on this client (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves false when it has no GTA entity here or GTA refused. */
     detach(dynamic?: boolean): Promise<boolean>;
@@ -4879,10 +4942,10 @@ export class LocalVehicle {
     /** Its position, a copy on each read: where its GTA entity is now (GET_ENTITY_COORDS, so physics and placeOnGroundProperly show), the last known while it has none. Assigning sets the given components (the others stay), moves its GTA entity on this client and checks streaming again, which may create or delete it. */
     get pos(): Vector3Like;
     set pos(value: Partial<Vector3Like>);
-    /** The same as id. */
-    readonly remoteId: number;
-    /** The same as id. */
-    readonly remoteID: number;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteId: 0;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteID: 0;
     /** Keeps 255 as its alpha for the creation of its GTA entity and, when it has one, resets it on this client (RESET_ENTITY_ALPHA); resolves false without a GTA entity yet or when GTA refused. */
     resetAlpha(): Promise<boolean>;
     /** The dashboard lamps back to GTA’s own: what a script set on this vehicle is dropped. */
@@ -5031,17 +5094,17 @@ export class MapZoomData {
     static get(zoomData: "ZOOM_LEVEL_0" | "ZOOM_LEVEL_1" | "ZOOM_LEVEL_2" | "ZOOM_LEVEL_3" | "ZOOM_LEVEL_4" | "ZOOM_LEVEL_GOLF_COURSE" | "ZOOM_LEVEL_INTERIOR" | "ZOOM_LEVEL_GALLERY" | "ZOOM_LEVEL_GALLERY_MAXIMIZE" | number): MapZoomData;
     /** Gives every level GTA's own values back and forgets every value scripts set, saved ones too. */
     static resetAll(): void;
-    /** How fast the pause map scrolls at this level, read from GTA's zoom data (GTA 3889: 0.08 for ZOOM_LEVEL_0..4, 0.1 golf course and interior, 0 gallery). Assigning writes it into GTA and keeps it, saved for this server; GTA's own value comes back with reset, resetAll or the end of the session. */
+    /** Pause map scroll speed at this zoom level. Reads the current GTA value, falling back to the saved setting or the default. Changes are saved for this server. Use `reset` or `resetAll` to restore the game settings. */
     fScrollSpeed: number;
-    /** How much this level enlarges the pause map, read from GTA's zoom data (GTA 3889: 2.73, 2.8, 8, 24 and 82 for ZOOM_LEVEL_0..4, 55 golf course, 450 interior, 4.5 and 11 gallery). Assigning writes it into GTA at once, so the pause map shows it, and keeps it, saved for this server; GTA's own value comes back with reset, resetAll or the end of the session. */
+    /** Pause map scale at this zoom level. Reads the current GTA value, falling back to the saved setting or the default. Changes are saved for this server. Use `reset` or `resetAll` to restore the game settings. */
     fZoomScale: number;
-    /** How fast the pause map zooms at this level, read from GTA's zoom data (GTA 3889: 0.9 for ZOOM_LEVEL_0..4, 0 for the others). Assigning writes it into GTA and keeps it, saved for this server; GTA's own value comes back with reset, resetAll or the end of the session. */
+    /** Pause map zoom speed at this zoom level. Reads the current GTA value, falling back to the saved setting or the default. Changes are saved for this server. Use `reset` or `resetAll` to restore the game settings. */
     fZoomSpeed: number;
     /** Gives this level GTA's own values back and forgets the values scripts set for it, saved ones too. */
     reset(): void;
-    /** The pause map's tiles across at this level (vTiles x in mapzoomdata.meta), read from GTA's zoom data (GTA 3889: 0, 0, 9, 3 and 2 for ZOOM_LEVEL_0..4, 2 golf course, 1 interior, 0 and 2 gallery). Assigning writes it into GTA and keeps it, saved for this server; GTA's own value comes back with reset, resetAll or the end of the session. */
+    /** Horizontal tile count at this zoom level. Reads the current GTA value, falling back to the saved setting or the default. Changes are saved for this server. Use `reset` or `resetAll` to restore the game settings. */
     vTilesX: number;
-    /** The pause map's tiles down at this level (vTiles y in mapzoomdata.meta), read from GTA's zoom data (GTA 3889: 0, 0, 4, 2 and 1 for ZOOM_LEVEL_0..4, 1 golf course and interior, 0 and 3 gallery). Assigning writes it into GTA and keeps it, saved for this server; GTA's own value comes back with reset, resetAll or the end of the session. */
+    /** Vertical tile count at this zoom level. Reads the current GTA value, falling back to the saved setting or the default. Changes are saved for this server. Use `reset` or `resetAll` to restore the game settings. */
     vTilesY: number;
 }
 
@@ -5063,7 +5126,7 @@ export class Marker {
     /** Colour, each component clamped to 0..255 and truncated; on assigning a missing r, g or b becomes 0 and a missing a 255, white by default. On the server's marker, assigning recolours it for this client only (a missing component kept, unclamped). */
     get color(): { r: number; g: number; b: number; a: number };
     set color(value: { r?: number; g?: number; b?: number; a?: number });
-    /** Stops drawing the marker: valid turns false and baseObjectRemove fires; later calls do nothing. A resource's markers are destroyed when it stops, and the server's ones have no destroy. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it is drawn in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated. On the server's marker, assigning moves it for this client only. */
     dimension: number;
@@ -5080,7 +5143,7 @@ export class Marker {
     readonly isGlobal: boolean;
     /** False for a local marker; the server's markers read true. */
     readonly isRemote: boolean;
-    /** Whether it is drawn now: valid, visible, in the local player's dimension and, when made with streaming, within streamingDistance of the local player. The server's marker: while it is visible, in the local player's dimension and within its streamingDistance of the local player (0: at any distance); of more than 96 such markers the client draws the nearest 96. */
+    /** The marker is eligible for drawing when it is valid, visible and in the local dimension. Streaming also checks the distance. For server markers, 0 means no distance limit and only the nearest 96 eligible markers are drawn per frame. */
     readonly isStreamedIn: boolean;
     /** Marker type (MarkerType), truncated, drawn with DRAW_MARKER every frame. On the server's marker, assigning changes it for this client only (sent as markerType). */
     markerType: number;
@@ -5394,6 +5457,12 @@ export class Ped {
     readonly armour: number;
     /** Attaches its GTA entity to a bone of another entity (an object with scriptID, or a GTA handle) on this client with ATTACH_ENTITY_TO_ENTITY, the rotation in radians (GTA gets degrees); useSoftPinning, collision and fixedRot default to false. Resolves true once GTA ran it, false when either has no GTA entity here or GTA refused (logged). */
     attachTo(entity: { scriptID: number } | number, bone?: number, offset?: Partial<Vector3Like>, rotation?: Partial<Vector3Like>, useSoftPinning?: boolean, collision?: boolean, fixedRot?: boolean): Promise<boolean>;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Only affects this client. Wait for the ped to spawn. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyWidth: number;
     /** Whether the server has its collision on, by the newest snapshot; true when the server sent none. */
     readonly collision: boolean;
     /** Hash of the weapon in its hands from its last sync, unsigned, by the newest snapshot; 0 when unknown. A native NPC reads it off its copy in this game (GTA syncs it from the NPC’s owner), 0 while this game has none. */
@@ -5496,12 +5565,14 @@ export class Ped {
     resetAlpha(): Promise<boolean>;
     /** Its rotation in radians (z is the heading) by the newest snapshot: read from GTA while it is streamed in, else the last synced one. */
     readonly rot: Vector3;
-    /** The size this game draws it at, 1 for GTA's own. The server's scale sets it, and sets it again when its ped in this game becomes another one. Assigning sizes it in this game only, until the server's next size or until it leaves this game: 0.1 to 10, else a RangeError; while it has no ped here nothing is sized and a warning is logged. Only the drawing changes: natives and scripts read its position and matrix as at size 1. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. A local assignment lasts until the next server size change or a new ped. */
     scale: number;
     /** Its GTA handle on this client by the newest snapshot; 0 while it has no GTA entity here and once the snapshots stop listing it. */
     readonly scriptID: number;
     /** Sets the alpha of its GTA entity on this client (SET_ENTITY_ALPHA): alpha is clamped to 0–255 and made whole (a non-number counts as 0) and skin is passed on as the native's skin flag. Resolves false when it has no GTA entity here or GTA refused. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Turns collision of its GTA entity on or off on this client (SET_ENTITY_COLLISION); keepPhysics defaults to true. Resolves false when it has no GTA entity here or GTA refused. The collision property does not change. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Stores the value under the key on this client and fires metaChange; an object given alone sets each of its entries. The data never leaves the client; an entity's is cleared when the server streams it out of this client and when the session ends. */
@@ -6147,6 +6218,12 @@ export class Player {
     readonly armour: number;
     /** Attaches the player's ped in this client's GTA to a bone of another entity (an object with scriptID, or a GTA handle) with ATTACH_ENTITY_TO_ENTITY, the rotation in radians (GTA gets degrees); useSoftPinning, collision and fixedRot default to false. Resolves true once GTA ran it, false when either has no GTA entity here or GTA refused (logged). */
     attachTo(entity: { scriptID: number } | number, bone?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRot?: boolean): Promise<boolean>;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Only affects this client. Wait for the ped to spawn. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyWidth: number;
     /** The server's collision flag for the player by the newest snapshot; true when the server sent none. */
     readonly collision: boolean;
     /** Ammo of the weapon in hand: on the old path as the player's client reports it, from the newest snapshot; on the native path GET_AMMO_IN_PED_WEAPON of GTA's copy of the ped on each read while in the game. */
@@ -6310,7 +6387,7 @@ export class Player {
     resetAlpha(): Promise<boolean>;
     /** The rotation in radians, by the newest snapshot; {0, 0, 0} without one. */
     readonly rot: Vector3;
-    /** The size this game draws him at, 1 for GTA's own. The server's scale sets it, and sets it again when his ped in this game becomes another one. Assigning sizes him in this game only, until the server's next size or until he leaves this game: 0.1 to 10, else a RangeError; while he has no ped here nothing is sized and a warning is logged. Only the drawing changes: natives and scripts read his position and matrix as at size 1. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. A local assignment lasts until the next server size change or a new ped. */
     scale: number;
     /** The GTA handle of the player's ped by the newest snapshot; 0 when it is not in this client's GTA and once the snapshots stop listing the player. */
     readonly scriptID: number;
@@ -6318,6 +6395,8 @@ export class Player {
     readonly seat: number;
     /** Sets the alpha of the player's ped in this client's GTA (SET_ENTITY_ALPHA, clamped to 0–255 and made whole); resolves true once the call ran, false without a ped or when it failed. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Turns collision of the player's ped in this client's GTA on or off (SET_ENTITY_COLLISION, keepPhysics true by default); resolves true once the call ran, false without a ped or when it failed. collision does not change: it is the server's flag. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Sets a key of this client's own metadata of the player, or each key of an object, and fires metaChange (player, key, value, old value). Not synced. Kept while the player stays in this client's snapshot; dropped when they leave it or the session ends. The local player's is kept for the whole session, from before its first snapshot too. A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
@@ -6369,6 +6448,14 @@ export class PlayerLocal {
     readonly armour: number;
     /** Attaches the local player's ped in this client's GTA to a bone of another entity (an object with scriptID, or a GTA handle) with ATTACH_ENTITY_TO_ENTITY, the rotation in radians (GTA gets degrees); useSoftPinning, collision and fixedRot default to false. Resolves true once GTA ran it, false when either has no GTA entity here or GTA refused (logged). */
     attachTo(entity: { scriptID: number } | number, bone?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRot?: boolean): Promise<boolean>;
+    /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyDepth: number;
+    /** Body shape on supported freemode models, 0.85–1.15. Defaults to 1. Independent of width and depth. Only affects this client. Wait for the ped to spawn. */
+    bodyShape: number;
+    /** Visual width multiplier, 0.85–1.15. Defaults to 1. Only affects this client. Wait for the ped to spawn. */
+    bodyWidth: number;
+    /** Ends this resource’s preview and restores the latest server proportions, or the defaults if unset. Call when closing the editor. */
+    clearBodyScalePreview(): void;
     /** Whether the local ped collides: in the game GTA's GET_ENTITY_COLLISION_DISABLED for it, so setCollision shows here; without a ped, and outside the game, the server's flag (true when it sent none). */
     readonly collision: boolean;
     /** Total ammo of the weapon in hand (GET_AMMO_IN_PED_WEAPON); updated every 50 ms while in the game. */
@@ -6387,8 +6474,8 @@ export class PlayerLocal {
     deleteStreamSyncedMetaData(key: string): void;
     /** Removes the key from this client's copy of the player's synced metadata, without an event. A client cannot change the server's data: nothing is sent, and the server's next change of the key brings it back. */
     deleteSyncedMetaData(key: string): void;
-    /** Never deletes the local player's ped: resolves false and logs a warning, as for any player. */
-    destroy(): Promise<boolean>;
+    /** Logs a warning immediately and returns nothing. Only the server can remove this entity. */
+    destroy(): void;
     /** Detaches the local player's ped (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves true once the call ran, false without a ped or when it failed. */
     detach(dynamic?: boolean): Promise<boolean>;
     /** The local player's dimension as the server set it: updated with each snapshot and at once when the server changes it; 0 before. */
@@ -6538,6 +6625,8 @@ export class PlayerLocal {
     /** Position (GET_ENTITY_COORDS), updated every 50 ms while in the game; {0, 0, 0} before the first snapshot, and that read warns once. Assigning a vector of finite x, y and z (else a TypeError) moves the local ped there (SET_ENTITY_COORDS, as setPos), and the next read returns it. */
     get pos(): Vector3Like;
     set pos(value: Vector3Like);
+    /** Previews height (0.1–10), width, depth and optional shape (0.85–1.15) locally. Omitting shape previews the default shape (1). Overrides server changes until cleared, the resource stops or the session ends. */
+    previewBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** The same as id. */
     readonly remoteId: number;
     /** The same as id. */
@@ -6547,7 +6636,7 @@ export class PlayerLocal {
     /** Rotation in radians (GET_ENTITY_ROTATION gives degrees); {0, 0, 0} before the first snapshot, then updated every 50 ms while in the game. Assigning radians (finite x, y and z, else a TypeError) turns the local ped (SET_ENTITY_ROTATION in degrees, order 2), and the next read returns it. */
     get rot(): Vector3Like;
     set rot(value: Vector3Like);
-    /** The size this game draws the local player at, 1 for GTA's own. The server's scale sets it, and sets it again after a model change. Assigning sizes him in this game only, until the server's next size: 0.1 to 10, else a RangeError. Only the drawing changes: natives and scripts read his position and matrix as at size 1, and so does what this game sends to the server. */
+    /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. A local assignment lasts until the next server size change or a new ped. */
     scale: number;
     /** The GTA handle of the local ped; 0 before it is known. */
     readonly scriptID: number;
@@ -6555,6 +6644,8 @@ export class PlayerLocal {
     readonly seat: number;
     /** Sets the alpha of the local player's ped (SET_ENTITY_ALPHA, clamped to 0–255 and made whole); resolves true once the call ran, false without a ped or when it failed. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Turns collision of the local player's ped on or off (SET_ENTITY_COLLISION, keepPhysics true by default); resolves true once the call ran, false without a ped or when it failed. collision does not change: it is the server's flag. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Sets a key of this client's own metadata of the local player, or each key of an object, and fires metaChange (Player.local, key, value, old value). Not synced. Kept until the session ends. */
@@ -6568,6 +6659,8 @@ export class PlayerLocal {
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>): void;
     /** Shows or hides the local player's ped (SET_ENTITY_VISIBLE); resolves true once GTA ran it, false without a ped or when GTA refused. visible reads it in the game; the server's next visibility change for the player applies its own. */
     setVisible(visible: boolean): Promise<boolean>;
+    /** Pauses applying and uploading clothes and props for a local fitting. Call with false from the same resource to restore the latest server outfit for the same model. Stops automatically on resource stop or disconnect. Independent of body shape preview. */
+    setWardrobePreview(active: boolean): void;
     /** The spatial voice volume this client keeps for the local player's id, 0..2 (1 by default), as for every Player; a client never plays its own voice. */
     spatialVolume: number;
     /** Speed in m/s (GET_ENTITY_SPEED), the same as moveSpeed; updated every 50 ms while in the game. */
@@ -6631,7 +6724,7 @@ export class PointBlip {
     crewIndicatorVisible: boolean;
     /** Removes the key from the blip's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the blip from GTA (REMOVE_BLIP): valid turns false and baseObjectRemove fires; later calls do nothing. A resource's blips are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it shows in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated, and checked again with each update of the local player. */
     dimension: number;
@@ -6787,10 +6880,11 @@ export class Quaternion {
     constructor(value?: number);
     constructor(xyzw: number[]);
     constructor(q: { x: number; y: number; z: number; w: number });
+    /** Reads `[x, y, z, w]` in order. Missing components become 0. */
     static fromArray(values: number[]): Quaternion;
-    /** Quaternion(1, 1, 1, 1): every component 1, as Vector3.one; the identity rotation is (0, 0, 0, 1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Quaternion(1, 1, 1, 1)`. The identity rotation is `Quaternion(0, 0, 0, 1)`. */
     static readonly one: Quaternion;
-    /** Quaternion(0, 0, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Quaternion(0, 0, 0, 0)`. */
     static readonly zero: Quaternion;
     /** [x, y, z, w]. */
     toArray(): [number, number, number, number];
@@ -6878,7 +6972,7 @@ export class RadiusBlip {
     crewIndicatorVisible: boolean;
     /** Removes the key from the blip's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Removes the blip from GTA (REMOVE_BLIP): valid turns false and baseObjectRemove fires; later calls do nothing. A resource's blips are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** The dimension it shows in: the local player's must see it -- the same one, every one at -2147483648, and 0 also from a negative dimension; 0 by default, truncated, and checked again with each update of the local player. */
     dimension: number;
@@ -7048,8 +7142,11 @@ export class RmlDocument {
     static getByID(id: number): RmlDocument | null;
     /** Always null: a document is this client's own and has no id on the server. */
     static getByRemoteID(id: number): null;
+    /** Absolute X coordinate in pixels. */
     readonly absoluteLeft: number;
+    /** Absolute position in pixels. */
     readonly absoluteOffset: Vector2;
+    /** Absolute Y coordinate in pixels. */
     readonly absoluteTop: number;
     addClass(name: string): boolean;
     addPseudoClass(name: string): boolean;
@@ -7063,11 +7160,16 @@ export class RmlDocument {
     readonly childNodes: readonly RmlElement[];
     readonly classList: readonly string[];
     click(): void;
+    /** Inner height in pixels. */
     readonly clientHeight: number;
+    /** Inner edge offset along X in pixels. */
     readonly clientLeft: number;
+    /** Inner edge offset along Y in pixels. */
     readonly clientTop: number;
+    /** Inner width in pixels. */
     readonly clientWidth: number;
     closest(selectors: string): RmlElement | null;
+    /** Width and height of the containing block in pixels. */
     readonly containingBlock: Vector2;
     createElement(tag: string): RmlElement;
     createTextNode(text: string): RmlElement;
@@ -7080,6 +7182,7 @@ export class RmlDocument {
     getAttributes(): Record<string, string>;
     getClassList(): readonly string[];
     getElementById(id: string): RmlElement | null;
+    /** Finds an element by its RML `id`. Returns `null` if there is no match. */
     getElementByID(id: string): RmlElement | null;
     getElementsByClassName(name: string): readonly RmlElement[];
     getElementsByTagName(tag: string): readonly RmlElement[];
@@ -7106,13 +7209,19 @@ export class RmlDocument {
     readonly isVisible: boolean;
     readonly lastChild: RmlElement | null;
     readonly nextSibling: RmlElement | null;
+    /** Unsubscribes the same function passed to `on` or `once`. */
     off(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): void;
+    /** Outer height including borders, in pixels. */
     readonly offsetHeight: number;
+    /** Offset along X relative to the reference element, in pixels. */
     readonly offsetLeft: number;
+    /** Offset along Y relative to the reference element, in pixels. */
     readonly offsetTop: number;
+    /** Outer width including borders, in pixels. */
     readonly offsetWidth: number;
-    /** Calls the handler on an RmlUi event of this element (click, mouseover, keydown, change, ...) with the element and the event's parameters (mouse_x, button, key_identifier, ...). */
+    /** Subscribes to an RmlUi event such as `click`. The handler receives the element and event parameters. Call `destroy()` on the returned handle to unsubscribe. */
     on(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): VarionEventHandle;
+    /** Subscribes until the first matching event. Cancel earlier with `handle.destroy()`. */
     once(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): VarionEventHandle;
     readonly ownerDocument: RmlDocument | null;
     /** The element it is in; null for a document. */
@@ -7121,6 +7230,7 @@ export class RmlDocument {
     readonly pseudoClassList: readonly string[];
     querySelector(selector: string): RmlElement | null;
     querySelectorAll(selector: string): readonly RmlElement[];
+    /** Position relative to the reference element, in pixels. */
     readonly relativeOffset: Vector2;
     removeAttribute(name: string): boolean;
     removeChild(child: RmlElement): void;
@@ -7130,10 +7240,14 @@ export class RmlDocument {
     replaceChild(newElement: RmlElement, oldElement: RmlElement): void;
     /** The id attribute; assigning changes it. */
     rmlId: string;
+    /** Full content height including the scrollable area, in pixels. */
     readonly scrollHeight: number;
     scrollIntoView(alignToTop?: boolean): void;
+    /** Current horizontal scroll offset in pixels. */
     scrollLeft: number;
+    /** Current vertical scroll offset in pixels. */
     scrollTop: number;
+    /** Full content width including the scrollable area, in pixels. */
     readonly scrollWidth: number;
     setAttribute(name: string, value: string): void;
     setOffset(element: RmlElement, offset: Vector2Like, fixed?: boolean): void;
@@ -7158,11 +7272,14 @@ export class RmlElement {
     /** Elements come from a document: createElement, getElementByID, querySelector. */
     private constructor();
     /** BaseObject.getByID as it is: the object of that BaseObjectType with that id, not a RmlElement by its id; null for none. */
-    static getByID(type: number, id: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | LocalVehicle | LocalPed | LocalObject | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
+    static getByID(type: number, id: number): BaseObjectByID;
     /** BaseObject.getByRemoteID as it is: the server's object of that BaseObjectType with that id, not a RmlElement; null for none. */
-    static getByRemoteID(type: number, remoteId: number): PlayerLocal | Player | Vehicle | NativeVehicle | Ped | NativePed | Object | VirtualEntity | Blip | Checkpoint | ColShape | Marker | TextLabel | null;
+    static getByRemoteID(type: number, remoteId: number): BaseObjectByRemoteID;
+    /** Absolute X coordinate in pixels. */
     readonly absoluteLeft: number;
+    /** Absolute position in pixels. */
     readonly absoluteOffset: Vector2;
+    /** Absolute Y coordinate in pixels. */
     readonly absoluteTop: number;
     addClass(name: string): boolean;
     addPseudoClass(name: string): boolean;
@@ -7174,11 +7291,16 @@ export class RmlElement {
     readonly childNodes: readonly RmlElement[];
     readonly classList: readonly string[];
     click(): void;
+    /** Inner height in pixels. */
     readonly clientHeight: number;
+    /** Inner edge offset along X in pixels. */
     readonly clientLeft: number;
+    /** Inner edge offset along Y in pixels. */
     readonly clientTop: number;
+    /** Inner width in pixels. */
     readonly clientWidth: number;
     closest(selectors: string): RmlElement | null;
+    /** Width and height of the containing block in pixels. */
     readonly containingBlock: Vector2;
     /** Removes the element from its document. For a document: closes it. */
     destroy(): void;
@@ -7189,6 +7311,7 @@ export class RmlElement {
     getAttributes(): Record<string, string>;
     getClassList(): readonly string[];
     getElementById(id: string): RmlElement | null;
+    /** Finds an element by its RML `id`. Returns `null` if there is no match. */
     getElementByID(id: string): RmlElement | null;
     getElementsByClassName(name: string): readonly RmlElement[];
     getElementsByTagName(tag: string): readonly RmlElement[];
@@ -7213,13 +7336,19 @@ export class RmlElement {
     readonly isVisible: boolean;
     readonly lastChild: RmlElement | null;
     readonly nextSibling: RmlElement | null;
+    /** Unsubscribes the same function passed to `on` or `once`. */
     off(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): void;
+    /** Outer height including borders, in pixels. */
     readonly offsetHeight: number;
+    /** Offset along X relative to the reference element, in pixels. */
     readonly offsetLeft: number;
+    /** Offset along Y relative to the reference element, in pixels. */
     readonly offsetTop: number;
+    /** Outer width including borders, in pixels. */
     readonly offsetWidth: number;
-    /** Calls the handler on an RmlUi event of this element (click, mouseover, keydown, change, ...) with the element and the event's parameters (mouse_x, button, key_identifier, ...). */
+    /** Subscribes to an RmlUi event such as `click`. The handler receives the element and event parameters. Call `destroy()` on the returned handle to unsubscribe. */
     on(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): VarionEventHandle;
+    /** Subscribes until the first matching event. Cancel earlier with `handle.destroy()`. */
     once(eventName: string, handler: (element: RmlElement, args: Record<string, any>) => void): VarionEventHandle;
     readonly ownerDocument: RmlDocument | null;
     /** The element it is in; null for a document. */
@@ -7228,6 +7357,7 @@ export class RmlElement {
     readonly pseudoClassList: readonly string[];
     querySelector(selector: string): RmlElement | null;
     querySelectorAll(selector: string): readonly RmlElement[];
+    /** Position relative to the reference element, in pixels. */
     readonly relativeOffset: Vector2;
     removeAttribute(name: string): boolean;
     removeChild(child: RmlElement): void;
@@ -7237,10 +7367,14 @@ export class RmlElement {
     replaceChild(newElement: RmlElement, oldElement: RmlElement): void;
     /** The id attribute; assigning changes it. */
     rmlId: string;
+    /** Full content height including the scrollable area, in pixels. */
     readonly scrollHeight: number;
     scrollIntoView(alignToTop?: boolean): void;
+    /** Current horizontal scroll offset in pixels. */
     scrollLeft: number;
+    /** Current vertical scroll offset in pixels. */
     scrollTop: number;
+    /** Full content width including the scrollable area, in pixels. */
     readonly scrollWidth: number;
     setAttribute(name: string, value: string): void;
     setOffset(element: RmlElement, offset: Vector2Like, fixed?: boolean): void;
@@ -7295,7 +7429,7 @@ export class TextLabel {
     /** Text colour, each component clamped to 0..255; on assigning a missing one keeps its value. White by default. */
     get color(): { r: number; g: number; b: number; a: number };
     set color(value: { r?: number; g?: number; b?: number; a?: number });
-    /** Removes the label: valid turns false and baseObjectRemove fires; later calls do nothing. A resource's labels are destroyed when it stops, and the server's ones have no destroy. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. Removal fires `baseObjectRemove`. Only the server removes its own objects. Resource stop removes local objects automatically. */
     destroy(): void;
     /** Its dimension, 0 by default, truncated. A label shows to the local player whose dimension sees it: the same one, every one at -2147483648, and 0 also from a negative dimension -- for local labels and the server's alike; isStreamedIn says it for a local label. */
     dimension: number;
@@ -7353,12 +7487,19 @@ export const TextLabelAlignment: {
 };
 
 export const Timers: {
+    /** All active timer handles. Call `destroy()` on a handle to cancel its timer. */
     readonly all: VarionTimer[];
+    /** Calls the handler on each tick until `handle.destroy()`. */
     everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    /** Returns the active timer with this ID, or `null`. */
     getByID(id: number): VarionTimer | null;
+    /** True if the handle or ID still refers to an active timer. */
     isValid(timer: VarionTimer | number): boolean;
+    /** Schedules one call on the next tick. */
     nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    /** Repeats the call at the specified interval in milliseconds until `handle.destroy()`. */
     setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    /** Calls the handler once after the delay in milliseconds. Use `handle.destroy()` to cancel. */
     setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
 };
 
@@ -7491,8 +7632,8 @@ export class UtilsInterval {
 
 /** Runtime path: `varion.Utils.Keybind` */
 export class UtilsKeybind {
-    /** Calls `callback` when one of the keys goes up, or down with `eventType` "keydown" (any other value means "keyup"); `destroy()` removes it. A callback that is not a function throws a `TypeError`. */
-    constructor(keyCode: number | number[], callback: () => void, eventType?: "keydown" | "keyup");
+    /** Accepts a key code, a `KeyCode` name or an array of either. The callback runs on `keyup` by default or on `keydown` if requested. `destroy()` removes the listener. An invalid callback throws `TypeError`. */
+    constructor(keyCode: number | string | (number | string)[], callback: () => void, eventType?: "keydown" | "keyup");
     /** Stops listening, through the event eventType names at that moment; later calls do nothing. */
     destroy(): void;
     /** The event it listens to, "keyup" or "keydown" (anything else counts as "keyup"). Assigning moves the listener to the new event, and destroy() then removes it from there. */
@@ -7573,23 +7714,25 @@ export class Vector2 {
     constructor(value?: number);
     constructor(xy: number[]);
     constructor(v: Vector2Like);
-    /** Vector2(0, -1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(0, -1)`. */
     static readonly down: Vector2;
+    /** Reads `[x, y]` in order. Missing components become 0. */
     static fromArray(values: readonly number[]): Vector2;
+    /** Copies the components `x, y` into a new vector. */
     static fromObject(value: { x: number; y: number }): Vector2;
-    /** Vector2(-1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(-1, 0)`. */
     static readonly left: Vector2;
-    /** Vector2(-Infinity, -Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(-Infinity, -Infinity)`. */
     static readonly negativeInfinity: Vector2;
-    /** Vector2(1, 1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(1, 1)`. */
     static readonly one: Vector2;
-    /** Vector2(Infinity, Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(Infinity, Infinity)`. */
     static readonly positiveInfinity: Vector2;
-    /** Vector2(1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(1, 0)`. */
     static readonly right: Vector2;
-    /** Vector2(0, 1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(0, 1)`. */
     static readonly up: Vector2;
-    /** Vector2(0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector2(0, 0)`. */
     static readonly zero: Vector2;
     /** The sum with the argument, component-wise, as a new Vector2. The argument is x, y; an array; an object with x, y; or one number for both; a non-numeric component counts as 0. */
     add(x: number, y: number): Vector2;
@@ -7620,6 +7763,7 @@ export class Vector2 {
     isInRange(range: number, x: number, y: number): boolean;
     /** Its length, Math.hypot(x, y). */
     readonly length: number;
+    /** Squared length, without computing a square root. */
     readonly lengthSquared: number;
     /** this + (value - this) * ratio as a new Vector2; ratio is not clamped. */
     lerp(value: Vector2Like | number[] | number, ratio: number): Vector2;
@@ -7632,6 +7776,7 @@ export class Vector2 {
     negative(): Vector2;
     /** A new Vector2 of length 1 in the same direction; for a zero vector, a new zero vector. */
     normalize(): Vector2;
+    /** Returns a new unit vector in the same direction. A zero vector gives a new zero vector. */
     readonly normalized: Vector2;
     /** The difference with the argument, component-wise, as a new Vector2. The argument is x, y; an array; an object with x, y; or one number for both; a non-numeric component counts as 0. */
     sub(x: number, y: number): Vector2;
@@ -7658,27 +7803,29 @@ export class Vector3 {
     constructor(value?: number);
     constructor(xyz: number[]);
     constructor(v: Vector3Like);
-    /** Vector3(0, -1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(0, -1, 0)`. */
     static readonly back: Vector3;
-    /** Vector3(0, 0, -1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(0, 0, -1)`. */
     static readonly down: Vector3;
-    /** Vector3(0, 1, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(0, 1, 0)`. */
     static readonly forward: Vector3;
+    /** Reads `[x, y, z]` in order. Missing components become 0. */
     static fromArray(values: readonly number[]): Vector3;
+    /** Copies the components `x, y, z` into a new vector. */
     static fromObject(value: Vector3Like): Vector3;
-    /** Vector3(-1, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(-1, 0, 0)`. */
     static readonly left: Vector3;
-    /** Vector3(-Infinity, -Infinity, -Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(-Infinity, -Infinity, -Infinity)`. */
     static readonly negativeInfinity: Vector3;
-    /** Vector3(1, 1, 1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(1, 1, 1)`. */
     static readonly one: Vector3;
-    /** Vector3(Infinity, Infinity, Infinity). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(Infinity, Infinity, Infinity)`. */
     static readonly positiveInfinity: Vector3;
-    /** Vector3(1, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(1, 0, 0)`. */
     static readonly right: Vector3;
-    /** Vector3(0, 0, 1). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(0, 0, 1)`. */
     static readonly up: Vector3;
-    /** Vector3(0, 0, 0). A new instance on every read; assigning the constant itself throws in strict code. */
+    /** `Vector3(0, 0, 0)`. */
     static readonly zero: Vector3;
     /** The sum with the argument, component-wise, as a new Vector3. The argument is x, y, z; an array; an object with x, y, z; or one number for all three; a non-numeric component counts as 0. */
     add(x: number, y: number, z: number): Vector3;
@@ -7712,6 +7859,7 @@ export class Vector3 {
     isInRange(range: number, x: number, y: number, z: number): boolean;
     /** Its length, Math.hypot(x, y, z). */
     readonly length: number;
+    /** Squared length, without computing a square root. */
     readonly lengthSquared: number;
     /** this + (value - this) * ratio as a new Vector3; ratio is not clamped. */
     lerp(value: Vector3Like | number[] | number, ratio: number): Vector3;
@@ -7724,6 +7872,7 @@ export class Vector3 {
     negative(): Vector3;
     /** A new Vector3 of length 1 in the same direction; for a zero vector, a new zero vector. */
     normalize(): Vector3;
+    /** Returns a new unit vector in the same direction. A zero vector gives a new zero vector. */
     readonly normalized: Vector3;
     /** The difference with the argument, component-wise, as a new Vector3. The argument is x, y, z; an array; an object with x, y, z; or one number for all three; a non-numeric component counts as 0. */
     sub(x: number, y: number, z: number): Vector3;
@@ -8029,8 +8178,8 @@ export class VirtualEntity {
     deleteStreamSyncedMetaData(key: string): void;
     /** Removes the key from this client's copy of its synced metadata, without an event. A client cannot change the server's data: nothing is sent, and the key comes back when the server sets it again. */
     deleteSyncedMetaData(key: string): void;
-    /** Resolves false without doing anything: a virtual entity is the server's, and only the server removes it. */
-    destroy(): Promise<boolean>;
+    /** Logs a warning immediately and returns nothing. Only the server can remove this entity. */
+    destroy(): void;
     /** Resolves false without doing anything: a virtual entity has no GTA entity (scriptID 0). */
     detach(): Promise<boolean>;
     /** Its dimension, as the server sent it. Assigning keeps a dimension for this client's scripts (a number is truncated to an integer, anything else is 0): it reads back until the server changes the entity's dimension or the entity leaves; what GTA shows here and what the server streams stay by the server's dimension. */
@@ -8171,17 +8320,17 @@ export class VirtualEntityGroup {
     getMetaDataKeys(): string[];
     /** The same as getMetaDataKeys. */
     getMetaKeys(): string[];
-    /** Always undefined: the server syncs no metadata of a group. */
+    /** Reads a value set by the server on this group. Missing keys return `undefined`. */
     getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
-    /** Always undefined: the server syncs no metadata of a group. */
+    /** The same as `getSyncedMeta`. */
     getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
-    /** Always an empty array. */
+    /** Lists the keys received from the server for this group, or `[]` if there are none. */
     getSyncedMetaKeys(): string[];
     /** Whether this client set a value under the key. */
     hasMeta(key: string): boolean;
-    /** Always false. */
+    /** Returns `true` when the group has this key and `false` once the server removes it. */
     hasSyncedMeta(key: string): boolean;
-    /** Always false. */
+    /** The same as `hasSyncedMeta`. */
     hasSyncedMetaData(key: string): boolean;
     /** The group id. */
     readonly id: number;
@@ -8207,7 +8356,7 @@ export const Voice: {
     readonly activationKey: number;
     /** Voice-activation sensitivity 0..100 (higher triggers more easily), 37 by default; assigning is clamped and truncated. */
     activationLevel: number;
-    /** Id of the voice channel this player talks in now, 0 for none: of the channels it is a member of and not muted in, the one of the highest priority. */
+    /** ID of the channel selected for transmission, or 0 if none. Among channels you belong to and are not muted in, the highest priority wins. Ties favour a non-positional channel, then the lowest ID. Use `isPlayerTalking` to check for speech. */
     readonly activeChannel: number;
     /** Voice activation: while true the microphone transmits when it is loud enough instead of on push-to-talk. */
     activityInputEnabled: boolean;
@@ -8256,7 +8405,7 @@ export class VoiceChannel {
     readonly filter: AudioFilter | null;
     /** The members this client knows, as Player objects. */
     getPlayers(): Player[];
-    /** Whether it is the channel this player talks in now (Voice.activeChannel). */
+    /** Whether `Voice.activeChannel` selects this channel for transmission. To check for speech, use `isPlayerTalking`. */
     isActive(): boolean;
     /** Hearing distance in metres of a spatial channel: voices fade to silence there. 50 by default (0 reads as 50). */
     readonly maxDistance: number;
@@ -8335,8 +8484,8 @@ export class WeaponObject {
     static readonly count: number;
     /** The WeaponObject not destroyed with this id, given as its negative id or as the number without the sign; null for none or for a LocalObject that is no weapon object. */
     static getByID(id: number): WeaponObject | null;
-    /** Always null: a weapon object has no server id. */
-    static getByRemoteID(id: number): WeaponObject | null;
+    /** Always null. A local entity has no server ID. Use `WeaponObject.getByID(id)`. */
+    static getByRemoteID(remoteId: number): null;
     /** The WeaponObject not destroyed whose GTA handle this is; null for 0 or below and for none. */
     static getByScriptID(scriptID: number): WeaponObject | null;
     /** Activates physics of its GTA object on this client (ACTIVATE_PHYSICS), at once or once it is created. */
@@ -8351,7 +8500,7 @@ export class WeaponObject {
     collision: boolean;
     /** Removes the key from its own data (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
     deleteMeta(key: string): void;
-    /** Destroys it: its GTA entity is deleted (gameEntityDestroy fires if it had one, then baseObjectRemove), valid turns false and pending waitForSpawn promises reject. A second call does nothing; a resource's local entities are destroyed when it stops. After it every member but valid throws "Invalid base object". */
+    /** Call `destroy()` only while `valid` is true. Repeating the call throws "Invalid base object". Only `id` and `valid` remain readable. If the entity has spawned, `gameEntityDestroy` fires before `baseObjectRemove`. Pending `waitForSpawn` calls reject. Resource stop removes local objects automatically. */
     destroy(): void;
     /** Detaches its GTA entity on this client (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves false when it has no GTA entity here or GTA refused. */
     detach(dynamic?: boolean): Promise<boolean>;
@@ -8443,10 +8592,10 @@ export class WeaponObject {
     set pos(value: Partial<Vector3Like>);
     /** The same as frozen; assigning sets frozen. */
     positionFrozen: boolean;
-    /** The same as id. */
-    readonly remoteId: number;
-    /** The same as id. */
-    readonly remoteID: number;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteId: 0;
+    /** A local entity has no server ID. This field is 0. Use `id` for local lookups. */
+    readonly remoteID: 0;
     /** Takes a component off the weapon (REMOVE_WEAPON_COMPONENT_FROM_WEAPON_OBJECT); one given before the object is made is not put on. */
     removeComponent(componentType: number | string): void;
     /** Sets alpha to 255. */
@@ -8681,13 +8830,13 @@ export class Worker {
     static addSharedArrayBuffer(buffer: SharedArrayBuffer): number;
     /** The buffer added under the id, null for none; in the game always null, since nothing can be added. */
     static getSharedArrayBuffer(id: number): SharedArrayBuffer | null;
-    /** 8: how many live Workers one resource may have; the next new Worker throws. The client itself allows at most 8 per resource and 16 in all, whatever this says. Read-only: assigning changes nothing. */
+    /** Each resource can hold 8 workers from construction until `destroy()`, even before `start()`. Creating a ninth throws. The client can run at most 16 worker threads. */
     static readonly maxWorkers: number;
     /** Forgets the buffer and tells every worker; in the game each worker only gets that notice as a plain message. */
     static removeSharedArrayBuffer(id: number): void;
     /** Terminates the worker and drops its queued messages and handlers; valid turns false. A resource's workers are destroyed when it stops. */
     destroy(): void;
-    /** Sends a named event to the worker, whose varion.on handlers get the arguments; it waits in a queue before start() and while paused. Throws once destroyed, and for arguments a message cannot carry (functions, Map, Set, binary data, cycles: a DataCloneError with code worker-message-not-cloneable). */
+    /** Sends an event to the worker. Before `start()` and during a pause, messages wait. The client limits a JSON message to 4 MiB and each queue to 1,024 messages or 32 MiB per worker in each direction. Functions, Map, Set, binary data and cycles cause `DataCloneError` (`worker-message-not-cloneable`). Sending after `destroy()` throws. */
     emit(eventName: string, ...args: any[]): void;
     /** The path given. In the game it names a client file of the resource that is among its client files: "/<path>" from the resource root, "@<resource>/<path>", anything else from the folder of its client main script. */
     readonly filePath: string;
@@ -9429,8 +9578,10 @@ declare const varion: {
     RadiusBlip: typeof RadiusBlip;
     /** Traces a line in world coordinates using GTA collision. Resolves to null when nothing is hit. */
     raycast(from: Vector3Like, to: Vector3Like, options?: RaycastOptions): Promise<RaycastHit | null>;
-    /** Reads a text file: "cache:<path>" or "<path>" in this server's script-files folder, "resource:<name>/<path>" in a loaded client resource. Rejects with the reason ("invalid_path", "unknown_resource" ...) or after 8 s; encoding is not used. */
-    readFile(path: string, encoding?: string): Promise<string>;
+    /** Reads a file like `File.read`. Returns an `ArrayBuffer` for `"binary"`, UTF-16 text for `"utf-16"` and UTF-8 text by default. Use `cache:<path>` for stored files or `resource:<name>/<path>` for a loaded resource. A failed read or an 8-second timeout rejects the promise. */
+    readFile(path: string, encoding: "binary"): Promise<ArrayBuffer>;
+    readFile(path: string, encoding?: "utf8" | "utf-8" | "utf-16"): Promise<string>;
+    readFile(path: string, encoding?: string): Promise<string | ArrayBuffer>;
     /** Takes back a label varion.addGxtText set, by name or hash: GTA shows its own text again. An empty label throws. */
     removeGxtText(label: string | number): void;
     /** Unloads an IPL (REMOVE_IPL). In the game a refused native call throws. */
@@ -9468,10 +9619,10 @@ declare const varion: {
     /** Casts a ray from the camera on screen through the screen point given as 0..1 of the screen (depth 500 by default), with the camera's field of view and the screen's aspect, through GTA's line-of-sight test, and resolves its first hit with hit true, else the ray's end with hit false; when the game does not answer within 120 ms it resolves the same ray's point with hit false. The point may also be one object, { x, y }. */
     screenToWorldAsync(screenX: number, screenY: number, depth?: number): Promise<{ x: number; y: number; z: number; hit: boolean }>;
     screenToWorldAsync(point: { x: number; y: number }, depth?: number): Promise<{ x: number; y: number; z: number; hit: boolean }>;
-    /** The same as version: the version of this client, such as "1.0.83". */
+    /** The same as `version`. */
     sdkVersion: string;
     Seat: typeof Seat;
-    /** true: the view stays where the camera on screen is (a script camera is put there) whatever the player does, and GTA's look controls are off; false: the camera that had the screen before (a script's own, or the gameplay camera) gets it back. The end of the session unfreezes it. */
+    /** Pass `true` to lock the view and disable look controls. Pass `false` to restore the previous camera. The lock also ends when its resource stops or the session ends. */
     setCamFrozen(state: boolean): void;
     /** true (the default): apply the server's clock. false: let this client set the time of day, for example with networkOverrideClockTime. Server updates are kept while sync is off. Sync resumes when the resource that disabled it stops or the client reconnects. */
     setClockSyncActive(active: boolean): void;
@@ -9496,9 +9647,9 @@ declare const varion: {
     setPackedStat(index: number, value: number, characterSlot?: number): Promise<boolean>;
     /** Writes a packed bool stat of the character slot (0 by default) through SET_PACKED_STAT_BOOL_CODE; false when the native call fails. */
     setPackedStatBool(index: number, value: boolean, characterSlot?: number): Promise<boolean>;
-    /** Puts a clothing component of a DLC collection on a ped (SET_PED_COLLECTION_COMPONENT_VARIATION), the collection given by the hash of its name (0 is the base game), palette 0 by default. It runs in the background: an unknown collection or a failed call is only logged. */
+    /** Applies clothing by collection name hash. Use 0 for the base game. Palette defaults to 0. A new call for the same ped and slot cancels any pending lookup. Lookup errors are logged. */
     setPedDlcClothes(ped: { scriptID: number } | number, dlc: number, component: number, drawable: number, texture: number, palette?: number): void;
-    /** Puts a prop of a DLC collection on a ped (SET_PED_COLLECTION_PROP_INDEX), the collection given by the hash of its name (0 is the base game). It runs in the background: an unknown collection or a failed call is only logged. */
+    /** Applies a prop by collection name hash. Use 0 for the base game. A new call or clearPedProp for the same ped and slot cancels any pending lookup. Lookup errors are logged. */
     setPedDlcProp(ped: { scriptID: number } | number, dlc: number, component: number, drawable: number, texture: number): void;
     /** Sets the angular velocity of an entity (SET_ENTITY_ANGULAR_VELOCITY), given as an object or its GTA handle; without a handle nothing happens. In the game a refused native call throws. */
     setRotationVelocity(entity: { scriptID: number } | number, x: number, y: number, z: number): void;
@@ -9519,7 +9670,7 @@ declare const varion: {
     setVoiceSpatialVolume(player: Player | PlayerLocal | number, volume: number): boolean;
     /** Varion draws no watermark, so it changes nothing. */
     setWatermarkPosition(position: number): void;
-    /** Sets the weather cycle this client shows while setWeatherSyncActive(true) is in force: weathers by id (0 EXTRASUNNY ... 14 HALLOWEEN, as varion.WeatherType) or name, paired with the multipliers in order, each shown for its multiplier times GTA's cycle unit (two minutes in GTA 3889, read from the game) and blending into the next, then from the start again. Up to the first 256 pairs; a pair with an unknown weather or a multiplier of 0 is left out. The cycle runs on the server's clock, so clients with the same cycle show the same weather. */
+    /** Sets the weather sequence while `setWeatherSyncActive(true)` is in effect. Pair each weather name or `WeatherType` ID with a duration multiplier. GTA supplies the base duration. The cycle follows server time and blends between entries. Only the first 256 pairs are considered. Unknown weather and zero multipliers are skipped. */
     setWeatherCycle(weathers: Array<string | number>, multipliers: number[]): void;
     /** true: GTA shows the cycle setWeatherCycle set instead of the server's weather; false (the default): the server's weather again. */
     setWeatherSyncActive(active: boolean): void;
@@ -9564,7 +9715,7 @@ declare const varion: {
     Vehicle: typeof Vehicle;
     VehicleIndicatorLights: typeof VehicleIndicatorLights;
     VehicleLockState: typeof VehicleLockState;
-    /** The version of this client, such as "1.0.83"; sdkVersion is the same. */
+    /** Version of the running client. `sdkVersion` reports the same value. */
     version: string;
     VirtualEntity: typeof VirtualEntity;
     VirtualEntityGroup: typeof VirtualEntityGroup;
@@ -9589,8 +9740,8 @@ declare const varion: {
     /** Projects a world point onto the screen (GET_SCREEN_COORD_FROM_WORLD_COORD): x and y as 0..1 of the screen with known true. A point off screen, or no answer within 150 ms, gives the centre {0.5, 0.5} with known false. The point may also be one object, { x, y, z }. */
     worldToScreenAsync(x: number, y: number, z: number): Promise<{ x: number; y: number; z: number; known: boolean }>;
     worldToScreenAsync(point: Vector3Like): Promise<{ x: number; y: number; z: number; known: boolean }>;
-    /** Writes text (data through String()) to "cache:<path>" or "<path>" in this server's script-files folder and resolves true; "resource:" paths are read-only. Rejects with the reason or after 8 s; encoding is not used. */
-    writeFile(path: string, data: string, encoding?: string): Promise<boolean>;
+    /** Writes like `File.write` and resolves to `true`. Strings use UTF-8 by default. With `"base64"` a string is decoded into bytes or rejected with `invalid_data`. Buffers and views are written as raw bytes. Files under `resource:` are read-only. Requests time out after 8 seconds. */
+    writeFile(path: string, data: string | ArrayBuffer | ArrayBufferView, encoding?: string): Promise<boolean>;
 };
 
 /** The type of the VARION API object. */
