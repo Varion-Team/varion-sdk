@@ -1,8 +1,7 @@
-import { DeployError, getAccount, savedLogin } from '../../deploy/client.mjs';
+import { getAccount } from '../../deploy/client.mjs';
 import { t } from '../../i18n/index.mjs';
+import { cabinetOption, requireLogin, signInError } from '../account.mjs';
 import { parseArgs } from '../args.mjs';
-import { CliError } from '../output.mjs';
-import { cabinetOption, loginCommand, noArguments } from './login.mjs';
 
 function rightsText({ deployTest, deployProd }) {
   if (deployTest && deployProd) return t('deploys to test, previews and prod');
@@ -12,32 +11,19 @@ function rightsText({ deployTest, deployProd }) {
 }
 
 export async function run(argv, { output: root }) {
-  const { options, positionals } = parseArgs(argv, {
+  const { options } = parseArgs(argv, {
     command: 'whoami',
+    maxPositionals: 0,
     options: { cabinet: 'string', json: 'boolean' },
   });
-  noArguments('varion whoami', positionals);
   const output = root.child('whoami');
   const cabinet = cabinetOption(options);
-  const login = savedLogin(cabinet);
-  const command = loginCommand(cabinet);
-  if (!login) {
-    throw new CliError(
-      t('this computer is not signed in to {cabinet}: {command}', { cabinet, command }),
-      { code: 'not_signed_in' },
-    );
-  }
+  const login = await requireLogin(cabinet);
   let me;
   try {
     me = await getAccount({ cabinetUrl: cabinet, token: login.token });
   } catch (error) {
-    if (error instanceof DeployError && error.status === 401) {
-      throw new CliError(
-        t('the cabinet no longer accepts the sign-in of this computer: {command}', { command }),
-        { code: 'signed_out' },
-      );
-    }
-    throw error;
+    throw signInError(error, cabinet);
   }
   const { account, servers } = me;
   output.event(

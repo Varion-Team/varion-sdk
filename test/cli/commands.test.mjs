@@ -341,6 +341,8 @@ test('varion upgrade moves the engine of varion.toml and refreshes the typings',
 
   const again = await varion('upgrade', '--no-install', '--no-check', '-C', root, '--json');
   assert.deepEqual(moved(again), { from: DEFAULT_ENGINE.version, to: DEFAULT_ENGINE.version });
+  assert.deepEqual(again.find('types').files, []);
+  assert.equal(again.find('warn'), undefined);
 });
 
 test('varion upgrade leaves an engine of your own build alone, and takes no arguments', async () => {
@@ -349,6 +351,8 @@ test('varion upgrade leaves an engine of your own build alone, and takes no argu
   const upgraded = await varion('upgrade', '--no-install', '--no-check', '-C', root, '--json');
   assert.equal(upgraded.code, 0, upgraded.stdout);
   assert.equal(upgraded.find('engine-version'), undefined);
+  assert.equal(upgraded.find('warn').code, 'types-unavailable');
+  assert.equal(upgraded.find('types'), undefined);
   assert.equal(fs.readFileSync(path.join(root, 'varion.toml'), 'utf8'), before);
 
   const extra = await varion('upgrade', 'now', '-C', root, '--json');
@@ -393,6 +397,13 @@ test('varion new makes a project and tells what to do next', async () => {
   assert.ok(fs.existsSync(path.join(root, 'src', 'server', 'index.ts')));
 
   const custom = await varion(
+    {
+      index: async (channel, version) => ({ channel, version }),
+      types: async ({ version }) => ({
+        source: 'fixture',
+        files: new Map(SDK_TYPE_FILES.map((name) => [name, Buffer.from(`// ${version} ${name}`)])),
+      }),
+    },
     'new',
     'other',
     '--no-install',
@@ -418,6 +429,10 @@ test('varion new makes a project and tells what to do next', async () => {
   assert.ok(readme.includes('varion://127.0.0.1:7800'));
   assert.ok(!readme.includes('__'));
   assert.equal(other.engine.version, '1.0.90');
+  assert.match(
+    fs.readFileSync(path.join(base, 'elsewhere', 'types', SDK_TYPE_FILES[0]), 'utf8'),
+    /1\.0\.90/,
+  );
   assert.deepEqual(custom.find('git'), {
     type: 'git',
     time: custom.find('git').time,
@@ -474,3 +489,116 @@ test('varion engine tells where an engine of your own build is, and refuses a fo
   assert.equal(missing.code, 1);
   assert.match(missing.find('fatal').text, /there is no varion-server/);
 });
+
+test('unpublished version pins do not silently receive declarations from a different SDK', async () => {
+  const base = tempDir();
+  const pin = '0.1.3';
+  const made = await varion(
+    'new',
+    'offline',
+    '--engine-version',
+    pin,
+    '--no-git',
+    '--no-install',
+    '-C',
+    base,
+    '--json',
+  );
+  assert.equal(made.code, 1);
+  assert.equal(made.find('fatal').code, 'types-unavailable');
+  assert.equal(fs.existsSync(path.join(base, 'offline')), false);
+  const root = project({ engine: `version = "${pin}"` });
+  const file = path.join(root, 'types', SDK_TYPE_FILES[0]);
+  writeFiles(root, { [`types/${SDK_TYPE_FILES[0]}`]: 'old' });
+  const refresh = await varion('types', '-C', root, '--json');
+  assert.equal(refresh.code, 1);
+  assert.equal(refresh.find('fatal').code, 'types-unavailable');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old');
+});
+
+test('new suggests a local build for unavailable channels and rejects empty sources', async () => {
+  const parent = tempDir();
+  const create = (...args) =>
+    varion('new', 'preview', '--no-install', '--no-git', '-C', parent, '--json', ...args);
+  const preview = await create('--engine-channel', 'beta');
+  assert.equal(preview.find('fatal').code, 'types-unavailable');
+  assert.match(preview.find('fatal').text, /--engine-path/);
+  for (const flag of ['--engine-path=', '--engine-version=', '--engine-channel=', '--sdk=']) {
+    assert.equal((await create(flag)).find('fatal').code, 'usage');
+  }
+  assert.equal(fs.existsSync(path.join(parent, 'preview')), false);
+});
+
+test('new rejects conflicting engine sources before creating files or fetching the index', async () => {
+  const parent = tempDir();
+  const offline = { index: async () => assert.fail('Unexpected CDN lookup') };
+  for (const [option, value] of [
+    ['--engine-channel', 'rc'],
+    ['--engine-version', DEFAULT_ENGINE.version],
+  ]) {
+    const result = await varion(
+      offline,
+      'new',
+      'conflict',
+      '--engine-path',
+      parent,
+      option,
+      value,
+      '--no-git',
+      '--no-install',
+      '-C',
+      parent,
+      '--json',
+    );
+    assert.equal(result.find('fatal').code, 'usage');
+    assert.equal(fs.existsSync(path.join(parent, 'conflict')), false);
+  }
+});
+
+for (const subdir of ['types', 'sdk/types']) {
+  test(`new, types and upgrade read a local build from ${subdir} without accessing the CDN`, async () => {
+    const engine = engineFolder(DEFAULT_ENGINE.version);
+    const parent = tempDir();
+    const root = path.join(parent, 'local');
+    const offline = { index: async () => assert.fail('Unexpected CDN lookup') };
+    const initial = SDK_TYPE_FILES.map((name) => [`${subdir}/${name}`, `// local ${name}`]);
+    writeFiles(engine, Object.fromEntries(initial));
+    const made = await varion(
+      offline,
+      'new',
+      'local',
+      '--engine-path',
+      engine,
+      '--no-git',
+      '--no-install',
+      '-C',
+      parent,
+      '--json',
+    );
+    assert.equal(made.code, 0, made.stdout);
+    const read = (name) => fs.readFileSync(path.join(root, 'types', name), 'utf8');
+    for (const name of SDK_TYPE_FILES) assert.equal(read(name), `// local ${name}`);
+    const config = fs.readFileSync(path.join(root, 'varion.toml'), 'utf8');
+    const run = (...args) => varion(offline, ...args, '-C', root, '--json');
+    const [a, b, c] = SDK_TYPE_FILES;
+    const source = (name) => path.join(engine, subdir, name);
+    assert.deepEqual((await run('types')).find('types').files, []);
+    fs.writeFileSync(source(b), '// new');
+    assert.deepEqual((await run('types')).find('types').files, [`types/${b}`]);
+    fs.writeFileSync(source(a), '// upgraded');
+    const upgrade = await run('upgrade', '--no-install', '--no-check');
+    assert.deepEqual(upgrade.find('types').files, [`types/${a}`]);
+    assert.equal(read(a), '// upgraded');
+    assert.equal(fs.readFileSync(path.join(root, 'varion.toml'), 'utf8'), config);
+    fs.writeFileSync(source(b), '// pending');
+    fs.writeFileSync(source(c), '');
+    assert.equal((await run('types')).find('fatal').code, 'types-invalid');
+    fs.unlinkSync(source(c));
+    assert.equal(
+      (await run('upgrade', '--no-install', '--no-check')).find('fatal').code,
+      'types-incomplete',
+    );
+    assert.equal(read(b), '// new');
+    assert.equal(read(c), `// local ${c}`);
+  });
+}

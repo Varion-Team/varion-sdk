@@ -8,6 +8,7 @@ import { checkEnvName, openProject } from '../prepare.mjs';
 export async function run(argv, { output: root }) {
   const { options } = parseArgs(argv, {
     command: 'build',
+    maxPositionals: 0,
     options: { env: 'string', release: 'boolean', out: 'string', json: 'boolean', cwd: 'string' },
     aliases: { C: 'cwd' },
   });

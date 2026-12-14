@@ -1,44 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DeployError, savedLogin } from '../../deploy/client.mjs';
 import { t } from '../../i18n/index.mjs';
 import { publishVersion } from '../../market/client.mjs';
 import { packResource, readPacked } from '../../market/pack.mjs';
 import { formatBytes } from '../../shared/format.mjs';
-import { parseArgs } from '../args.mjs';
-import { CliError } from '../output.mjs';
-import { cabinetOption, ensureSignedIn, loginCommand } from './login.mjs';
-import { reportPacked, resourceDir } from './pack.mjs';
-
-export function signedIn(cabinet) {
-  const login = savedLogin(cabinet);
-  if (!login) {
-    throw new CliError(
-      t('this computer is not signed in to {cabinet}: {command}', {
-        cabinet,
-        command: loginCommand(cabinet),
-      }),
-      { code: 'not_signed_in' },
-    );
-  }
-  return login;
-}
-
-export function signedOut(error, cabinet) {
-  if (error instanceof DeployError && error.status === 401) {
-    return new CliError(
-      t('the cabinet no longer accepts the sign-in of this computer: {command}', {
-        command: loginCommand(cabinet),
-      }),
-      { code: 'signed_out' },
-    );
-  }
-  return error;
-}
+import { cabinetOption, requireLogin, signInError } from '../account.mjs';
+import { parseArgs, usageError } from '../args.mjs';
+import { reportPacked, resourceDir } from '../market.mjs';
 
 export async function run(argv, { output: root }) {
   const { options, positionals } = parseArgs(argv, {
     command: 'publish',
+    maxPositionals: 1,
     options: {
       version: 'string',
       beta: 'boolean',
@@ -50,10 +23,19 @@ export async function run(argv, { output: root }) {
     },
     aliases: { C: 'cwd' },
   });
+  if (options.file !== undefined) {
+    if (!options.file.trim()) {
+      throw usageError(
+        t('{command}: {option} needs a value', { command: 'varion publish', option: '--file' }),
+      );
+    }
+    if (positionals.length) {
+      throw usageError(t('varion publish: choose a resource folder or --file'));
+    }
+  }
   const output = root.child('publish');
   const cabinet = cabinetOption(options);
-  await ensureSignedIn(cabinet, root);
-  const login = signedIn(cabinet);
+  const login = await requireLogin(cabinet, { interactiveOutput: root });
 
   let name;
   let version;
@@ -65,7 +47,7 @@ export async function run(argv, { output: root }) {
     ({ name, version } = readPacked(bundle));
     if (options.version) version = options.version;
   } else {
-    const packed = packResource(resourceDir(positionals, options, 'varion publish'), {
+    const packed = packResource(resourceDir(positionals, options), {
       version: options.version,
     });
     ({ name, version, bundle } = packed);
@@ -89,7 +71,7 @@ export async function run(argv, { output: root }) {
       notes: options.notes || '',
     });
   } catch (error) {
-    throw signedOut(error, cabinet);
+    throw signInError(error, cabinet);
   }
   output.event(
     'published',

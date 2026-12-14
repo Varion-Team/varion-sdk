@@ -1,8 +1,7 @@
-// In the game the client provides window.varion.emit; the page defines window.varion.trigger.
-// In a browser (npm run ui) there is no game: emitClient only logs and simulate() fakes the client.
+// The game supplies emit. The page supplies trigger for incoming events.
 import type { ClientToUi, UiToClient } from '../shared/events';
 
-type Listener = (...args: any[]) => void;
+type Listener = (...args: unknown[]) => void;
 
 interface PageBridge {
   emit?: (name: string, ...args: unknown[]) => void;
@@ -40,10 +39,14 @@ export function onClient<K extends keyof ClientToUi>(
   name: K,
   handler: (...args: ClientToUi[K]) => void,
 ): () => void {
-  let set = listeners.get(name);
-  if (!set) listeners.set(name, (set = new Set()));
-  set.add(handler as Listener);
-  return () => set.delete(handler as Listener);
+  const handlers = listeners.get(name) ?? new Set<Listener>();
+  const listener = handler as Listener;
+  handlers.add(listener);
+  listeners.set(name, handlers);
+  return () => {
+    handlers.delete(listener);
+    if (!handlers.size && listeners.get(name) === handlers) listeners.delete(name);
+  };
 }
 
 export function simulate<K extends keyof ClientToUi>(name: K, ...args: ClientToUi[K]): void {

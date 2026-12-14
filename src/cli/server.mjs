@@ -246,13 +246,18 @@ export function startServer({
       if (child.exitCode === null && child.stdin.writable) child.stdin.write(`${line}\n`);
     },
     async stop(graceMs = 0) {
-      if (child.exitCode !== null) return child.exitCode;
+      if (child.exitCode !== null || child.signalCode !== null) return exited;
       if (graceMs > 0) {
-        const done = await Promise.race([
-          exited,
-          new Promise((resolve) => setTimeout(() => resolve(null), graceMs)),
-        ]);
-        if (done !== null) return done;
+        let timer;
+        try {
+          const timeout = new Promise((resolve) => {
+            timer = setTimeout(() => resolve(null), graceMs);
+          });
+          const done = await Promise.race([exited, timeout]);
+          if (done !== null) return done;
+        } finally {
+          clearTimeout(timer);
+        }
       }
       if (isAlive(child.pid)) killTree(child.pid);
       return exited;

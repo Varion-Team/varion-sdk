@@ -4,7 +4,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
-import { overridesFor, serverPartSha256, writeBundle } from '../../src/cli/commands/deploy.mjs';
+import { overridesFor } from '../../src/cli/commands/deploy.mjs';
+import { serverPartSha256, writeBundle } from '../../src/cli/deploy-bundle.mjs';
 import {
   buildDeployRequest,
   DeployError,

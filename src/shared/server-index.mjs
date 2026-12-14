@@ -3,8 +3,9 @@ import { DEFAULT_CDN, RELEASE_KEY, verifyManifestSignature } from './engine.mjs'
 import { VarionError } from './errors.mjs';
 import { sha256 } from './fs.mjs';
 import { request } from './http.mjs';
+import { SDK_TYPE_FILES } from './type-files.mjs';
 
-export const SDK_TYPE_FILES = ['varion-server.d.ts', 'varion-client.d.ts', 'varion-natives.d.ts'];
+export { SDK_TYPE_FILES };
 const VERSION = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,5})$/;
 const MAX_TYPE_BYTES = 8 << 20;
 

@@ -5,6 +5,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { upload } from '../../src/cli/deploy-transfer.mjs';
+import { createMemoryOutput } from '../../src/cli/output.mjs';
 import {
   deployRelease,
   deployTarget,
@@ -68,6 +70,57 @@ function bundle() {
   fs.writeFileSync(bundlePath, bytes);
   return bundlePath;
 }
+
+test('CLI only marks a bundle uploaded once the host accepts it', async (t) => {
+  const { privateKey } = crypto.generateKeyPairSync('ed25519');
+  const previous = {
+    VARION_CONFIG_DIR: process.env.VARION_CONFIG_DIR,
+    VARION_DEPLOY_KEY: process.env.VARION_DEPLOY_KEY,
+  };
+  t.after(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  process.env.VARION_CONFIG_DIR = tempDir();
+  process.env.VARION_DEPLOY_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  let accept = false;
+  const { options } = await cabinet(t, ({ url, method }) => {
+    if (url.endsWith('/deploy-target'))
+      return { online: true, hostId: 'host-1', boxKey: machine.publicKey };
+    if (url.endsWith('/deploys')) return { deployId: 'deploy-1', status: 'queued' };
+    if (method === 'PUT')
+      return accept
+        ? { releaseId: release.releaseId, relayed: 1 }
+        : { http: 409, body: { code: 'refused', error: 'Host refused the bundle' } };
+    return { status: 'active' };
+  });
+  const send = (output) =>
+    upload({
+      project: { config: { project: { name: release.project } } },
+      env: release.env,
+      bundle: { ...release, zip: bundle() },
+      target: options,
+      output,
+    });
+  const failed = createMemoryOutput();
+  await assert.rejects(send(failed), (error) => error.code === 'refused');
+  assert.equal(
+    failed.events().some((event) => event.uploaded),
+    false,
+  );
+
+  accept = true;
+  const sent = createMemoryOutput();
+  assert.equal(await send(sent), 0);
+  const events = sent.events().filter((event) => event.uploaded);
+  assert.deepEqual(
+    events.map((event) => event.type),
+    ['upload'],
+  );
+  assert.equal(events[0].releaseId, release.releaseId);
+});
 
 test('where a deploy goes: the host and its key, and a key that is not one counts as none', async (t) => {
   const good = await cabinet(t, () => ({

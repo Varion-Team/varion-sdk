@@ -1,6 +1,23 @@
 import { t } from '../i18n/index.mjs';
 import { CliError } from './output.mjs';
 
+export function usageError(message) {
+  return new CliError(message, { code: 'usage' });
+}
+
+// Decide where to print even a command's first parse error. Values after -- are data.
+export function commandFlags(argv) {
+  let json = false;
+  let help = false;
+  for (const arg of argv) {
+    if (arg === '--') break;
+    if (arg === '--json' || arg === '--json=true') json = true;
+    if (arg === '--json=false') json = false;
+    if (arg === '-h' || arg === '--help') help = true;
+  }
+  return { json, help };
+}
+
 export function parseArgs(argv, spec = {}) {
   const options = {};
   const positionals = [];
@@ -22,7 +39,7 @@ export function parseArgs(argv, spec = {}) {
     } else if (/^-[A-Za-z]$/.test(arg)) {
       name = aliases[arg.slice(1)];
       if (!name)
-        throw new CliError(t('{command}: unknown option {option}', { command, option: arg }));
+        throw usageError(t('{command}: unknown option {option}', { command, option: arg }));
     } else {
       positionals.push(arg);
       continue;
@@ -33,7 +50,7 @@ export function parseArgs(argv, spec = {}) {
       const list = Object.keys(known)
         .map((key) => `--${key}`)
         .join(', ');
-      throw new CliError(
+      throw usageError(
         list
           ? t('{command}: unknown option {option} (known: {list})', { command, option, list })
           : t('{command}: unknown option {option}', { command, option }),
@@ -42,7 +59,7 @@ export function parseArgs(argv, spec = {}) {
     const key = camel(name);
     if (type === 'boolean') {
       if (inline !== undefined && inline !== 'true' && inline !== 'false') {
-        throw new CliError(t('{command}: {option} takes no value', { command, option }));
+        throw usageError(t('{command}: {option} expects true or false', { command, option }));
       }
       options[key] = inline === undefined ? true : inline === 'true';
       continue;
@@ -51,14 +68,14 @@ export function parseArgs(argv, spec = {}) {
     if (value === undefined) {
       value = argv[i + 1];
       if (value === undefined || (value.startsWith('--') && value.length > 2)) {
-        throw new CliError(t('{command}: {option} needs a value', { command, option }));
+        throw usageError(t('{command}: {option} needs a value', { command, option }));
       }
       i++;
     }
     if (type === 'number') {
       const number = Number(value);
       if (!Number.isFinite(number)) {
-        throw new CliError(
+        throw usageError(
           t('{command}: {option} needs a number, not "{value}"', { command, option, value }),
         );
       }
@@ -66,6 +83,23 @@ export function parseArgs(argv, spec = {}) {
     } else {
       options[key] = value;
     }
+  }
+  if (spec.maxPositionals !== undefined && positionals.length > spec.maxPositionals) {
+    throw usageError(
+      t('{command}: unexpected arguments: {args}', {
+        command,
+        args: positionals.slice(spec.maxPositionals).join(' '),
+      }),
+    );
+  }
+  if (spec.subcommands && positionals.length && !spec.subcommands.includes(positionals[0])) {
+    throw usageError(
+      t('{command}: unknown subcommand "{name}" (there are {list})', {
+        command,
+        name: positionals[0],
+        list: spec.subcommands.join(', '),
+      }),
+    );
   }
   return { options, positionals };
 }

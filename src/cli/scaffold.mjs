@@ -1,16 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import bundledTypes from '../../types/engine.json' with { type: 'json' };
 import { getLocale, t } from '../i18n/index.mjs';
-import { walkFiles, writeFileAtomic } from '../shared/fs.mjs';
-import { isAlive } from '../shared/process.mjs';
-import { SDK_TYPE_FILES } from '../shared/server-index.mjs';
+import { walkFiles } from '../shared/fs.mjs';
+import { bundledDeclarations, writeProjectTypes } from './project-types.mjs';
 import { DEFAULT_CABINET, RESOURCE_NAME } from './config.mjs';
 import { CliError } from './output.mjs';
+import { sdkSpec } from './sdk-dependency.mjs';
 import { tomlString } from './toml.mjs';
 
-// If the channel has no index, use exactly the engine the bundled declarations describe.
-export const DEFAULT_ENGINE = { version: bundledTypes.engineVersion, channel: 'rc' };
+export { DEFAULT_ENGINE } from './project-types.mjs';
 
 // what the template is tested with
 const TEMPLATE_VERSIONS = {
@@ -23,73 +21,7 @@ const TEMPLATE_VERSIONS = {
 
 const RENAMES = { _gitignore: '.gitignore', _github: '.github' };
 
-function sdkPackage(sdkDir) {
-  return JSON.parse(fs.readFileSync(path.join(sdkDir, 'package.json'), 'utf8'));
-}
-
-// the repository when the SDK is installed, the folder itself in a checkout
-export function sdkSpec(sdkDir) {
-  const pkg = sdkPackage(sdkDir);
-  if (sdkDir.split(path.sep).includes('node_modules')) {
-    const repository = String(pkg.repository?.url || pkg.repository || '').replace(/^git\+/, '');
-    return `git+${repository}`;
-  }
-  return `file:${path.resolve(sdkDir).split(path.sep).join('/')}`;
-}
-
-function lockTypeUpdate(projectDir) {
-  const directory = path.join(projectDir, '.varion');
-  fs.mkdirSync(directory, { recursive: true });
-  const file = path.join(directory, 'types.lock');
-  const create = () => fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
-  try {
-    create();
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
-    const pid = Number(fs.readFileSync(file, 'utf8'));
-    if (pid ? isAlive(pid) : Date.now() - fs.statSync(file).mtimeMs < 60_000) {
-      throw new CliError(t('another command is updating the project types; try again'));
-    }
-    fs.rmSync(file, { force: true });
-    create();
-  }
-  return () => fs.unlinkSync(file);
-}
-
-export function copySdkTypes(sdkDir, projectDir, downloaded, config) {
-  const source = downloaded?.source ?? path.join(sdkDir, 'types');
-  const target = path.join(projectDir, 'types');
-  const files = SDK_TYPE_FILES.map((name) => ({
-    file: path.join(target, name),
-    bytes: downloaded ? downloaded.files.get(name) : fs.readFileSync(path.join(source, name)),
-  }));
-  const unlock = lockTypeUpdate(projectDir);
-  const changed = [];
-  try {
-    if (config) {
-      const file = path.join(projectDir, 'varion.toml');
-      if (fs.readFileSync(file, 'utf8') !== config.before) {
-        throw new CliError(t('varion.toml changed during the download; try again'));
-      }
-      if (config.after !== undefined) files.push({ file, bytes: Buffer.from(config.after) });
-    }
-    for (const { file, bytes } of files) {
-      const before = fs.existsSync(file) ? fs.readFileSync(file) : null;
-      if (before?.equals(bytes)) continue;
-      writeFileAtomic(file, bytes);
-      changed.push({ file, before });
-    }
-  } catch (error) {
-    for (const { file, before } of changed.reverse()) {
-      if (before === null) fs.unlinkSync(file);
-      else writeFileAtomic(file, before);
-    }
-    throw error;
-  } finally {
-    unlock();
-  }
-  return { source, written: SDK_TYPE_FILES.map((name) => `types/${name}`) };
-}
+export { sdkSpec };
 
 const escapeHtml = (text) =>
   text.replace(
@@ -100,16 +32,18 @@ const escapeSingleQuoted = (text) =>
   text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, '\\n');
 
 export function fillPlaceholders(text, { name, title, db, port = 7788 }) {
-  const out = text
-    .replace(/__TITLE_HTML__/g, escapeHtml(title))
-    .replace(/__TITLE_TS__/g, escapeSingleQuoted(title))
-    .replace(/__TITLE__/g, title)
-    .replace(/__NAME__/g, name)
-    .replace(/__PORT__/g, String(port));
-  // <!-- if db --> ... <!-- end db --> stays (without the markers) only in --db projects
-  return out.replace(/\n?<!-- if db -->([\s\S]*?)<!-- end db -->/g, (whole, inner) =>
+  // Resolve template directives before inserting any user text.
+  const template = text.replace(/\n?<!-- if db -->([\s\S]*?)<!-- end db -->/g, (_, inner) =>
     db ? inner.replace(/\n$/, '') : '',
   );
+  const values = {
+    TITLE_HTML: escapeHtml(title),
+    TITLE_TS: escapeSingleQuoted(title),
+    TITLE: title,
+    NAME: name,
+    PORT: String(port),
+  };
+  return template.replace(/__(TITLE_HTML|TITLE_TS|TITLE|NAME|PORT)__/g, (_, key) => values[key]);
 }
 
 const comment = (text) => `# ${text}`;
@@ -311,6 +245,14 @@ export function generateProject({
       t('--port {port}: use a port from 1 to 65534 (the next one is for HTTP)', { port }),
     );
   }
+  if (db && (!Number.isInteger(dbPort) || dbPort < 1 || dbPort > 65535 || dbPort === port + 1)) {
+    throw new CliError(
+      t('--db-port {port}: choose a port from 1 to 65535 other than HTTP port {httpPort}', {
+        port: dbPort,
+        httpPort: port + 1,
+      }),
+    );
+  }
   if (fs.existsSync(dir) && fs.readdirSync(dir).length) {
     throw new CliError(t('{dir} already exists and is not empty', { dir }));
   }
@@ -344,6 +286,6 @@ export function generateProject({
   write('varion.toml', varionTomlText({ name, title, engine, port, db, dbPort }));
   write('package.json', packageJsonText({ name, spec: spec || sdkSpec(sdkDir), db }));
   write('.env.example', envExampleText({ name, db, dbPort }));
-  written.push(...copySdkTypes(sdkDir, dir, types).written);
+  written.push(...writeProjectTypes(dir, types ?? bundledDeclarations(sdkDir)).written);
   return written.sort();
 }

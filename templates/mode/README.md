@@ -1,40 +1,36 @@
 # __TITLE__
 
-## Running locally
+## Run locally
 
-```sh
-npm install
-npm run dev
-```
-
-Join `varion://127.0.0.1:__PORT__` from the Varion launcher. The mode restarts on save.
+From the project directory, run `npm run dev`. If you cloned the project or skipped dependency
+installation, run `npm install` first.
 <!-- if db -->
 
-On Windows the first run sets up a local MariaDB in `.varion/db` and writes its settings to
-`.env`; on other systems put your own database into `.env`.
+On Windows, the first run without `.env` sets up MariaDB in `.varion/db` and writes the connection
+settings to `.env`. To use your own database, fill in the `DB_*` values from
+[.env.example](.env.example) in `.env` and apply [db/seed.sql](db/seed.sql) before starting.
 <!-- end db -->
 
-- `npm run check` – type check
-- `npm run ui` – the page in a browser
+Use `varion://127.0.0.1:__PORT__` in the VARION launcher. Change ports in [varion.toml](varion.toml).
 
-Events are declared in `src/shared/events.ts`, settings live in `varion.toml`.
+## Edit the mode
 
-## Deploying
+Start with the [chat events](src/shared/events.ts). The [server](src/server/index.ts) validates
+messages, the [client](src/client/index.ts) receives them and the [UI](src/ui/main.ts) displays them.
 
-Sign in once with `npx varion login`, then `npx varion deploy test` (or `prod`);
-`npx varion deploy test --rollback` goes back to the previous release. Pushes to GitHub deploy
-automatically: `main` to test, `v*` tags to prod, other branches to a preview on the test host.
-The deploy job selects a GitHub environment before it reads its secrets. Create `test` and
-`prod` environments and give each its own:
+- `npm run check` checks TypeScript in all three parts.
+- `npm run ui` starts a browser preview with simulated chat.
+- `npm run build` writes the resource to `.varion/server/resources/__NAME__`.
 
-- `VARION_DEPLOY_TOKEN` – developer token issued for the matching server ID in `varion.toml`
-- `VARION_DEPLOY_KEY` – private key for signing deploys
+## Deploy with GitHub Actions
 
-Previews use the test secrets. If you set a preview server ID explicitly, use the server
-bound to the test token. Reserve prod secrets for the prod environment.
+The [workflow](.github/workflows/deploy.yml) sends `main` to `test`, tags matching `v*` to `prod`
+and other branches to previews using the `test` environment.
 
-Create a separate key pair for each environment. For example, on Linux use
-`VARION_KEYS_DIR="$HOME/.config/varion/ci-test" npx varion keys init`. Put the contents of
-`deploy-ed25519.pem` in the environment secret and trust the corresponding public key
-on the host with `varion host trust <key> --name ci-test`. See the
-[deployment instructions](https://varionmp.net/docs/deploy) for compatible SDK and host versions.
+Set the server IDs in `[deploy.test]` and `[deploy.prod]` in `varion.toml`. Create separate GitHub
+environments named `test` and `prod`. Add two secrets to each one.
+
+- `VARION_DEPLOY_TOKEN` must match the server ID for that environment.
+- `VARION_DEPLOY_KEY` holds the private signing key. Use a separate key pair per environment.
+
+[Register the public keys on the hosts](https://varionmp.net/docs/deploy) before the first deployment.

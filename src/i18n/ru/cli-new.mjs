@@ -69,6 +69,8 @@ export default {
     'varion dev заполнит их, когда заведёт базу проекта.',
   'Developer token from the Varion cabinet, for varion deploy:':
     'Токен разработчика из кабинета Varion для varion deploy:',
+  '--db-port {port}: choose a port from 1 to 65535 other than HTTP port {httpPort}':
+    '--db-port {port}: выбери порт от 1 до 65535, кроме порта HTTP {httpPort}',
   '--port {port}: use a port from 1 to 65534 (the next one is for HTTP)':
     '--port {port}: нужен порт от 1 до 65534 (следующий занимает HTTP)',
 };

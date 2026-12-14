@@ -5,9 +5,10 @@ import path from 'node:path';
 import { pairHost } from '../../host/pairing.mjs';
 import { t } from '../../i18n/index.mjs';
 import { writeFileAtomic } from '../../shared/fs.mjs';
+import { cabinetOption } from '../account.mjs';
 import { parseArgs } from '../args.mjs';
+import { openBrowser } from '../browser.mjs';
 import { CliError } from '../output.mjs';
-import { cabinetOption, noArguments, openBrowser } from './login.mjs';
 
 const TOKEN_FILE = path.join('data', 'masterlist-token.txt');
 
@@ -50,8 +51,9 @@ function machineId(dir) {
 // in the cabinet, and the server announces itself to the list on its next start: no key is
 // copied into server.toml.
 export async function run(argv, { output: root }) {
-  const { options, positionals } = parseArgs(argv, {
+  const { options } = parseArgs(argv, {
     command: 'link',
+    maxPositionals: 0,
     options: {
       cabinet: 'string',
       cwd: 'string',
@@ -61,7 +63,6 @@ export async function run(argv, { output: root }) {
     },
     aliases: { C: 'cwd' },
   });
-  noArguments('varion link', positionals);
   const output = root.child('link');
   const dir = path.resolve(options.cwd || process.cwd());
   const config = path.resolve(dir, options.config || 'server.toml');

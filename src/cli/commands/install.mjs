@@ -4,10 +4,9 @@ import { t } from '../../i18n/index.mjs';
 import { fetchInstall } from '../../market/client.mjs';
 import { MARKET_NAME, MARKET_VERSION } from '../../market/pack.mjs';
 import { isInside, writeFileAtomic } from '../../shared/fs.mjs';
+import { cabinetOption, requireLogin, signInError } from '../account.mjs';
 import { parseArgs } from '../args.mjs';
 import { CliError } from '../output.mjs';
-import { cabinetOption, ensureSignedIn } from './login.mjs';
-import { signedIn, signedOut } from './publish.mjs';
 
 // resource.toml that asks the platform for this version, not for the newest one
 function pinVersion(data, version) {
@@ -42,6 +41,7 @@ function writeFiles(dir, files, { version, force }) {
 export async function run(argv, { output: root }) {
   const { options, positionals } = parseArgs(argv, {
     command: 'install',
+    maxPositionals: 1,
     options: {
       dir: 'string',
       version: 'string',
@@ -53,8 +53,8 @@ export async function run(argv, { output: root }) {
     aliases: { C: 'cwd' },
   });
   const output = root.child('install');
-  const [name, ...extra] = positionals;
-  if (!name || extra.length || !MARKET_NAME.test(name)) {
+  const [name] = positionals;
+  if (!name || !MARKET_NAME.test(name)) {
     throw new CliError(t('varion install <name>: the name of the resource as its page shows it'), {
       code: 'usage',
     });
@@ -67,8 +67,7 @@ export async function run(argv, { output: root }) {
     );
   }
   const cabinet = cabinetOption(options);
-  await ensureSignedIn(cabinet, root);
-  const login = signedIn(cabinet);
+  const login = await requireLogin(cabinet, { interactiveOutput: root });
   const base = path.resolve(options.cwd || process.cwd());
   const dir = path.resolve(base, options.dir || path.join('resources', name));
 
@@ -81,7 +80,7 @@ export async function run(argv, { output: root }) {
       version: options.version || '',
     });
   } catch (error) {
-    throw signedOut(error, cabinet);
+    throw signInError(error, cabinet);
   }
 
   const { written, kept } = writeFiles(dir, got.files, options);

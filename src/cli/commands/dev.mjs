@@ -41,7 +41,12 @@ const OPTIONS = {
 };
 
 export async function run(argv, { output: root, cliDir }) {
-  const { options } = parseArgs(argv, { command: 'dev', options: OPTIONS, aliases: { C: 'cwd' } });
+  const { options } = parseArgs(argv, {
+    command: 'dev',
+    maxPositionals: 0,
+    options: OPTIONS,
+    aliases: { C: 'cwd' },
+  });
   const output = root.child('dev');
   const project = openProject(options, output);
   const { config, paths } = project;
@@ -58,91 +63,102 @@ export async function run(argv, { output: root, cliDir }) {
   await ensurePortsFree(settings);
 
   const builder = await firstBuild(project, output, { envName, skip: options.noBuild });
-  const uiLive =
-    options.uiLive || config.dev.ui === 'live'
-      ? await startUiLive({
-          project,
-          engine,
-          settings,
-          output,
-          cliDir,
-          yes: Boolean(options.yes),
-          interactive: Boolean(process.stdin.isTTY) && !output.json,
-        })
-      : null;
-  if (uiLive) builder.setResourceTransform(uiLive.declare, { undo: uiLive.undeclare });
+  let uiLive;
+  let watcher;
+  let followers;
+  let typed;
   const undeclareUi = () => {
     if (!uiLive) return;
     try {
       builder.setResourceTransform(null, { undo: uiLive.undeclare });
     } catch {
-      // the resource folder is already gone
+      // The resource folder may already be gone.
     }
   };
 
-  let server;
+  let result;
   try {
+    if (options.uiLive || config.dev.ui === 'live') {
+      uiLive = await startUiLive({
+        project,
+        engine,
+        settings,
+        output,
+        cliDir,
+        yes: Boolean(options.yes),
+        interactive: Boolean(process.stdin.isTTY) && !output.json,
+      });
+      builder.setResourceTransform(uiLive.declare, { undo: uiLive.undeclare });
+    }
     await writeServerFolder(project, output, { settings, envValues: dotenv.values });
-    server = launchServer(project, output, {
+    const server = launchServer(project, output, {
       engine,
       env: dotenv.values,
-      // the whole of the server's start is in its log; --verbose shows it here too
       brief: !options.verbose,
     });
-  } catch (error) {
+    result = await runDevSession(server, output, {
+      undeclareUi,
+      onReady() {
+        typed = serverConsole(server);
+        const url = `varion://${connectHost(settings)}:${settings.port}`;
+        announceReady(output, { url, name, settings, server, uiLive });
+        if (!options.verbose) output.info(t('type server commands here; Ctrl+C stops the server'));
+        followers = startFollowers(project, output, { builder, settings });
+        if (options.play || config.dev.play) openGame(url, output);
+        if (!options.noWatch) {
+          watcher = startWatching(project, builder, server, output, followers.gameLogs, {
+            uiLive: Boolean(uiLive),
+            partRestart: engineKnowsPartRestart(engine),
+          });
+        }
+      },
+    });
+  } finally {
+    watcher?.close();
+    followers?.stop();
+    typed?.close();
     undeclareUi();
-    await uiLive?.stop();
-    await builder.dispose();
-    throw error;
+    try {
+      await uiLive?.stop();
+    } finally {
+      await builder.dispose();
+    }
   }
+  const { code, exitCode } = result;
+  output.event('stopped', { code }, `[dev] ${t('server stopped (code {code})', { code })}`);
+  return exitCode;
+}
 
+// Keep signal handlers scoped to this server, including failed starts.
+export async function runDevSession(server, output, { onReady, undeclareUi }) {
   let stopping = false;
   const stop = () => {
     if (stopping) return;
     stopping = true;
     output.info(t('stopping the server'));
-    // ctrl+c reached the server too, it usually stops by itself
     void server.stop(10000);
+  };
+  const running = () => server.child.exitCode === null && server.child.signalCode === null;
+  const onExit = () => {
+    undeclareUi();
+    if (running()) killTree(server.pid);
   };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  process.on('exit', () => {
-    undeclareUi();
-    if (server.child.exitCode === null) killTree(server.pid);
-  });
-  const typed = serverConsole(server);
-  const cleanup = async () => {
-    typed?.close();
-    undeclareUi();
-    await uiLive?.stop();
-    await builder.dispose();
-  };
-
+  process.on('exit', onExit);
   try {
     await server.ready;
+    onReady();
+    const code = await server.exited;
+    return { code, exitCode: stopping ? 0 : (code ?? 1) };
   } catch (error) {
-    await cleanup();
+    if (running()) await server.stop();
     throw error;
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    process.off('exit', onExit);
   }
-  const url = `varion://${connectHost(settings)}:${settings.port}`;
-  announceReady(output, { url, name, settings, server, uiLive });
-  if (!options.verbose) output.info(t('type server commands here; Ctrl+C stops the server'));
-
-  const followers = startFollowers(project, output, { builder, settings });
-  if (options.play || config.dev.play) openGame(url, output);
-  const watcher = options.noWatch
-    ? null
-    : startWatching(project, builder, server, output, followers.gameLogs, {
-        uiLive: Boolean(uiLive),
-        partRestart: engineKnowsPartRestart(engine),
-      });
-
-  const code = await server.exited;
-  watcher?.close();
-  followers.stop();
-  await cleanup();
-  output.event('stopped', { code }, `[dev] ${t('server stopped (code {code})', { code })}`);
-  return stopping ? 0 : code || 1;
 }
 
 function announceEnvironment(output, envName, dotenv) {

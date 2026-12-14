@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { addDevDependency, newerThan, withEngineVersion } from '../../src/cli/commands/upgrade.mjs';
+import { SDK_REPOSITORY, projectSdkSpec, upgradeSpec } from '../../src/cli/sdk-dependency.mjs';
 import { parseToml } from '../../src/cli/toml.mjs';
 import { projectPackageManager, runPackageManager } from '../../src/cli/tools.mjs';
 
@@ -67,5 +68,41 @@ describe('varion upgrade: the package manager of the project', () => {
     assert.deepEqual(addDevDependency('npm', spec), ['install', '--save-dev', spec]);
     assert.deepEqual(addDevDependency('pnpm', spec), ['add', '-D', spec]);
     assert.deepEqual(addDevDependency('yarn', spec), ['add', '-D', spec]);
+  });
+});
+
+describe('the SDK version in package.json', () => {
+  const tags = () =>
+    ['abc\trefs/tags/v1.0.10', 'def\trefs/tags/v1.0.9', 'fff\trefs/tags/v2.0.0-rc.1'].join('\r\n');
+  it('uses the highest stable tag on explicit upgrade and does not downgrade', () => {
+    const current = `${SDK_REPOSITORY}#v1.0.10`;
+    assert.equal(upgradeSpec(SDK_REPOSITORY, tags), current);
+    assert.equal(upgradeSpec('github:Varion-Team/varion-sdk#v1.0.8', tags), current);
+    assert.equal(upgradeSpec('Varion-Team/varion-sdk', tags), current);
+    assert.equal(upgradeSpec(`${SDK_REPOSITORY}#v1.0.8`, tags), current);
+    const newer = `${SDK_REPOSITORY}#v1.0.11`;
+    assert.equal(upgradeSpec(newer, tags), newer);
+    assert.throws(() => upgradeSpec(SDK_REPOSITORY, () => ''), { code: 'sdk_tags_unavailable' });
+  });
+  it('reports malformed dependencies as project errors', (ctx) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-upgrade-spec-'));
+    ctx.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const file = path.join(root, 'package.json');
+    assert.equal(projectSdkSpec(root), null);
+    fs.writeFileSync(file, '{');
+    assert.throws(() => projectSdkSpec(root), { code: 'bad-json' });
+    fs.writeFileSync(file, JSON.stringify({ dependencies: { '@varion/sdk': 42 } }));
+    assert.throws(() => projectSdkSpec(root), { code: 'invalid_sdk_spec' });
+  });
+  it('preserves local sources, forks and custom refs without asking the network', () => {
+    const offline = () => assert.fail('unexpected tag lookup');
+    for (const spec of ['file:../sdk', 'link:../sdk', 'workspace:*'])
+      assert.equal(upgradeSpec(spec, offline), null);
+    for (const spec of [
+      `${SDK_REPOSITORY}#experimental`,
+      `${SDK_REPOSITORY}#123abc`,
+      'github:org/fork#v1.0.0',
+    ])
+      assert.equal(upgradeSpec(spec, offline), spec);
   });
 });

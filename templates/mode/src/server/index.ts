@@ -1,9 +1,8 @@
 import type { Player } from '../../types/varion-server';
-import { CHAT_MAX_LENGTH } from '../shared/events';
+import { chatText } from '../shared/events';
 import { emitAllClients, emitClient, onClient, onRpc } from './net';
 import { addVisit, closeStorage, openStorage } from './storage';
 
-// [config] from varion.toml
 interface Config {
   messagesPerSecond?: number;
   spawnX?: number;
@@ -22,18 +21,23 @@ const spawnPoint = {
   z: config.spawnZ ?? 30.7,
 };
 
-// a real mode should key players by their verified account, not by name
-const keyOf = (player: Player): string => player.name || `player-${player.id}`;
+// The demo counts visits by name. Use a verified account ID for persistent player data.
+const visitKey = (player: Player): string => player.name || `player-${player.id}`;
 
-const recentMessages = new Map<string, number[]>();
+// Rate limits follow the connection, even if two players share a name.
+const recentMessages = new Map<number, number[]>();
 
-function messageAllowed(key: string): boolean {
+function messageAllowed(playerId: number): boolean {
   const now = Date.now();
-  const recent = (recentMessages.get(key) ?? []).filter((at) => now - at < 1000);
+  const recent = (recentMessages.get(playerId) ?? []).filter((at) => now - at < 1000);
   if (recent.length >= (config.messagesPerSecond ?? 3)) return false;
   recent.push(now);
-  recentMessages.set(key, recent);
+  recentMessages.set(playerId, recent);
   return true;
+}
+
+function welcome(player: Player): void {
+  if (player.valid && player.isReady) emitClient(player, '__NAME__:welcome');
 }
 
 varion.on(varion.Event.resourceStart, () => {
@@ -42,48 +46,47 @@ varion.on(varion.Event.resourceStart, () => {
     (error) => varion.logError(`[${RESOURCE}] storage is unavailable: ${error}`),
   );
   varion.log(`[${RESOURCE}] mode started: ${TITLE}`);
-  // restarted on the fly: players are already in the world
-  for (const player of varion.getPlayers()) {
-    if (player.isReady) emitClient(player, '__NAME__:welcome');
-  }
+  // A resource restart leaves existing players in the world.
+  for (const player of varion.getPlayers()) welcome(player);
 });
 
 varion.on(varion.Event.playerReady, async (player) => {
-  // rot is in radians, the spawn faces it
-  player.rot = { x: 0, y: 0, z: ((config.spawnHeading ?? 157) * Math.PI) / 180 };
+  const heading = ((config.spawnHeading ?? 157) * Math.PI) / 180;
+  player.rot = { x: 0, y: 0, z: heading };
   player.spawn(config.spawnModel ?? 'mp_m_freemode_01', spawnPoint);
-  emitClient(player, '__NAME__:welcome');
+  welcome(player);
 
-  let greeting = `Welcome, ${player.name}!`;
+  const name = player.name;
+  let greeting = `Welcome, ${name}!`;
   try {
-    const visits = await addVisit(keyOf(player));
-    if (visits > 1) greeting = `Welcome back, ${player.name}! Visit ${visits}.`;
+    const visits = await addVisit(visitKey(player));
+    if (visits > 1) greeting = `Welcome back, ${name}! Visit ${visits}.`;
   } catch (error) {
     varion.logError(`[${RESOURCE}] visits are not counted: ${error}`);
   }
+  // The player may have disconnected while the database was responding.
+  if (!player.valid || !player.isReady) return;
   emitClient(player, '__NAME__:chat', { at: Date.now(), from: '', text: greeting });
 });
 
 varion.on(varion.Event.playerDisconnect, (player, reason) => {
-  recentMessages.delete(keyOf(player));
+  recentMessages.delete(player.id);
   varion.log(`[${RESOURCE}] ${player.name} left: ${reason || 'connection closed'}`);
 });
 
-// the client part was restarted: its page is shown again
-onClient('__NAME__:hello', (player) => {
-  if (player.isReady) emitClient(player, '__NAME__:welcome');
-});
+// The client can recreate its page independently of the server.
+onClient('__NAME__:hello', welcome);
 
-// the answer tells the client whether its message went to the chat
 onRpc('__NAME__:say', (player, text) => {
-  // never trust what a client sends
-  if (typeof text !== 'string') return { sent: false };
-  const said = text.replace(/\s+/g, ' ').trim().slice(0, CHAT_MAX_LENGTH);
-  if (!said || !messageAllowed(keyOf(player))) return { sent: false };
+  const said = chatText(text);
+  if (!said || !messageAllowed(player.id)) return { sent: false };
   emitAllClients('__NAME__:chat', { at: Date.now(), from: player.name, text: said });
   return { sent: true };
 });
 
 varion.on(varion.Event.resourceStop, () => {
-  void closeStorage();
+  recentMessages.clear();
+  void closeStorage().catch((error) => {
+    varion.logError(`[${RESOURCE}] could not close storage: ${error}`);
+  });
 });

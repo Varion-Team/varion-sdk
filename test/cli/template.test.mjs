@@ -29,6 +29,27 @@ test('the fallback server matches the type snapshot shipped in this SDK', () => 
   assert.equal(DEFAULT_ENGINE.channel, 'rc');
 });
 
+test('database projects reject invalid ports and HTTP conflicts before writing', () => {
+  const dir = path.join(tempDir(), 'db-mode');
+  for (const dbPort of [-1, 0, 1.2, 65536, 7941]) {
+    assert.throws(
+      () =>
+        generateProject({
+          dir,
+          name: 'db-mode',
+          title: 'db',
+          engine: ENGINE,
+          port: 7940,
+          db: true,
+          dbPort,
+          sdkDir: CLI_DIR,
+        }),
+      /--db-port/,
+    );
+    assert.equal(fs.existsSync(dir), false);
+  }
+});
+
 test('a new project: every file, no placeholder left, a varion.toml the CLI accepts', () => {
   const dir = path.join(tempDir(), 'my-mode');
   const files = generateProject({
@@ -191,7 +212,8 @@ test('the SDK dependency: the repository when installed, the folder in a checkou
   const installed = path.join(tempDir(), 'node_modules', '@varion', 'sdk');
   fs.mkdirSync(installed, { recursive: true });
   fs.copyFileSync(path.join(CLI_DIR, 'package.json'), path.join(installed, 'package.json'));
-  assert.equal(sdkSpec(installed), 'git+https://github.com/Varion-Team/varion-sdk.git');
+  const pkg = JSON.parse(read(installed, 'package.json'));
+  assert.equal(sdkSpec(installed), `${pkg.repository.url}#v${pkg.version}`);
 });
 
 test('varion new: files, then a git repository with the first commit', async () => {
@@ -238,4 +260,16 @@ test('varion new --no-git leaves git alone', async () => {
   });
   assert.equal(code, 0);
   assert.equal(fs.existsSync(path.join(parent, 'plain', '.git')), false);
+});
+
+test('a project title stays literal even when it contains template markers or replacement text', () => {
+  const title = 'Club __NAME__ __PORT__ $$ $& <!-- if db --> Town <!-- end db -->';
+  for (const db of [true, false]) {
+    const input = '__TITLE__|__TITLE_TS__|__TITLE_HTML__|__NAME__:__PORT__';
+    const html = title.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    assert.equal(
+      fillPlaceholders(input, { title, name: 'city', db }),
+      [title, title, html, 'city:7788'].join('|'),
+    );
+  }
 });

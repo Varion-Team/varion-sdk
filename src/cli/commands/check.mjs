@@ -10,6 +10,7 @@ import { openProject } from '../prepare.mjs';
 export async function run(argv, { output: root }) {
   const { options } = parseArgs(argv, {
     command: 'check',
+    maxPositionals: 0,
     options: { json: 'boolean', cwd: 'string' },
     aliases: { C: 'cwd' },
   });

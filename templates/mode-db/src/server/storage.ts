@@ -1,4 +1,3 @@
-// varion dev creates the database and writes DB_* into .env
 import mysql from 'mysql2/promise';
 
 let pool: mysql.Pool | null = null;
@@ -20,13 +19,14 @@ export async function openStorage(): Promise<string> {
   return `MariaDB ${process.env.DB_HOST}:${process.env.DB_PORT}/${process.env.DB_NAME}`;
 }
 
-// counts one more visit of the player and returns how many there are now
+// The primary key in db/seed.sql lets MariaDB increment a counter in one write.
 export async function addVisit(key: string): Promise<number> {
-  await db().execute(
+  const connectionPool = db();
+  await connectionPool.execute(
     'INSERT INTO visits (player, total) VALUES (?, 1) ON DUPLICATE KEY UPDATE total = total + 1',
     [key],
   );
-  const [rows] = await db().query<mysql.RowDataPacket[]>(
+  const [rows] = await connectionPool.query<mysql.RowDataPacket[]>(
     'SELECT total FROM visits WHERE player = ?',
     [key],
   );

@@ -101,8 +101,6 @@ export default {
   '{releaseId} is running on {serverId}': '{releaseId} работает на {serverId}',
   'deploy ended: {phase} ({error})': 'выкладка закончилась: {phase} ({error})',
   'deploy ended: {phase}': 'выкладка закончилась: {phase}',
-  'unknown command "varion keys {action}": use init or show':
-    'нет команды «varion keys {action}»: есть init и show',
   'public key: {key}': 'открытый ключ: {key}',
   'the key comes from VARION_DEPLOY_KEY, not from the keys folder':
     'ключ взят из VARION_DEPLOY_KEY, а не из папки ключей',

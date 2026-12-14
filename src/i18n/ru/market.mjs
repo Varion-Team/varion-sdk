@@ -41,6 +41,8 @@ export default {
     '{folder} не упакована: собери зависимости в серверный скрипт или укажи эту папку в [market] open',
 
   // varion publish
+  'varion publish: choose a resource folder or --file':
+    'varion publish: выберите папку ресурса или --file',
   '{name} {version} packed ({size})': '{name} {version} упакован ({size})',
   'the version was not published': 'версия не выложена',
   '{name} {version} is published as a beta: servers of buyers let into betas load it at their next start':

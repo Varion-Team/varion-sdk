@@ -41,13 +41,24 @@ export default {
   'engine {from} -> {to} in varion.toml': 'движок {from} -> {to} в varion.toml',
   'engine {version}: already the newest this SDK knows':
     'движок {version}: более новой версии в канале нет',
-  'no published server in {channel}; specify --engine-version to use an older build':
-    'в канале {channel} нет опубликованного сервера. Укажи --engine-version для старой сборки',
+  'no server index in {channel}. For a local build with types, use --engine-path instead of --engine-channel':
+    'в канале {channel} нет индекса сервера. Для локальной сборки с типами замени --engine-channel на --engine-path',
   'no server index in {channel}; using the bundled version {version}':
     'в канале {channel} пока нет индекса сервера. Использую версию {version} из комплекта SDK',
-  'no published types for engine {version} in {channel}; existing types were kept':
-    'для движка {version} в канале {channel} нет опубликованных типов. Файлы проекта сохранены',
-  'typings refreshed ({count} files)': 'типы обновлены (файлов: {count})',
+  'no matching types for engine {version} in {channel}':
+    'в канале {channel} нет типов для движка {version}',
+  'local build at {path} needs declarations in types/ or sdk/types/':
+    'добавь типы локальной сборки в types/ или sdk/types/ внутри {path}',
+  'missing declaration: {file}': 'нет файла типов {file}',
+  'invalid declaration: {file}': 'повреждён файл типов {file}',
+  'types are already up to date': 'типы уже актуальны',
+  'use --engine-path without --engine-version or --engine-channel':
+    'используй --engine-path без --engine-version и --engine-channel',
+  'could not read SDK tags from Git; check Git and the connection':
+    'не удалось получить теги SDK. Проверь установку Git и подключение к сети',
+  'no published SDK tags found': 'не найдены опубликованные теги SDK',
+  'expected a string for @varion/sdk in package.json':
+    'в package.json укажите зависимость @varion/sdk строкой',
   'done: the mode fits the new version': 'готово: режим сходится с новой версией',
   'the lines above no longer fit the new version: fix them and run varion check':
     'строки выше перестали сходиться с новой версией: поправь их и запусти varion check',
@@ -63,7 +74,7 @@ export default {
   '{command}: unknown option {option}': '{command}: неизвестный ключ {option}',
   '{command}: unknown option {option} (known: {list})':
     '{command}: неизвестный ключ {option} (есть: {list})',
-  '{command}: {option} takes no value': '{command}: {option} не принимает значения',
+  '{command}: {option} expects true or false': '{command}: для {option} укажите true или false',
   '{command}: {option} needs a value': '{command}: после {option} нужно значение',
   '{command}: {option} needs a number, not "{value}"':
     '{command}: {option} ждёт число, а не «{value}»',

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -10,11 +11,23 @@ import { checkUrl, download, request, requestJson } from '../../src/shared/http.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-http-test-'));
 const body = Buffer.alloc(200_000, 0x61);
 let server;
+let destination;
 let base;
 const seen = [];
 
+async function serve(handler) {
+  const instance = http.createServer(handler).listen(0, '127.0.0.1');
+  await once(instance, 'listening');
+  return instance;
+}
+
 before(async () => {
-  server = http.createServer((req, res) => {
+  // Two loopback ports give distinct origins regardless of IPv6 / localhost resolution.
+  destination = await serve((req, res) => {
+    seen.push({ url: req.url, authorization: req.headers.authorization });
+    res.end(body);
+  });
+  server = await serve((req, res) => {
     seen.push({ url: req.url, authorization: req.headers.authorization });
     if (req.url === '/file') return res.end(body);
     if (req.url === '/json') {
@@ -25,20 +38,24 @@ before(async () => {
       res.statusCode = 404;
       return res.end('no such thing');
     }
-    if (req.url === '/redirect') {
+    if (req.url === '/redirect' || req.url === '/same-origin') {
       res.statusCode = 302;
-      res.setHeader('location', `http://localhost:${server.address().port}/file`);
+      res.setHeader(
+        'location',
+        req.url === '/redirect' ? `http://127.0.0.1:${destination.address().port}/file` : '/file',
+      );
       return res.end();
     }
     res.statusCode = 500;
     return res.end();
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   base = `http://127.0.0.1:${server.address().port}`;
 });
 
 after(async () => {
-  await new Promise((resolve) => server.close(resolve));
+  for (const instance of [server, destination]) {
+    if (instance) await new Promise((resolve) => instance.close(resolve));
+  }
   fs.rmSync(work, { recursive: true, force: true });
 });
 
@@ -82,8 +99,20 @@ describe('download', () => {
     assert.equal(fs.readFileSync(file, 'utf8'), 'keep');
   });
 
+  it('keeps the token on a relative redirect within one origin', async () => {
+    seen.length = 0;
+    await download(`${base}/same-origin`, path.join(work, 'same.bin'), {
+      headers: { Authorization: 'Bearer secret' },
+    });
+    assert.deepEqual(seen, [
+      { url: '/same-origin', authorization: 'Bearer secret' },
+      { url: '/file', authorization: 'Bearer secret' },
+    ]);
+  });
+
   it('drops the token on a redirect to another origin', async () => {
     seen.length = 0;
+    assert.notEqual(server.address().port, destination.address().port);
     const file = path.join(work, 'redirected.bin');
     await download(`${base}/redirect`, file, { headers: { Authorization: 'Bearer secret' } });
     assert.equal(seen[0].authorization, 'Bearer secret');

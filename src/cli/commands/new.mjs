@@ -2,9 +2,10 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { t } from '../../i18n/index.mjs';
 import { serverIndexClient } from '../../shared/server-index.mjs';
-import { parseArgs } from '../args.mjs';
+import { parseArgs, usageError } from '../args.mjs';
 import { CliError } from '../output.mjs';
-import { DEFAULT_ENGINE, generateProject, sdkSpec } from '../scaffold.mjs';
+import { DEFAULT_ENGINE, resolveDeclarations, missingDeclarations } from '../project-types.mjs';
+import { generateProject, sdkSpec } from '../scaffold.mjs';
 import { detectPackageManager, runPackageManager } from '../tools.mjs';
 
 function git(args, cwd) {
@@ -64,13 +65,27 @@ const OPTIONS = {
 export async function run(argv, { output: root, cliDir, serverIndex = serverIndexClient() }) {
   const { options, positionals } = parseArgs(argv, {
     command: 'new',
+    maxPositionals: 1,
     options: OPTIONS,
     aliases: { C: 'cwd' },
   });
   const output = root.child('new');
   const name = positionals[0];
-  if (!name) throw new CliError(t('usage: varion new <name>, for example varion new my-mode'));
+  if (!name) throw usageError(t('usage: varion new <name>, for example varion new my-mode'));
 
+  for (const [option, value] of [
+    ['--engine-path', options.enginePath],
+    ['--engine-version', options.engineVersion],
+    ['--engine-channel', options.engineChannel],
+    ['--sdk', options.sdk],
+  ]) {
+    if (value !== undefined && !value.trim()) {
+      throw usageError(t('{command}: {option} needs a value', { command: 'varion new', option }));
+    }
+  }
+  if (options.enginePath && (options.engineVersion || options.engineChannel)) {
+    throw usageError(t('use --engine-path without --engine-version or --engine-channel'));
+  }
   const base = options.cwd ? path.resolve(options.cwd) : process.cwd();
   const dir = path.resolve(base, options.dir || name);
   const port = options.port ?? 7788;
@@ -83,9 +98,11 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     channel !== DEFAULT_ENGINE.channel
   ) {
     throw new CliError(
-      t('no published server in {channel}; specify --engine-version to use an older build', {
-        channel,
-      }),
+      t(
+        'no server index in {channel}. For a local build with types, use --engine-path instead of --engine-channel',
+        { channel },
+      ),
+      { code: 'types-unavailable' },
     );
   }
   if (!index && !options.enginePath && !options.engineVersion) {
@@ -99,6 +116,8 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
         version: options.engineVersion || index?.version || DEFAULT_ENGINE.version,
         channel,
       };
+  const types = await resolveDeclarations({ engine, index, serverIndex, cliDir });
+  if (!types) throw missingDeclarations(engine);
   const pm = detectPackageManager(options.pm);
 
   const files = generateProject({
@@ -111,7 +130,7 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     dbPort: options.dbPort ?? 3317,
     sdkDir: cliDir,
     spec: options.sdk || sdkSpec(cliDir),
-    types: index ? await serverIndex.types(index) : undefined,
+    types,
   });
   output.event(
     'new',

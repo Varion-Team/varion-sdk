@@ -82,6 +82,8 @@ const ACTIONS = { status, start, stop, shell };
 export async function run(argv, { output: root }) {
   const { options, positionals } = parseArgs(argv, {
     command: 'db',
+    maxPositionals: 1,
+    subcommands: Object.keys(ACTIONS),
     options: { json: 'boolean', cwd: 'string', dotenv: 'string' },
     aliases: { C: 'cwd' },
   });
@@ -89,14 +91,5 @@ export async function run(argv, { output: root }) {
   const project = openProject(options, output);
   if (!project.config.database) throw new CliError(t('varion.toml has no [database]'));
   const name = positionals[0] || 'status';
-  if (!Object.hasOwn(ACTIONS, name)) {
-    throw new CliError(
-      t('{command}: unknown subcommand "{name}" (there are {list})', {
-        command: 'varion db',
-        name,
-        list: Object.keys(ACTIONS).join(', '),
-      }),
-    );
-  }
   return ACTIONS[name](project, output, options);
 }

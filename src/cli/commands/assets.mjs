@@ -11,6 +11,8 @@ import { openProject } from '../prepare.mjs';
 export async function run(argv, { output: root }) {
   const { options, positionals } = parseArgs(argv, {
     command: 'assets',
+    maxPositionals: 1,
+    subcommands: ['status', 'fetch', 'lock'],
     options: { json: 'boolean', cwd: 'string' },
     aliases: { C: 'cwd' },
   });
@@ -51,16 +53,7 @@ export async function run(argv, { output: root }) {
     );
     return 0;
   }
-  if (action === 'fetch') {
-    for (const asset of lock.assets) await obtainAsset(project, asset, output);
-    output.success(t('all {count} assets are in place and checked', { count: lock.assets.length }));
-    return 0;
-  }
-  throw new CliError(
-    t('{command}: unknown subcommand "{name}" (there are {list})', {
-      command: 'varion assets',
-      name: action,
-      list: 'status, fetch, lock',
-    }),
-  );
+  for (const asset of lock.assets) await obtainAsset(project, asset, output);
+  output.success(t('all {count} assets are in place and checked', { count: lock.assets.length }));
+  return 0;
 }

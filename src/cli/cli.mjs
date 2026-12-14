@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { t } from '../i18n/index.mjs';
 import { VarionError } from '../shared/errors.mjs';
+import { commandFlags } from './args.mjs';
 import { CliError, createOutput } from './output.mjs';
 
 export const CLI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -68,7 +69,7 @@ function helpText() {
 ${t('resources for sale')}:
   varion pack [<dir>] [--out <file>] [--version <x.y.z>]
                           ${t('pack a resource for sale: the code sealed, the config left open')}
-  varion publish [<dir>] [--version <x.y.z>] [--beta] [--notes "<text>"] [--file <package>]
+  varion publish [<dir> | --file <package>] [--version <x.y.z>] [--beta] [--notes "<text>"]
                           ${t('pack a resource and publish it as a new version')}
   varion install <name> [--dir <dir>] [--version <x.y.z>] [--force]
                           ${t('put a bought resource into the resources folder of a server')}
@@ -83,9 +84,9 @@ export async function main(
   argv,
   { stdout = process.stdout, stderr = process.stderr, serverIndex } = {},
 ) {
-  const json = argv.includes('--json');
-  const output = createOutput({ json, stdout, stderr });
   const [command, ...rest] = argv;
+  const { json, help } = commandFlags(rest);
+  const output = createOutput({ json, stdout, stderr });
   if (!command || command === '--help' || command === '-h' || command === 'help') {
     if (!json) stdout.write(`${helpText()}\n`);
     return command ? 0 : 1;
@@ -97,11 +98,13 @@ export async function main(
   }
   const load = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : null;
   if (!load) {
-    output.error(t('"{command}" is not a varion command (see varion --help)', { command }));
+    output.error(t('"{command}" is not a varion command (see varion --help)', { command }), {
+      code: 'usage',
+    });
     return 1;
   }
   // varion host prints its own help
-  if (command !== 'host' && (rest.includes('--help') || rest.includes('-h'))) {
+  if (command !== 'host' && help) {
     if (!json) stdout.write(`${helpText()}\n`);
     return 0;
   }

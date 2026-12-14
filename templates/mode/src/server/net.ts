@@ -1,4 +1,4 @@
-import type { Player } from '../../types/varion-server';
+import type { Player, VarionEventHandle } from '../../types/varion-server';
 import type { ClientToServer, ServerRpc, ServerToClient } from '../shared/events';
 
 type RpcArgs<K extends keyof ServerRpc> = ServerRpc[K]['args'];
@@ -9,28 +9,26 @@ export function emitClient<K extends keyof ServerToClient>(
   name: K,
   ...args: ServerToClient[K]
 ): void {
-  player.emit(name as string, ...args);
+  player.emit<string>(name, ...args);
 }
 
 export function emitAllClients<K extends keyof ServerToClient>(
   name: K,
   ...args: ServerToClient[K]
 ): void {
-  varion.emitAllClients(name as string, ...args);
+  varion.emitAllClients<string>(name, ...args);
 }
 
-// types describe what a client should send, not what it does: validate the values
 export function onClient<K extends keyof ClientToServer>(
   name: K,
   handler: (player: Player, ...args: ClientToServer[K]) => void,
-): void {
-  varion.onClient(name, handler as (player: Player, ...args: any[]) => void);
+): VarionEventHandle {
+  return varion.onClient<string>(name, handler);
 }
 
-// the returned value is the answer, a thrown error is sent back as the error
 export function onRpc<K extends keyof ServerRpc>(
   name: K,
   handler: (player: Player, ...args: RpcArgs<K>) => RpcResult<K> | Promise<RpcResult<K>>,
 ): void {
-  varion.onRpc(name as string, handler as (player: Player, ...args: any[]) => any);
+  varion.onRpc<string>(name, handler);
 }

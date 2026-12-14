@@ -130,13 +130,14 @@ test('varion logout forgets the sign-in to one cabinet and keeps the others', as
   assert.equal(again.events().find((event) => event.type === 'logout').forgotten, false);
 });
 
-test('varion deploy takes the stored sign-in when VARION_DEPLOY_TOKEN is not set', () => {
+test('varion deploy takes the stored sign-in when VARION_DEPLOY_TOKEN is not set', async () => {
   const root = tempDir();
   writeFiles(root, { 'varion.toml': projectToml(cabinet.url) });
   const project = loadProject(root);
   const vars = { VARION_CONFIG_DIR: config };
-  assert.throws(
-    () => deployTarget(project, 'test', vars),
+  const output = createMemoryOutput();
+  await assert.rejects(
+    () => deployTarget(project, 'test', output, vars),
     (error) =>
       error instanceof CliError &&
       /varion login --cabinet .*VARION_DEPLOY_TOKEN/.test(error.message),
@@ -144,7 +145,7 @@ test('varion deploy takes the stored sign-in when VARION_DEPLOY_TOKEN is not set
 
   const signedIn = newCliToken();
   saveLogin(cabinet.url, { token: signedIn, account: ACCOUNT }, { env: vars });
-  assert.deepEqual(deployTarget(project, 'test', vars), {
+  assert.deepEqual(await deployTarget(project, 'test', output, vars), {
     cabinetUrl: cabinet.url,
     serverId: 'srv-1',
     token: signedIn,
@@ -153,25 +154,27 @@ test('varion deploy takes the stored sign-in when VARION_DEPLOY_TOKEN is not set
 
   const developer = `varion_dev_${'c'.repeat(64)}`;
   assert.equal(
-    deployTarget(project, 'test', { ...vars, VARION_DEPLOY_TOKEN: developer }).token,
+    (await deployTarget(project, 'test', output, { ...vars, VARION_DEPLOY_TOKEN: developer }))
+      .token,
     developer,
   );
   writeFiles(root, { '.env': `VARION_DEPLOY_TOKEN=${developer}\n` });
-  assert.deepEqual(
-    [deployTarget(project, 'test', vars).token, deployTarget(project, 'test', vars).signedIn],
-    [developer, false],
+  const fromDotenv = await deployTarget(project, 'test', output, vars);
+  assert.deepEqual([fromDotenv.token, fromDotenv.signedIn], [developer, false]);
+  assert.equal(
+    (await deployTarget(project, 'preview-feature-x', output, vars)).serverId,
+    'preview',
   );
-  assert.equal(deployTarget(project, 'preview-feature-x', vars).serverId, 'preview');
   fs.rmSync(path.join(root, '.env'));
   assert.equal(
-    deployTarget(project, 'preview-feature-x', vars).serverId,
+    (await deployTarget(project, 'preview-feature-x', output, vars)).serverId,
     'srv-1',
     'a signed-in preview goes to the test server',
   );
 
   writeFiles(root, { 'varion.toml': projectToml('http://127.0.0.1:9') });
-  assert.throws(
-    () => deployTarget(loadProject(root), 'test', vars),
+  await assert.rejects(
+    () => deployTarget(loadProject(root), 'test', output, vars),
     /varion login --cabinet http:\/\/127\.0\.0\.1:9/,
     'a token of another cabinet is not sent here',
   );

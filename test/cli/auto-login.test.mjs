@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { canAskToSignIn, ensureSignedIn } from '../../src/cli/commands/login.mjs';
+import { canAskToSignIn, ensureSignedIn } from '../../src/cli/account.mjs';
 import { saveLogin } from '../../src/deploy/client.mjs';
 
 const CABINET = 'https://cabinet.example.test';

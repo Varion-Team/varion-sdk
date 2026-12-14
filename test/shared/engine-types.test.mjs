@@ -1,9 +1,16 @@
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { sha256, syncEngineTypes, TYPE_FILES } from '../../tools/sync-engine-types.mjs';
+import {
+  sha256,
+  syncEngineTypes,
+  TYPE_FILES,
+  verifySnapshot,
+  verifyPublished,
+} from '../../tools/sync-engine-types.mjs';
 
 test('published declarations match their recorded engine hashes', () => {
   const types = new URL('../../types/', import.meta.url);
@@ -41,4 +48,29 @@ test('engine type sync detects drift and refuses an incomplete source before wri
   fs.unlinkSync(path.join(engineRoot, 'sdk', 'types', TYPE_FILES[2]));
   assert.throws(() => syncEngineTypes({ engineRoot, sdkRoot }), /ENOENT/);
   assert.equal(fs.readFileSync(path.join(sdkRoot, 'types', TYPE_FILES[0]), 'utf8'), 'original');
+});
+
+test('SDK validation separates local declarations from the signed version in the release channel', async () => {
+  const snapshot = verifySnapshot(fileURLToPath(new URL('../../', import.meta.url)));
+  const published = {
+    protocol: snapshot.protocol,
+    files: Object.fromEntries(
+      TYPE_FILES.map((name) => [`types/${name}`, { sha256: snapshot.files[name] }]),
+    ),
+  };
+  const client = {
+    async index(channel, version) {
+      assert.equal(channel, snapshot.channel);
+      assert.equal(version, snapshot.engineVersion);
+      return published;
+    },
+  };
+  await verifyPublished(snapshot, client);
+  await assert.rejects(verifyPublished(snapshot, { index: async () => null }), /No matching/);
+  await assert.rejects(
+    verifyPublished({ ...snapshot, protocol: snapshot.protocol + 1 }, client),
+    /protocol/,
+  );
+  delete published.files[`types/${TYPE_FILES[0]}`];
+  await assert.rejects(verifyPublished(snapshot, client), /varion-server\.d\.ts/);
 });

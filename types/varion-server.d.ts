@@ -1,12 +1,4 @@
-// GENERATED FILE -- do not edit by hand.
-// Varion server API, reflected out of the running runtime by tools/extract-varion-server-api.cjs.
-// Regenerate with: node tools/generate-varion-types.cjs
-//
-// Reflection recovers names, ownership and kind, not signatures: parameters and
-// return types are permissive, except the documented API (DEVELOPER-KIT.md section 5),
-// typed from tools/sdk-signatures.cjs and checked against the runtime on every run.
-// `readonly` marks what the runtime does not let a script assign (a getter without
-// a setter, a non-writable property), class constants and fields the API never assigns.
+// Varion server API. Generated declarations. Local edits will be overwritten.
 
 /** Anything with numeric x, y, z: a Vector3 or a plain object. */
 export interface Vector3Like { x: number; y: number; z: number; }
@@ -30,19 +22,107 @@ export interface WeaponDamageShot {
 }
 /** RGBA colour; `a` defaults to 255. */
 export interface RGBALike { r: number; g: number; b: number; a?: number; }
-/** Options of createBlip. Other properties are passed to the core as given. */
-export interface BlipOptions {
+/** A snapshot of the running server settings. Changing it only affects the copy. */
+export interface ServerConfig {
+    name: string;
+    host: string;
+    port: number;
+    httpPort: number;
+    /** Maximum number of players. Use getPlayerCount() for the current count. */
+    players: number;
+    password: string;
+    announce: boolean;
+    gamemode: string;
+    website: string;
+    language: string;
+    description: string;
+    debug: boolean;
+    playerConsole: "off" | "player" | "developer";
+    connectionQueue: boolean;
+    duplicatePlayers: number;
+    maxClientScriptEventSize: number;
+    maxClientScriptEventsPerSecond: number;
+    maxClientRpcCallsPerSecond: number;
+    maxClientScriptEventBytesPerSecond: number;
+    maxServerScriptEventSize: number;
+    allowUnknownRPCEvents: boolean;
+    clientStreamSyncedMeta: boolean;
+    resources: string[];
+    modules: string[];
+    tags: string[];
+    channel: string;
+    minClientBuild: number;
+    requiredClientBuild: number;
+    tickRate: number;
+    useEarlyAuth: boolean;
+    earlyAuthUrl: string;
+    useCloudAuth: boolean;
+    encryptTransport: boolean;
+    streamingDistance: number;
+    streamingTickRate: number;
+    migrationDistance: number;
+    migrationTickRate: number;
+    colShapeTickRate: number;
+    maxStreamedEntities: number;
+    maxStreamingPlayers: number;
+    maxStreamingVehicles: number;
+    maxStreamingPeds: number;
+    maxStreamingObjects: number;
+    slowResourceThresholdMs: number;
+    entityLockdown: EntityLockdownMode;
+    [key: string]: unknown;
+}
+interface WorldObjectOptions {
     pos?: Vector3Like; x?: number; y?: number; z?: number;
-    sprite?: number; color?: number; scale?: number; shortRange?: boolean; name?: string;
     dimension?: number;
     [option: string]: any;
 }
-/** Options of createMarker. Other properties are passed to the core as given. */
-export interface MarkerOptions {
-    pos?: Vector3Like; x?: number; y?: number; z?: number;
-    type?: number; scale?: number | Vector3Like; color?: RGBALike;
-    dimension?: number; streamingDistance?: number;
-    [option: string]: any;
+interface ColoredWorldObjectOptions extends WorldObjectOptions {
+    color?: RGBALike;
+    r?: number; g?: number; b?: number; a?: number;
+}
+export interface BlipOptions extends WorldObjectOptions {
+    /** Use "radius" for a circle or "area" for a rectangle. Other values create a point. */
+    kind?: string;
+    radius?: number; width?: number; height?: number;
+    sprite?: number; color?: number; scale?: number; shortRange?: boolean;
+    name?: string; gxtName?: string;
+    global?: boolean; targets?: readonly (Player | number)[];
+    visible?: boolean; alpha?: number; display?: number; number?: number;
+    sizeX?: number; sizeY?: number; heading?: number;
+    priority?: number; category?: number;
+    route?: boolean; routeColor?: RGBALike; secondaryColor?: RGBALike;
+    routeR?: number; routeG?: number; routeB?: number; routeA?: number;
+    secondaryR?: number; secondaryG?: number; secondaryB?: number; secondaryA?: number;
+    flashes?: boolean; flashesAlternate?: boolean; flashTimer?: number; flashInterval?: number;
+    bright?: boolean; showCone?: boolean; pulse?: boolean; asMissionCreator?: boolean;
+    tickVisible?: boolean; headingIndicatorVisible?: boolean; outlineIndicatorVisible?: boolean;
+    friendIndicatorVisible?: boolean; crewIndicatorVisible?: boolean;
+    highDetail?: boolean; shrinked?: boolean; isFriendly?: boolean;
+    attachedEntityId?: number; attachedNetObjectId?: number;
+    fadeOpacity?: number; fadeDuration?: number; fadeSerial?: number;
+}
+export interface MarkerOptions extends ColoredWorldObjectOptions {
+    type?: number; scale?: number | Vector3Like; streamingDistance?: number;
+    scaleX?: number; scaleY?: number; scaleZ?: number;
+    rot?: Vector3Like; rotX?: number; rotY?: number; rotZ?: number;
+    dir?: Vector3Like; dirX?: number; dirY?: number; dirZ?: number;
+    visible?: boolean; faceCamera?: boolean; global?: boolean;
+    target?: Player | number | null; targetId?: number;
+}
+export interface CheckpointOptions extends ColoredWorldObjectOptions {
+    type?: number; radius?: number; height?: number; streamingDistance?: number;
+    visible?: boolean; playersOnly?: boolean;
+}
+export interface ColshapeOptions extends WorldObjectOptions {
+    kind?: "sphere" | "box" | "cylinder" | "circle" | "rectangle" | "polygon";
+    radius?: number; halfX?: number; halfY?: number; halfZ?: number;
+    height?: number; minZ?: number; maxZ?: number;
+    points?: ({ x: number; y: number } | number)[];
+    playersOnly?: boolean;
+}
+export interface TextLabelOptions extends ColoredWorldObjectOptions {
+    text?: string; scale?: number; font?: number; outline?: boolean;
 }
 /**
  * Result of a native vehicle command or a `NativePed` task.
@@ -131,9 +211,9 @@ export type VarionEventHandler<E extends string> =
     E extends keyof VarionEvents ? VarionEvents[E] :
     E extends keyof ICustomEmitEvent ? ICustomEmitEvent[E] : (...args: any[]) => void;
 /**
- * Keys a project declares for its metadata, events and RPCs: these interfaces are empty;
- * add to them in a global .d.ts of the project (interface ICustomPlayerMeta { job: string }), and
- * getMeta/setMeta, emit/on and the client-server events check those keys. A key not declared stays any.
+ * Declare project keys in a global .d.ts, e.g. interface ICustomPlayerMeta { job: string }.
+ * For stricter metadata reads, add [key: string]: unknown to that interface.
+ * Undeclared dynamic keys otherwise keep their original fallback type.
  */
 declare global {
     interface ICustomGlobalMeta {}
@@ -166,14 +246,16 @@ declare global {
 }
 /** The value of key K in metadata interface M: its declared type, else Fallback. */
 export type CustomMetaValue<M, K extends string, Fallback = any> = K extends keyof M ? M[K] : Fallback;
-/** setMeta({ ... }): a declared key takes its declared type, any other Fallback. */
+/** A partial metadata snapshot or update, with types for the keys declared in M. */
 export type CustomMetaValues<M, Fallback = any> = { [K in keyof M]?: M[K] } & { [key: string]: Fallback };
-/** The arguments of event or RPC K in M: its declared parameters, else any arguments. */
-export type CustomEventArgs<M, K extends string> =
-    K extends keyof M ? (M[K] extends (...args: infer A) => any ? A : any[]) : any[];
-/** What RPC K of M answers: its declared result, else any. */
-export type CustomRpcResult<M, K extends string> =
-    K extends keyof M ? (M[K] extends (...args: any[]) => infer R ? Awaited<R> : any) : any;
+/** Parameters of a registered event or RPC. */
+export type CustomEventArgs<M, K extends string, Fallback extends unknown[] = any[]> =
+    [keyof M] extends [never] ? Fallback :
+    K extends keyof M ? (M[K] extends (...args: infer A) => unknown ? A : Fallback) : Fallback;
+/** Resolved result of a registered RPC. */
+export type CustomRpcResult<M, K extends string, Fallback = any> =
+    [keyof M] extends [never] ? Fallback :
+    K extends keyof M ? (M[K] extends (...args: never[]) => infer R ? Awaited<R> : Fallback) : Fallback;
 /** Another name of the event map: the parameters of the documented events (VarionEvents). */
 export interface IServerEvent extends VarionEvents {}
 /** Another name of a varion.Utils.Timer instance. */
@@ -242,7 +324,7 @@ export interface IWeaponModel {
 }
 /** Player.getAmmoFlags. */
 export interface IAmmoFlags { infiniteAmmo: boolean; addSmokeOnExplosion: boolean; fuse: boolean; fixedAfterExplosion: boolean; }
-/** A tattoo (Player.getDecorations). Varion does not report count. */
+/** A tattoo (Player.getDecorations). The count is the number of copies of this decoration. */
 export interface IDecoration { collection: number; overlay: number; count: number; }
 /** A weapon a player has (Player.weapons); ammo is Varion's own field. */
 export interface IWeapon { hash: number; ammo: number; tintIndex: number; components: number[]; }
@@ -303,20 +385,20 @@ export interface WorldDateTime { year: number; month: number; day: number; hour:
 export interface WorldClock extends WorldDateTime { second: number; millisecond: number; clockRate: number; }
 
 export const AmmoSpecialType: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly ArmorPiercing: any;
-    readonly Explosive: any;
-    readonly FullMetalJacket: any;
-    readonly HollowPoint: any;
-    readonly Incendiary: any;
-    readonly None: any;
-    readonly Tracer: any;
+    readonly "0": "None";
+    readonly "1": "ArmorPiercing";
+    readonly "2": "Explosive";
+    readonly "3": "FullMetalJacket";
+    readonly "4": "HollowPoint";
+    readonly "5": "Incendiary";
+    readonly "6": "Tracer";
+    readonly ArmorPiercing: 1;
+    readonly Explosive: 2;
+    readonly FullMetalJacket: 3;
+    readonly HollowPoint: 4;
+    readonly Incendiary: 5;
+    readonly None: 0;
+    readonly Tracer: 6;
 };
 
 export class AreaBlip {
@@ -369,13 +451,13 @@ export class AreaBlip {
     /** SHOW_FRIEND_INDICATOR_ON_BLIP; false by default. */
     friendIndicatorVisible: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** GXT label of the name (SET_BLIP_NAME_FROM_TEXT_FILE), used while name is empty; '' by default. Assigning converts to text, null gives ''. */
@@ -393,7 +475,7 @@ export class AreaBlip {
     set height(value: number);
     /** SET_BLIP_HIGH_DETAIL; false by default. */
     highDetail: boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** Whether attachedTo names an entity: false once that entity is gone. Clients do not attach an area blip. */
     readonly isAttached: boolean;
@@ -433,11 +515,11 @@ export class AreaBlip {
     get secondaryColor(): RGBA;
     set secondaryColor(value: RGBALike | number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBlipMeta, any>): void;
-    /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBlipMeta>): void;
+    /** Sends each key to blip recipients, including later viewers. Hidden blips receive pending data when shown. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
@@ -465,232 +547,232 @@ export class AreaBlip {
 }
 
 export const AudioCategories: {
-    readonly Ambience: any;
-    readonly AmbienceBirds: any;
-    readonly AmbienceCollectables: any;
-    readonly AmbienceGeneral: any;
-    readonly AmbienceIndustrial: any;
-    readonly AmbienceInsects: any;
-    readonly AmbienceMusic: any;
-    readonly AmbienceSpeech: any;
-    readonly AmbienceWeather: any;
-    readonly AnimalsFootsteps: any;
-    readonly Collisions: any;
-    readonly CollisionsCloth: any;
-    readonly CollisionsGlass: any;
-    readonly CollisionsLouder: any;
-    readonly CollisionsScripted: any;
-    readonly CollisionsVehiclesGlass: any;
-    readonly Cutscenes: any;
-    readonly Doors: any;
-    readonly DoorsLoud: any;
-    readonly Fire: any;
-    readonly FireLouder: any;
-    readonly FrontendGameLoud: any;
-    readonly FrontendMenu: any;
-    readonly FrontendMenuLoud: any;
-    readonly FrontendRadio: any;
-    readonly GameWorld: any;
-    readonly HUD: any;
-    readonly InteractiveMusic: any;
-    readonly Melee: any;
-    readonly Music: any;
-    readonly MusicLoading: any;
-    readonly Peds: any;
-    readonly PedsClothing: any;
-    readonly PedsCollisions: any;
-    readonly PedsCollisionsLoud: any;
-    readonly PedsWind: any;
-    readonly Radio: any;
-    readonly Score: any;
-    readonly Scripted: any;
-    readonly ScriptedAlarms: any;
-    readonly ScriptedLouder: any;
-    readonly ScriptedTV: any;
-    readonly Speech: any;
-    readonly SpeechAmbient: any;
-    readonly SpeechBreathing: any;
-    readonly SpeechPain: any;
-    readonly SpeechScripted: any;
-    readonly Underwater: any;
-    readonly UnderwaterLoud: any;
-    readonly UnderwaterMuted: any;
-    readonly UnderwaterSwimming: any;
-    readonly Vehicles: any;
-    readonly VehiclesBicycles: any;
-    readonly VehiclesBicyclesMechanical: any;
-    readonly VehiclesBoatsEngines: any;
-    readonly VehiclesBoatsWater: any;
-    readonly VehiclesBrakes: any;
-    readonly VehiclesCarBy: any;
-    readonly VehiclesChassisRattle: any;
-    readonly VehiclesDoors: any;
-    readonly VehiclesEnginesCooling: any;
-    readonly VehiclesEnginesDamage: any;
-    readonly VehiclesEnginesIgnition: any;
-    readonly VehiclesEnginesIntake: any;
-    readonly VehiclesEnginesLoud: any;
-    readonly VehiclesEnginesReflections: any;
-    readonly VehiclesEnginesStartup: any;
-    readonly VehiclesExtrasLoud: any;
-    readonly VehiclesHelis: any;
-    readonly VehiclesHelisDistant: any;
-    readonly VehiclesHorns: any;
-    readonly VehiclesHornsLoud: any;
-    readonly VehiclesPlanes: any;
-    readonly VehiclesPlanesClose: any;
-    readonly VehiclesPlanesDistant: any;
-    readonly VehiclesPlanesExtras: any;
-    readonly VehiclesPlanesJet: any;
-    readonly VehiclesPlanesProp: any;
-    readonly VehiclesSirens: any;
-    readonly VehiclesSuspension: any;
-    readonly VehiclesTrain: any;
-    readonly VehiclesTrainBrakes: any;
-    readonly VehiclesTrainCarriage: any;
-    readonly VehiclesTrainClack: any;
-    readonly VehiclesWheels: any;
-    readonly VehiclesWheelsLoud: any;
-    readonly VehiclesWheelsSkids: any;
-    readonly Water: any;
-    readonly WaterLoud: any;
-    readonly WaterOcean: any;
-    readonly WaterRiver: any;
-    readonly WaterSwimming: any;
-    readonly Weapons: any;
-    readonly WeaponsExplosions: any;
-    readonly WeaponsExplosionsLoud: any;
-    readonly WeaponsGuns: any;
-    readonly Weather: any;
-    readonly WeatherRain: any;
-    readonly WeatherRainHeavy: any;
-    readonly WeatherRainProps: any;
-    readonly WeatherThunder: any;
-    readonly WeatherWind: any;
-    readonly WeatherWindFoliage: any;
-    readonly x011F1827: any;
-    readonly x01E27C7E: any;
-    readonly x02C7B342: any;
-    readonly x03D39751: any;
-    readonly x044986F4: any;
-    readonly x05403EE1: any;
-    readonly x05D22F30: any;
-    readonly x0607FDB8: any;
-    readonly x0BE5A8C0: any;
-    readonly x0D3C9D38: any;
-    readonly x0E212957: any;
-    readonly x0E4CF672: any;
-    readonly x11034592: any;
-    readonly x11D52176: any;
-    readonly x1C507071: any;
-    readonly x1E51E02F: any;
-    readonly x1F418253: any;
-    readonly x1FF21B89: any;
-    readonly x20230050: any;
-    readonly x25E385A7: any;
-    readonly x266E012E: any;
-    readonly x291E7FD7: any;
-    readonly x2BA33BE9: any;
-    readonly x2EED1D0A: any;
-    readonly x2F34D6FC: any;
-    readonly x31A9A815: any;
-    readonly x32157574: any;
-    readonly x368CC071: any;
-    readonly x3874EB6C: any;
-    readonly x39736A51: any;
-    readonly x3A52AFA3: any;
-    readonly x3AA35DEF: any;
-    readonly x3C496EED: any;
-    readonly x3EB27392: any;
-    readonly x3F6594E4: any;
-    readonly x414231B5: any;
-    readonly x41ACDDFF: any;
-    readonly x44E21C90: any;
-    readonly x45EB536F: any;
-    readonly x4E8BCAED: any;
-    readonly x4FFD9CA5: any;
-    readonly x52BA33D4: any;
-    readonly x53B27328: any;
-    readonly x585863F0: any;
-    readonly x5A6165D9: any;
-    readonly x6244F855: any;
-    readonly x63614939: any;
-    readonly x639A44A4: any;
-    readonly x6805AAC2: any;
-    readonly x6A3DD9A1: any;
-    readonly x6C742462: any;
-    readonly x6D867E97: any;
-    readonly x6F56A5DC: any;
-    readonly x75FB2B65: any;
-    readonly x781669E6: any;
-    readonly x7A6F1418: any;
-    readonly x80722AAA: any;
-    readonly x85B8BFD4: any;
-    readonly x85DBC375: any;
-    readonly x864AAAB9: any;
-    readonly x88EEAE72: any;
-    readonly x8A91FE75: any;
-    readonly x9205C7A1: any;
-    readonly x933E72C3: any;
-    readonly x94821026: any;
-    readonly x9748F077: any;
-    readonly x992F6CB7: any;
-    readonly x9B60B77E: any;
-    readonly x9C6A4771: any;
-    readonly xA4D158B0: any;
-    readonly xA6A84701: any;
-    readonly xA6DA13DC: any;
-    readonly xA95BF404: any;
-    readonly xAA0678B2: any;
-    readonly xAC3F546D: any;
-    readonly xACA58232: any;
-    readonly xB2681B31: any;
-    readonly xB421C2DC: any;
-    readonly xB4C14B9C: any;
-    readonly xB607457F: any;
-    readonly xB9CB44C7: any;
-    readonly xBAD598C7: any;
-    readonly xBC11E471: any;
-    readonly xBC72B5EB: any;
-    readonly xBCE6F3E0: any;
-    readonly xBF162C33: any;
-    readonly xC4872161: any;
-    readonly xC701057A: any;
-    readonly xC7D71D61: any;
-    readonly xC8B2D787: any;
-    readonly xCB2382B4: any;
-    readonly xCD3365DE: any;
-    readonly xCFF0C1C2: any;
-    readonly xD2626419: any;
-    readonly xD3594A47: any;
-    readonly xD4AE89CA: any;
-    readonly xD59675EA: any;
-    readonly xDA38F55D: any;
-    readonly xDCA3CC61: any;
-    readonly xDF9CFFD4: any;
-    readonly xE3FAF7D3: any;
-    readonly xE86DF43F: any;
-    readonly xE8C16DEA: any;
-    readonly xEA1277B9: any;
-    readonly xEA185B02: any;
-    readonly xEB0390D7: any;
-    readonly xEB0865AB: any;
-    readonly xED39E59D: any;
-    readonly xF05AAEDD: any;
-    readonly xF0E66096: any;
-    readonly xF1754C85: any;
-    readonly xF2C3426E: any;
-    readonly xF3196F77: any;
-    readonly xF48DE3B3: any;
-    readonly xF4908CAD: any;
-    readonly xF4FABC2A: any;
-    readonly xF7954E76: any;
-    readonly xF7C35252: any;
-    readonly xF841C9F9: any;
-    readonly xF846B110: any;
-    readonly xFB40B82B: any;
-    readonly xFDB42EDF: any;
-    readonly xFF7A0598: any;
+    readonly Ambience: "ambience";
+    readonly AmbienceBirds: "ambience_birds";
+    readonly AmbienceCollectables: "ambience_collectables";
+    readonly AmbienceGeneral: "ambience_general";
+    readonly AmbienceIndustrial: "ambience_industrial";
+    readonly AmbienceInsects: "ambience_insects";
+    readonly AmbienceMusic: "ambience_music";
+    readonly AmbienceSpeech: "ambience_speech";
+    readonly AmbienceWeather: "ambience_weather";
+    readonly AnimalsFootsteps: "animals_footsteps";
+    readonly Collisions: "collisions";
+    readonly CollisionsCloth: "collisions_cloth";
+    readonly CollisionsGlass: "collisions_glass";
+    readonly CollisionsLouder: "collisions_louder";
+    readonly CollisionsScripted: "collisions_scripted";
+    readonly CollisionsVehiclesGlass: "collisions_vehicles_glass";
+    readonly Cutscenes: "cutscenes";
+    readonly Doors: "doors";
+    readonly DoorsLoud: "doors_loud";
+    readonly Fire: "fire";
+    readonly FireLouder: "fire_louder";
+    readonly FrontendGameLoud: "frontend_game_loud";
+    readonly FrontendMenu: "frontend_menu";
+    readonly FrontendMenuLoud: "frontend_menu_loud";
+    readonly FrontendRadio: "frontend_radio";
+    readonly GameWorld: "game_world";
+    readonly HUD: "hud";
+    readonly InteractiveMusic: "interactive_music";
+    readonly Melee: "melee";
+    readonly Music: "music";
+    readonly MusicLoading: "music_loading";
+    readonly Peds: "peds";
+    readonly PedsClothing: "peds_clothing";
+    readonly PedsCollisions: "peds_collisions";
+    readonly PedsCollisionsLoud: "peds_collisions_loud";
+    readonly PedsWind: "peds_wind";
+    readonly Radio: "radio";
+    readonly Score: "score";
+    readonly Scripted: "scripted";
+    readonly ScriptedAlarms: "scripted_alarms";
+    readonly ScriptedLouder: "scripted_louder";
+    readonly ScriptedTV: "scripted_tv";
+    readonly Speech: "speech";
+    readonly SpeechAmbient: "speech_ambient";
+    readonly SpeechBreathing: "speech_breathing";
+    readonly SpeechPain: "speech_pain";
+    readonly SpeechScripted: "speech_scripted";
+    readonly Underwater: "underwater";
+    readonly UnderwaterLoud: "underwater_loud";
+    readonly UnderwaterMuted: "underwater_muted";
+    readonly UnderwaterSwimming: "underwater_swimming";
+    readonly Vehicles: "vehicles";
+    readonly VehiclesBicycles: "vehicles_bicycles";
+    readonly VehiclesBicyclesMechanical: "vehicles_bicycles_mechanical";
+    readonly VehiclesBoatsEngines: "vehicles_boats_engines";
+    readonly VehiclesBoatsWater: "vehicles_boats_water";
+    readonly VehiclesBrakes: "vehicles_brakes";
+    readonly VehiclesCarBy: "vehicles_car_by";
+    readonly VehiclesChassisRattle: "vehicles_chassis_rattle";
+    readonly VehiclesDoors: "vehicles_doors";
+    readonly VehiclesEnginesCooling: "vehicles_engines_cooling";
+    readonly VehiclesEnginesDamage: "vehicles_engines_damage";
+    readonly VehiclesEnginesIgnition: "vehicles_engines_ignition";
+    readonly VehiclesEnginesIntake: "vehicles_engines_intake";
+    readonly VehiclesEnginesLoud: "vehicles_engines_loud";
+    readonly VehiclesEnginesReflections: "vehicles_engines_reflections";
+    readonly VehiclesEnginesStartup: "vehicles_engines_startup";
+    readonly VehiclesExtrasLoud: "vehicles_extras_loud";
+    readonly VehiclesHelis: "vehicles_helis";
+    readonly VehiclesHelisDistant: "vehicles_helis_distant";
+    readonly VehiclesHorns: "vehicles_horns";
+    readonly VehiclesHornsLoud: "vehicles_horns_loud";
+    readonly VehiclesPlanes: "vehicles_planes";
+    readonly VehiclesPlanesClose: "vehicles_planes_close";
+    readonly VehiclesPlanesDistant: "vehicles_planes_distant";
+    readonly VehiclesPlanesExtras: "vehicles_planes_extras";
+    readonly VehiclesPlanesJet: "vehicles_planes_jet";
+    readonly VehiclesPlanesProp: "vehicles_planes_prop";
+    readonly VehiclesSirens: "vehicles_sirens";
+    readonly VehiclesSuspension: "vehicles_suspension";
+    readonly VehiclesTrain: "vehicles_train";
+    readonly VehiclesTrainBrakes: "vehicles_train_brakes";
+    readonly VehiclesTrainCarriage: "vehicles_train_carriage";
+    readonly VehiclesTrainClack: "vehicles_train_clack";
+    readonly VehiclesWheels: "vehicles_wheels";
+    readonly VehiclesWheelsLoud: "vehicles_wheels_loud";
+    readonly VehiclesWheelsSkids: "vehicles_wheels_skids";
+    readonly Water: "water";
+    readonly WaterLoud: "water_loud";
+    readonly WaterOcean: "water_ocean";
+    readonly WaterRiver: "water_river";
+    readonly WaterSwimming: "water_swimming";
+    readonly Weapons: "weapons";
+    readonly WeaponsExplosions: "weapons_explosions";
+    readonly WeaponsExplosionsLoud: "weapons_explosions_loud";
+    readonly WeaponsGuns: "weapons_guns";
+    readonly Weather: "weather";
+    readonly WeatherRain: "weather_rain";
+    readonly WeatherRainHeavy: "weather_rain_heavy";
+    readonly WeatherRainProps: "weather_rain_props";
+    readonly WeatherThunder: "weather_thunder";
+    readonly WeatherWind: "weather_wind";
+    readonly WeatherWindFoliage: "weather_wind_foliage";
+    readonly x011F1827: "0x011F1827";
+    readonly x01E27C7E: "0x01E27C7E";
+    readonly x02C7B342: "0x02C7B342";
+    readonly x03D39751: "0x03D39751";
+    readonly x044986F4: "0x044986F4";
+    readonly x05403EE1: "0x05403EE1";
+    readonly x05D22F30: "0x05D22F30";
+    readonly x0607FDB8: "0x0607FDB8";
+    readonly x0BE5A8C0: "0x0BE5A8C0";
+    readonly x0D3C9D38: "0x0D3C9D38";
+    readonly x0E212957: "0x0E212957";
+    readonly x0E4CF672: "0x0E4CF672";
+    readonly x11034592: "0x11034592";
+    readonly x11D52176: "0x11D52176";
+    readonly x1C507071: "0x1C507071";
+    readonly x1E51E02F: "0x1E51E02F";
+    readonly x1F418253: "0x1F418253";
+    readonly x1FF21B89: "0x1FF21B89";
+    readonly x20230050: "0x20230050";
+    readonly x25E385A7: "0x25E385A7";
+    readonly x266E012E: "0x266E012E";
+    readonly x291E7FD7: "0x291E7FD7";
+    readonly x2BA33BE9: "0x2BA33BE9";
+    readonly x2EED1D0A: "0x2EED1D0A";
+    readonly x2F34D6FC: "0x2F34D6FC";
+    readonly x31A9A815: "0x31A9A815";
+    readonly x32157574: "0x32157574";
+    readonly x368CC071: "0x368CC071";
+    readonly x3874EB6C: "0x3874EB6C";
+    readonly x39736A51: "0x39736A51";
+    readonly x3A52AFA3: "0x3A52AFA3";
+    readonly x3AA35DEF: "0x3AA35DEF";
+    readonly x3C496EED: "0x3C496EED";
+    readonly x3EB27392: "0x3EB27392";
+    readonly x3F6594E4: "0x3F6594E4";
+    readonly x414231B5: "0x414231B5";
+    readonly x41ACDDFF: "0x41ACDDFF";
+    readonly x44E21C90: "0x44E21C90";
+    readonly x45EB536F: "0x45EB536F";
+    readonly x4E8BCAED: "0x4E8BCAED";
+    readonly x4FFD9CA5: "0x4FFD9CA5";
+    readonly x52BA33D4: "0x52BA33D4";
+    readonly x53B27328: "0x53B27328";
+    readonly x585863F0: "0x585863F0";
+    readonly x5A6165D9: "0x5A6165D9";
+    readonly x6244F855: "0x6244F855";
+    readonly x63614939: "0x63614939";
+    readonly x639A44A4: "0x639A44A4";
+    readonly x6805AAC2: "0x6805AAC2";
+    readonly x6A3DD9A1: "0x6A3DD9A1";
+    readonly x6C742462: "0x6C742462";
+    readonly x6D867E97: "0x6D867E97";
+    readonly x6F56A5DC: "0x6F56A5DC";
+    readonly x75FB2B65: "0x75FB2B65";
+    readonly x781669E6: "0x781669E6";
+    readonly x7A6F1418: "0x7A6F1418";
+    readonly x80722AAA: "0x80722AAA";
+    readonly x85B8BFD4: "0x85B8BFD4";
+    readonly x85DBC375: "0x85DBC375";
+    readonly x864AAAB9: "0x864AAAB9";
+    readonly x88EEAE72: "0x88EEAE72";
+    readonly x8A91FE75: "0x8A91FE75";
+    readonly x9205C7A1: "0x9205C7A1";
+    readonly x933E72C3: "0x933E72C3";
+    readonly x94821026: "0x94821026";
+    readonly x9748F077: "0x9748F077";
+    readonly x992F6CB7: "0x992F6CB7";
+    readonly x9B60B77E: "0x9B60B77E";
+    readonly x9C6A4771: "0x9C6A4771";
+    readonly xA4D158B0: "0xA4D158B0";
+    readonly xA6A84701: "0xA6A84701";
+    readonly xA6DA13DC: "0xA6DA13DC";
+    readonly xA95BF404: "0xA95BF404";
+    readonly xAA0678B2: "0xAA0678B2";
+    readonly xAC3F546D: "0xAC3F546D";
+    readonly xACA58232: "0xACA58232";
+    readonly xB2681B31: "0xB2681B31";
+    readonly xB421C2DC: "0xB421C2DC";
+    readonly xB4C14B9C: "0xB4C14B9C";
+    readonly xB607457F: "0xB607457F";
+    readonly xB9CB44C7: "0xB9CB44C7";
+    readonly xBAD598C7: "0xBAD598C7";
+    readonly xBC11E471: "0xBC11E471";
+    readonly xBC72B5EB: "0xBC72B5EB";
+    readonly xBCE6F3E0: "0xBCE6F3E0";
+    readonly xBF162C33: "0xBF162C33";
+    readonly xC4872161: "0xC4872161";
+    readonly xC701057A: "0xC701057A";
+    readonly xC7D71D61: "0xC7D71D61";
+    readonly xC8B2D787: "0xC8B2D787";
+    readonly xCB2382B4: "0xCB2382B4";
+    readonly xCD3365DE: "0xCD3365DE";
+    readonly xCFF0C1C2: "0xCFF0C1C2";
+    readonly xD2626419: "0xD2626419";
+    readonly xD3594A47: "0xD3594A47";
+    readonly xD4AE89CA: "0xD4AE89CA";
+    readonly xD59675EA: "0xD59675EA";
+    readonly xDA38F55D: "0xDA38F55D";
+    readonly xDCA3CC61: "0xDCA3CC61";
+    readonly xDF9CFFD4: "0xDF9CFFD4";
+    readonly xE3FAF7D3: "0xE3FAF7D3";
+    readonly xE86DF43F: "0xE86DF43F";
+    readonly xE8C16DEA: "0xE8C16DEA";
+    readonly xEA1277B9: "0xEA1277B9";
+    readonly xEA185B02: "0xEA185B02";
+    readonly xEB0390D7: "0xEB0390D7";
+    readonly xEB0865AB: "0xEB0865AB";
+    readonly xED39E59D: "0xED39E59D";
+    readonly xF05AAEDD: "0xF05AAEDD";
+    readonly xF0E66096: "0xF0E66096";
+    readonly xF1754C85: "0xF1754C85";
+    readonly xF2C3426E: "0xF2C3426E";
+    readonly xF3196F77: "0xF3196F77";
+    readonly xF48DE3B3: "0xF48DE3B3";
+    readonly xF4908CAD: "0xF4908CAD";
+    readonly xF4FABC2A: "0xF4FABC2A";
+    readonly xF7954E76: "0xF7954E76";
+    readonly xF7C35252: "0xF7C35252";
+    readonly xF841C9F9: "0xF841C9F9";
+    readonly xF846B110: "0xF846B110";
+    readonly xFB40B82B: "0xFB40B82B";
+    readonly xFDB42EDF: "0xFDB42EDF";
+    readonly xFF7A0598: "0xFF7A0598";
 };
 
 export class BaseObject {
@@ -708,29 +790,29 @@ export class BaseObject {
     /** Removes the key and notifies recipients. Fires `syncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. Check `valid` before access. */
     deleteSyncedMeta(key: string): boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored, as this host keeps them. */
     getSyncedMetaKeys(): string[];
     /** Whether this host's own metadata (setMeta) holds the key. */
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key, as this host keeps them. */
     hasSyncedMeta(key: string): boolean;
-    /** Its id within its kind: the network id of a player or old-path entity (a removed one's id is reused), the script id of a native vehicle or NPC (from 65536); blips, markers, colshapes, checkpoints and text labels share one counter, voice channels have their own. Ids of different kinds can be equal. */
+    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
-    /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
+    /** Sets server-only data by key or object. Fires `metaChange` when `Object.is` reports a change. Keys become strings. Plain objects, arrays, vectors and colours are copied. Entities and functions keep their identity. */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
     /** Fires `syncedMetaChange` on change. Recipients depend on the object. Virtual groups send to every client. Voice channels keep these keys on the server. For private data use `setMeta`. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Its BaseObjectType: Player 0, Vehicle 1, Ped 2, Object 3, Blip 4, VoiceChannel 6, Colshape 7, Checkpoint 8, VirtualEntity 20, VirtualEntityGroup 21, Marker 22, TextLabel 23; -1 while the server has not named an entity's kind. */
     readonly type: number;
     /** Check this flag before using an object. Removal sets it to `false`. For asynchronous removal, wait for `destroy()` to finish. A refusal can make the object valid again. */
@@ -738,83 +820,83 @@ export class BaseObject {
 }
 
 export const BaseObjectFilterType: {
-    readonly Object: any;
-    readonly Ped: any;
-    readonly Player: any;
-    readonly Vehicle: any;
-    readonly VirtualEntity: any;
+    readonly Object: 8;
+    readonly Ped: 4;
+    readonly Player: 1;
+    readonly Vehicle: 2;
+    readonly VirtualEntity: 16;
 };
 
 export const BaseObjectType: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "18": any;
-    readonly "19": any;
-    readonly "2": any;
-    readonly "20": any;
-    readonly "21": any;
-    readonly "22": any;
-    readonly "23": any;
-    readonly "24": any;
-    readonly "25": any;
-    readonly "26": any;
-    readonly "27": any;
-    readonly "28": any;
-    readonly "29": any;
-    readonly "3": any;
-    readonly "30": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly Audio: any;
-    readonly AudioFilter: any;
-    readonly AudioOutput: any;
-    readonly AudioOutputAttached: any;
-    readonly AudioOutputFrontend: any;
-    readonly AudioOutputWorld: any;
-    readonly Blip: any;
-    readonly Checkpoint: any;
-    readonly Colshape: any;
-    readonly ConnectionInfo: any;
-    readonly CustomTexture: any;
-    readonly Font: any;
-    readonly HttpClient: any;
-    readonly LocalObject: any;
-    readonly LocalPed: any;
-    readonly LocalPlayer: any;
-    readonly LocalVehicle: any;
-    readonly Marker: any;
-    readonly Object: any;
-    readonly Ped: any;
-    readonly Player: any;
-    readonly RmlDocument: any;
-    readonly RmlElement: any;
-    readonly Size: any;
-    readonly TextLabel: any;
-    readonly Vehicle: any;
-    readonly VirtualEntity: any;
-    readonly VirtualEntityGroup: any;
-    readonly VoiceChannel: any;
-    readonly WebSocketClient: any;
-    readonly WebView: any;
+    readonly "0": "Player";
+    readonly "1": "Vehicle";
+    readonly "10": "HttpClient";
+    readonly "11": "Audio";
+    readonly "12": "AudioOutput";
+    readonly "13": "AudioOutputWorld";
+    readonly "14": "AudioOutputAttached";
+    readonly "15": "AudioOutputFrontend";
+    readonly "16": "RmlElement";
+    readonly "17": "RmlDocument";
+    readonly "18": "LocalPlayer";
+    readonly "19": "LocalObject";
+    readonly "2": "Ped";
+    readonly "20": "VirtualEntity";
+    readonly "21": "VirtualEntityGroup";
+    readonly "22": "Marker";
+    readonly "23": "TextLabel";
+    readonly "24": "LocalPed";
+    readonly "25": "LocalVehicle";
+    readonly "26": "AudioFilter";
+    readonly "27": "ConnectionInfo";
+    readonly "28": "CustomTexture";
+    readonly "29": "Font";
+    readonly "3": "Object";
+    readonly "30": "Size";
+    readonly "4": "Blip";
+    readonly "5": "WebView";
+    readonly "6": "VoiceChannel";
+    readonly "7": "Colshape";
+    readonly "8": "Checkpoint";
+    readonly "9": "WebSocketClient";
+    readonly Audio: 11;
+    readonly AudioFilter: 26;
+    readonly AudioOutput: 12;
+    readonly AudioOutputAttached: 14;
+    readonly AudioOutputFrontend: 15;
+    readonly AudioOutputWorld: 13;
+    readonly Blip: 4;
+    readonly Checkpoint: 8;
+    readonly Colshape: 7;
+    readonly ConnectionInfo: 27;
+    readonly CustomTexture: 28;
+    readonly Font: 29;
+    readonly HttpClient: 10;
+    readonly LocalObject: 19;
+    readonly LocalPed: 24;
+    readonly LocalPlayer: 18;
+    readonly LocalVehicle: 25;
+    readonly Marker: 22;
+    readonly Object: 3;
+    readonly Ped: 2;
+    readonly Player: 0;
+    readonly RmlDocument: 17;
+    readonly RmlElement: 16;
+    readonly Size: 30;
+    readonly TextLabel: 23;
+    readonly Vehicle: 1;
+    readonly VirtualEntity: 20;
+    readonly VirtualEntityGroup: 21;
+    readonly VoiceChannel: 6;
+    readonly WebSocketClient: 9;
+    readonly WebView: 5;
 };
 
 export const Benefit: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly CloudAuth: any;
-    readonly None: any;
+    readonly "0": "None";
+    readonly "1": "CloudAuth";
+    readonly CloudAuth: 1;
+    readonly None: 0;
 };
 
 export class Blip {
@@ -867,13 +949,13 @@ export class Blip {
     /** SHOW_FRIEND_INDICATOR_ON_BLIP; false by default. */
     friendIndicatorVisible: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** GXT label of the name (SET_BLIP_NAME_FROM_TEXT_FILE), used while name is empty; '' by default. Assigning converts to text, null gives ''. */
@@ -891,7 +973,7 @@ export class Blip {
     set height(value: number);
     /** SET_BLIP_HIGH_DETAIL; false by default. */
     highDetail: boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** Whether attachedTo names an entity: false once that entity is gone. */
     readonly isAttached: boolean;
@@ -931,11 +1013,11 @@ export class Blip {
     get secondaryColor(): RGBA;
     set secondaryColor(value: RGBALike | number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBlipMeta, any>): void;
-    /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBlipMeta>): void;
+    /** Sends each key to blip recipients, including later viewers. Hidden blips receive pending data when shown. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
@@ -963,1671 +1045,1671 @@ export class Blip {
 }
 
 export const BlipColor: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "19": any;
-    readonly "2": any;
-    readonly "20": any;
-    readonly "21": any;
-    readonly "22": any;
-    readonly "23": any;
-    readonly "24": any;
-    readonly "25": any;
-    readonly "26": any;
-    readonly "27": any;
-    readonly "28": any;
-    readonly "3": any;
-    readonly "30": any;
-    readonly "36": any;
-    readonly "40": any;
-    readonly "41": any;
-    readonly "46": any;
-    readonly "47": any;
-    readonly "48": any;
-    readonly "5": any;
-    readonly "50": any;
-    readonly "51": any;
-    readonly "52": any;
-    readonly "53": any;
-    readonly "54": any;
-    readonly "55": any;
-    readonly "58": any;
-    readonly "6": any;
-    readonly "60": any;
-    readonly "61": any;
-    readonly "62": any;
-    readonly "63": any;
-    readonly "64": any;
-    readonly "65": any;
-    readonly "7": any;
-    readonly "72": any;
-    readonly "76": any;
-    readonly "79": any;
-    readonly "8": any;
-    readonly "80": any;
-    readonly "83": any;
-    readonly "9": any;
-    readonly AltoGray: any;
-    readonly Beige: any;
-    readonly BlizzardBlue: any;
-    readonly Blue: any;
-    readonly BrightPurple: any;
-    readonly BrilliantRose: any;
-    readonly Cyan: any;
-    readonly DarkBrown: any;
-    readonly DarkCyan: any;
-    readonly DarkGray: any;
-    readonly DarkGreen: any;
-    readonly DarkOrange: any;
-    readonly DarkPink: any;
-    readonly DarkPurple: any;
-    readonly DarkYellow: any;
-    readonly DeepRed: any;
-    readonly EastBay: any;
-    readonly ElectricBlue: any;
-    readonly ForestGreen: any;
-    readonly Gold: any;
-    readonly GraniteGreen: any;
-    readonly Green: any;
-    readonly JellyBeanBlue: any;
-    readonly LemonGreen: any;
-    readonly LightBlue: any;
-    readonly LightBrown: any;
-    readonly LightGray: any;
-    readonly LightGreen: any;
-    readonly LightOrange: any;
-    readonly LightPink: any;
-    readonly LightPurple: any;
-    readonly LightRed: any;
-    readonly LightYellow: any;
-    readonly Mamba: any;
-    readonly MediumPurple: any;
-    readonly MulberryPink: any;
-    readonly OracleBlue: any;
-    readonly Orange: any;
-    readonly Organe: any;
-    readonly Pink: any;
-    readonly PinkRed: any;
-    readonly Purple: any;
-    readonly Red: any;
-    readonly Salmon: any;
-    readonly Silver: any;
-    readonly TransparentBlack: any;
-    readonly TransparentBlue: any;
-    readonly TransparentRed: any;
-    readonly Violet: any;
-    readonly White: any;
-    readonly Yellow: any;
-    readonly YellowOrange: any;
+    readonly "0": "White";
+    readonly "1": "Red";
+    readonly "10": "LightBrown";
+    readonly "11": "LightGreen";
+    readonly "12": "LightBlue";
+    readonly "13": "LightPurple";
+    readonly "14": "DarkPurple";
+    readonly "15": "Cyan";
+    readonly "16": "LightYellow";
+    readonly "17": "Organe";
+    readonly "19": "DarkPink";
+    readonly "2": "Green";
+    readonly "20": "GraniteGreen";
+    readonly "21": "DarkBrown";
+    readonly "22": "LightGray";
+    readonly "23": "LightPink";
+    readonly "24": "LemonGreen";
+    readonly "25": "ForestGreen";
+    readonly "26": "ElectricBlue";
+    readonly "27": "BrightPurple";
+    readonly "28": "DarkYellow";
+    readonly "3": "Blue";
+    readonly "30": "DarkCyan";
+    readonly "36": "Beige";
+    readonly "40": "DarkGray";
+    readonly "41": "PinkRed";
+    readonly "46": "Gold";
+    readonly "47": "Orange";
+    readonly "48": "BrilliantRose";
+    readonly "5": "Yellow";
+    readonly "50": "MediumPurple";
+    readonly "51": "Salmon";
+    readonly "52": "DarkGreen";
+    readonly "53": "BlizzardBlue";
+    readonly "54": "OracleBlue";
+    readonly "55": "Silver";
+    readonly "58": "EastBay";
+    readonly "6": "LightRed";
+    readonly "60": "YellowOrange";
+    readonly "61": "MulberryPink";
+    readonly "62": "AltoGray";
+    readonly "63": "JellyBeanBlue";
+    readonly "64": "DarkOrange";
+    readonly "65": "Mamba";
+    readonly "7": "Violet";
+    readonly "72": "TransparentBlack";
+    readonly "76": "DeepRed";
+    readonly "79": "TransparentRed";
+    readonly "8": "Pink";
+    readonly "80": "TransparentBlue";
+    readonly "83": "Purple";
+    readonly "9": "LightOrange";
+    readonly AltoGray: 62;
+    readonly Beige: 36;
+    readonly BlizzardBlue: 53;
+    readonly Blue: 3;
+    readonly BrightPurple: 27;
+    readonly BrilliantRose: 48;
+    readonly Cyan: 15;
+    readonly DarkBrown: 21;
+    readonly DarkCyan: 30;
+    readonly DarkGray: 40;
+    readonly DarkGreen: 52;
+    readonly DarkOrange: 64;
+    readonly DarkPink: 19;
+    readonly DarkPurple: 14;
+    readonly DarkYellow: 28;
+    readonly DeepRed: 76;
+    readonly EastBay: 58;
+    readonly ElectricBlue: 26;
+    readonly ForestGreen: 25;
+    readonly Gold: 46;
+    readonly GraniteGreen: 20;
+    readonly Green: 2;
+    readonly JellyBeanBlue: 63;
+    readonly LemonGreen: 24;
+    readonly LightBlue: 12;
+    readonly LightBrown: 10;
+    readonly LightGray: 22;
+    readonly LightGreen: 11;
+    readonly LightOrange: 9;
+    readonly LightPink: 23;
+    readonly LightPurple: 13;
+    readonly LightRed: 6;
+    readonly LightYellow: 16;
+    readonly Mamba: 65;
+    readonly MediumPurple: 50;
+    readonly MulberryPink: 61;
+    readonly OracleBlue: 54;
+    readonly Orange: 47;
+    readonly Organe: 17;
+    readonly Pink: 8;
+    readonly PinkRed: 41;
+    readonly Purple: 83;
+    readonly Red: 1;
+    readonly Salmon: 51;
+    readonly Silver: 55;
+    readonly TransparentBlack: 72;
+    readonly TransparentBlue: 80;
+    readonly TransparentRed: 79;
+    readonly Violet: 7;
+    readonly White: 0;
+    readonly Yellow: 5;
+    readonly YellowOrange: 60;
 };
 
 export const BlipSprite: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "100": any;
-    readonly "102": any;
-    readonly "103": any;
-    readonly "104": any;
-    readonly "105": any;
-    readonly "106": any;
-    readonly "107": any;
-    readonly "108": any;
-    readonly "109": any;
-    readonly "11": any;
-    readonly "110": any;
-    readonly "111": any;
-    readonly "112": any;
-    readonly "113": any;
-    readonly "114": any;
-    readonly "115": any;
-    readonly "118": any;
-    readonly "119": any;
-    readonly "12": any;
-    readonly "120": any;
-    readonly "121": any;
-    readonly "122": any;
-    readonly "123": any;
-    readonly "124": any;
-    readonly "126": any;
-    readonly "127": any;
-    readonly "128": any;
-    readonly "129": any;
-    readonly "13": any;
-    readonly "130": any;
-    readonly "133": any;
-    readonly "134": any;
-    readonly "135": any;
-    readonly "136": any;
-    readonly "137": any;
-    readonly "138": any;
-    readonly "139": any;
-    readonly "14": any;
-    readonly "140": any;
-    readonly "141": any;
-    readonly "142": any;
-    readonly "143": any;
-    readonly "144": any;
-    readonly "145": any;
-    readonly "146": any;
-    readonly "147": any;
-    readonly "148": any;
-    readonly "149": any;
-    readonly "15": any;
-    readonly "150": any;
-    readonly "151": any;
-    readonly "152": any;
-    readonly "153": any;
-    readonly "154": any;
-    readonly "155": any;
-    readonly "156": any;
-    readonly "157": any;
-    readonly "158": any;
-    readonly "159": any;
-    readonly "160": any;
-    readonly "161": any;
-    readonly "162": any;
-    readonly "163": any;
-    readonly "164": any;
-    readonly "171": any;
-    readonly "173": any;
-    readonly "175": any;
-    readonly "176": any;
-    readonly "177": any;
-    readonly "178": any;
-    readonly "179": any;
-    readonly "180": any;
-    readonly "181": any;
-    readonly "182": any;
-    readonly "183": any;
-    readonly "184": any;
-    readonly "185": any;
-    readonly "186": any;
-    readonly "187": any;
-    readonly "188": any;
-    readonly "189": any;
-    readonly "192": any;
-    readonly "193": any;
-    readonly "194": any;
-    readonly "197": any;
-    readonly "198": any;
-    readonly "2": any;
-    readonly "205": any;
-    readonly "206": any;
-    readonly "207": any;
-    readonly "208": any;
-    readonly "209": any;
-    readonly "210": any;
-    readonly "211": any;
-    readonly "212": any;
-    readonly "213": any;
-    readonly "214": any;
-    readonly "225": any;
-    readonly "226": any;
-    readonly "227": any;
-    readonly "228": any;
-    readonly "229": any;
-    readonly "230": any;
-    readonly "231": any;
-    readonly "232": any;
-    readonly "233": any;
-    readonly "234": any;
-    readonly "235": any;
-    readonly "236": any;
-    readonly "237": any;
-    readonly "238": any;
-    readonly "251": any;
-    readonly "252": any;
-    readonly "253": any;
-    readonly "254": any;
-    readonly "255": any;
-    readonly "256": any;
-    readonly "262": any;
-    readonly "263": any;
-    readonly "264": any;
-    readonly "265": any;
-    readonly "266": any;
-    readonly "267": any;
-    readonly "268": any;
-    readonly "269": any;
-    readonly "27": any;
-    readonly "270": any;
-    readonly "271": any;
-    readonly "272": any;
-    readonly "273": any;
-    readonly "274": any;
-    readonly "275": any;
-    readonly "276": any;
-    readonly "277": any;
-    readonly "278": any;
-    readonly "279": any;
-    readonly "28": any;
-    readonly "280": any;
-    readonly "281": any;
-    readonly "282": any;
-    readonly "283": any;
-    readonly "284": any;
-    readonly "285": any;
-    readonly "286": any;
-    readonly "287": any;
-    readonly "288": any;
-    readonly "289": any;
-    readonly "290": any;
-    readonly "291": any;
-    readonly "292": any;
-    readonly "293": any;
-    readonly "294": any;
-    readonly "295": any;
-    readonly "296": any;
-    readonly "297": any;
-    readonly "298": any;
-    readonly "299": any;
-    readonly "3": any;
-    readonly "300": any;
-    readonly "301": any;
-    readonly "302": any;
-    readonly "303": any;
-    readonly "304": any;
-    readonly "305": any;
-    readonly "306": any;
-    readonly "307": any;
-    readonly "308": any;
-    readonly "309": any;
-    readonly "310": any;
-    readonly "311": any;
-    readonly "312": any;
-    readonly "313": any;
-    readonly "314": any;
-    readonly "315": any;
-    readonly "316": any;
-    readonly "317": any;
-    readonly "318": any;
-    readonly "319": any;
-    readonly "320": any;
-    readonly "321": any;
-    readonly "322": any;
-    readonly "323": any;
-    readonly "324": any;
-    readonly "325": any;
-    readonly "326": any;
-    readonly "327": any;
-    readonly "328": any;
-    readonly "329": any;
-    readonly "330": any;
-    readonly "331": any;
-    readonly "332": any;
-    readonly "333": any;
-    readonly "334": any;
-    readonly "335": any;
-    readonly "336": any;
-    readonly "337": any;
-    readonly "338": any;
-    readonly "339": any;
-    readonly "340": any;
-    readonly "341": any;
-    readonly "342": any;
-    readonly "343": any;
-    readonly "344": any;
-    readonly "345": any;
-    readonly "346": any;
-    readonly "347": any;
-    readonly "348": any;
-    readonly "349": any;
-    readonly "350": any;
-    readonly "351": any;
-    readonly "352": any;
-    readonly "353": any;
-    readonly "354": any;
-    readonly "355": any;
-    readonly "356": any;
-    readonly "357": any;
-    readonly "358": any;
-    readonly "359": any;
-    readonly "36": any;
-    readonly "360": any;
-    readonly "361": any;
-    readonly "362": any;
-    readonly "363": any;
-    readonly "364": any;
-    readonly "365": any;
-    readonly "366": any;
-    readonly "367": any;
-    readonly "368": any;
-    readonly "369": any;
-    readonly "37": any;
-    readonly "370": any;
-    readonly "371": any;
-    readonly "372": any;
-    readonly "373": any;
-    readonly "374": any;
-    readonly "375": any;
-    readonly "376": any;
-    readonly "377": any;
-    readonly "378": any;
-    readonly "379": any;
-    readonly "38": any;
-    readonly "380": any;
-    readonly "381": any;
-    readonly "382": any;
-    readonly "383": any;
-    readonly "384": any;
-    readonly "385": any;
-    readonly "386": any;
-    readonly "387": any;
-    readonly "388": any;
-    readonly "389": any;
-    readonly "390": any;
-    readonly "391": any;
-    readonly "392": any;
-    readonly "393": any;
-    readonly "394": any;
-    readonly "395": any;
-    readonly "396": any;
-    readonly "397": any;
-    readonly "398": any;
-    readonly "399": any;
-    readonly "4": any;
-    readonly "40": any;
-    readonly "400": any;
-    readonly "401": any;
-    readonly "402": any;
-    readonly "403": any;
-    readonly "404": any;
-    readonly "405": any;
-    readonly "407": any;
-    readonly "408": any;
-    readonly "409": any;
-    readonly "41": any;
-    readonly "410": any;
-    readonly "411": any;
-    readonly "413": any;
-    readonly "414": any;
-    readonly "415": any;
-    readonly "416": any;
-    readonly "417": any;
-    readonly "418": any;
-    readonly "419": any;
-    readonly "42": any;
-    readonly "420": any;
-    readonly "421": any;
-    readonly "422": any;
-    readonly "423": any;
-    readonly "424": any;
-    readonly "425": any;
-    readonly "426": any;
-    readonly "427": any;
-    readonly "428": any;
-    readonly "429": any;
-    readonly "43": any;
-    readonly "430": any;
-    readonly "431": any;
-    readonly "432": any;
-    readonly "433": any;
-    readonly "434": any;
-    readonly "435": any;
-    readonly "436": any;
-    readonly "437": any;
-    readonly "438": any;
-    readonly "439": any;
-    readonly "44": any;
-    readonly "440": any;
-    readonly "441": any;
-    readonly "442": any;
-    readonly "443": any;
-    readonly "444": any;
-    readonly "445": any;
-    readonly "446": any;
-    readonly "447": any;
-    readonly "448": any;
-    readonly "449": any;
-    readonly "450": any;
-    readonly "451": any;
-    readonly "452": any;
-    readonly "453": any;
-    readonly "454": any;
-    readonly "455": any;
-    readonly "456": any;
-    readonly "457": any;
-    readonly "458": any;
-    readonly "459": any;
-    readonly "460": any;
-    readonly "461": any;
-    readonly "462": any;
-    readonly "463": any;
-    readonly "464": any;
-    readonly "465": any;
-    readonly "466": any;
-    readonly "467": any;
-    readonly "468": any;
-    readonly "469": any;
-    readonly "47": any;
-    readonly "470": any;
-    readonly "471": any;
-    readonly "472": any;
-    readonly "473": any;
-    readonly "474": any;
-    readonly "475": any;
-    readonly "476": any;
-    readonly "477": any;
-    readonly "478": any;
-    readonly "479": any;
-    readonly "48": any;
-    readonly "480": any;
-    readonly "481": any;
-    readonly "482": any;
-    readonly "483": any;
-    readonly "484": any;
-    readonly "485": any;
-    readonly "486": any;
-    readonly "487": any;
-    readonly "488": any;
-    readonly "489": any;
-    readonly "490": any;
-    readonly "491": any;
-    readonly "492": any;
-    readonly "493": any;
-    readonly "494": any;
-    readonly "495": any;
-    readonly "496": any;
-    readonly "497": any;
-    readonly "498": any;
-    readonly "499": any;
-    readonly "5": any;
-    readonly "50": any;
-    readonly "500": any;
-    readonly "501": any;
-    readonly "502": any;
-    readonly "503": any;
-    readonly "504": any;
-    readonly "505": any;
-    readonly "506": any;
-    readonly "507": any;
-    readonly "508": any;
-    readonly "509": any;
-    readonly "51": any;
-    readonly "510": any;
-    readonly "511": any;
-    readonly "512": any;
-    readonly "513": any;
-    readonly "514": any;
-    readonly "515": any;
-    readonly "516": any;
-    readonly "517": any;
-    readonly "518": any;
-    readonly "519": any;
-    readonly "52": any;
-    readonly "520": any;
-    readonly "521": any;
-    readonly "522": any;
-    readonly "523": any;
-    readonly "524": any;
-    readonly "525": any;
-    readonly "526": any;
-    readonly "527": any;
-    readonly "528": any;
-    readonly "529": any;
-    readonly "530": any;
-    readonly "531": any;
-    readonly "532": any;
-    readonly "533": any;
-    readonly "534": any;
-    readonly "535": any;
-    readonly "536": any;
-    readonly "537": any;
-    readonly "538": any;
-    readonly "539": any;
-    readonly "54": any;
-    readonly "540": any;
-    readonly "541": any;
-    readonly "542": any;
-    readonly "543": any;
-    readonly "544": any;
-    readonly "545": any;
-    readonly "546": any;
-    readonly "547": any;
-    readonly "548": any;
-    readonly "549": any;
-    readonly "550": any;
-    readonly "551": any;
-    readonly "552": any;
-    readonly "553": any;
-    readonly "554": any;
-    readonly "555": any;
-    readonly "556": any;
-    readonly "557": any;
-    readonly "558": any;
-    readonly "559": any;
-    readonly "56": any;
-    readonly "560": any;
-    readonly "561": any;
-    readonly "562": any;
-    readonly "563": any;
-    readonly "564": any;
-    readonly "565": any;
-    readonly "566": any;
-    readonly "567": any;
-    readonly "568": any;
-    readonly "569": any;
-    readonly "57": any;
-    readonly "570": any;
-    readonly "571": any;
-    readonly "572": any;
-    readonly "573": any;
-    readonly "574": any;
-    readonly "575": any;
-    readonly "576": any;
-    readonly "577": any;
-    readonly "578": any;
-    readonly "579": any;
-    readonly "58": any;
-    readonly "580": any;
-    readonly "581": any;
-    readonly "582": any;
-    readonly "583": any;
-    readonly "584": any;
-    readonly "585": any;
-    readonly "586": any;
-    readonly "587": any;
-    readonly "588": any;
-    readonly "589": any;
-    readonly "59": any;
-    readonly "590": any;
-    readonly "591": any;
-    readonly "592": any;
-    readonly "593": any;
-    readonly "594": any;
-    readonly "595": any;
-    readonly "596": any;
-    readonly "597": any;
-    readonly "598": any;
-    readonly "599": any;
-    readonly "6": any;
-    readonly "60": any;
-    readonly "600": any;
-    readonly "601": any;
-    readonly "602": any;
-    readonly "603": any;
-    readonly "604": any;
-    readonly "605": any;
-    readonly "606": any;
-    readonly "607": any;
-    readonly "608": any;
-    readonly "609": any;
-    readonly "61": any;
-    readonly "610": any;
-    readonly "611": any;
-    readonly "612": any;
-    readonly "613": any;
-    readonly "614": any;
-    readonly "615": any;
-    readonly "616": any;
-    readonly "617": any;
-    readonly "618": any;
-    readonly "619": any;
-    readonly "62": any;
-    readonly "620": any;
-    readonly "621": any;
-    readonly "622": any;
-    readonly "623": any;
-    readonly "624": any;
-    readonly "625": any;
-    readonly "626": any;
-    readonly "627": any;
-    readonly "628": any;
-    readonly "629": any;
-    readonly "63": any;
-    readonly "630": any;
-    readonly "631": any;
-    readonly "632": any;
-    readonly "633": any;
-    readonly "634": any;
-    readonly "635": any;
-    readonly "636": any;
-    readonly "637": any;
-    readonly "638": any;
-    readonly "639": any;
-    readonly "64": any;
-    readonly "640": any;
-    readonly "641": any;
-    readonly "642": any;
-    readonly "643": any;
-    readonly "644": any;
-    readonly "645": any;
-    readonly "646": any;
-    readonly "647": any;
-    readonly "648": any;
-    readonly "649": any;
-    readonly "650": any;
-    readonly "651": any;
-    readonly "652": any;
-    readonly "653": any;
-    readonly "654": any;
-    readonly "655": any;
-    readonly "656": any;
-    readonly "657": any;
-    readonly "658": any;
-    readonly "659": any;
-    readonly "66": any;
-    readonly "660": any;
-    readonly "661": any;
-    readonly "662": any;
-    readonly "663": any;
-    readonly "664": any;
-    readonly "665": any;
-    readonly "666": any;
-    readonly "667": any;
-    readonly "668": any;
-    readonly "669": any;
-    readonly "67": any;
-    readonly "670": any;
-    readonly "671": any;
-    readonly "672": any;
-    readonly "673": any;
-    readonly "674": any;
-    readonly "675": any;
-    readonly "676": any;
-    readonly "677": any;
-    readonly "678": any;
-    readonly "679": any;
-    readonly "68": any;
-    readonly "680": any;
-    readonly "681": any;
-    readonly "682": any;
-    readonly "683": any;
-    readonly "684": any;
-    readonly "685": any;
-    readonly "686": any;
-    readonly "687": any;
-    readonly "688": any;
-    readonly "689": any;
-    readonly "690": any;
-    readonly "691": any;
-    readonly "692": any;
-    readonly "693": any;
-    readonly "694": any;
-    readonly "695": any;
-    readonly "696": any;
-    readonly "697": any;
-    readonly "698": any;
-    readonly "699": any;
-    readonly "7": any;
-    readonly "70": any;
-    readonly "700": any;
-    readonly "701": any;
-    readonly "702": any;
-    readonly "703": any;
-    readonly "704": any;
-    readonly "705": any;
-    readonly "706": any;
-    readonly "707": any;
-    readonly "708": any;
-    readonly "709": any;
-    readonly "71": any;
-    readonly "710": any;
-    readonly "711": any;
-    readonly "712": any;
-    readonly "713": any;
-    readonly "714": any;
-    readonly "715": any;
-    readonly "716": any;
-    readonly "717": any;
-    readonly "718": any;
-    readonly "719": any;
-    readonly "72": any;
-    readonly "720": any;
-    readonly "721": any;
-    readonly "722": any;
-    readonly "723": any;
-    readonly "724": any;
-    readonly "725": any;
-    readonly "726": any;
-    readonly "727": any;
-    readonly "728": any;
-    readonly "729": any;
-    readonly "73": any;
-    readonly "730": any;
-    readonly "731": any;
-    readonly "732": any;
-    readonly "733": any;
-    readonly "734": any;
-    readonly "735": any;
-    readonly "736": any;
-    readonly "737": any;
-    readonly "738": any;
-    readonly "739": any;
-    readonly "740": any;
-    readonly "741": any;
-    readonly "742": any;
-    readonly "743": any;
-    readonly "744": any;
-    readonly "745": any;
-    readonly "746": any;
-    readonly "747": any;
-    readonly "748": any;
-    readonly "749": any;
-    readonly "75": any;
-    readonly "750": any;
-    readonly "751": any;
-    readonly "752": any;
-    readonly "753": any;
-    readonly "754": any;
-    readonly "755": any;
-    readonly "756": any;
-    readonly "757": any;
-    readonly "758": any;
-    readonly "759": any;
-    readonly "76": any;
-    readonly "760": any;
-    readonly "761": any;
-    readonly "762": any;
-    readonly "763": any;
-    readonly "764": any;
-    readonly "765": any;
-    readonly "766": any;
-    readonly "767": any;
-    readonly "768": any;
-    readonly "769": any;
-    readonly "77": any;
-    readonly "770": any;
-    readonly "771": any;
-    readonly "772": any;
-    readonly "773": any;
-    readonly "774": any;
-    readonly "775": any;
-    readonly "776": any;
-    readonly "777": any;
-    readonly "778": any;
-    readonly "779": any;
-    readonly "78": any;
-    readonly "780": any;
-    readonly "781": any;
-    readonly "782": any;
-    readonly "783": any;
-    readonly "784": any;
-    readonly "785": any;
-    readonly "786": any;
-    readonly "787": any;
-    readonly "788": any;
-    readonly "789": any;
-    readonly "79": any;
-    readonly "790": any;
-    readonly "791": any;
-    readonly "792": any;
-    readonly "793": any;
-    readonly "794": any;
-    readonly "795": any;
-    readonly "796": any;
-    readonly "797": any;
-    readonly "798": any;
-    readonly "799": any;
-    readonly "8": any;
-    readonly "80": any;
-    readonly "800": any;
-    readonly "801": any;
-    readonly "802": any;
-    readonly "803": any;
-    readonly "804": any;
-    readonly "805": any;
-    readonly "806": any;
-    readonly "807": any;
-    readonly "808": any;
-    readonly "809": any;
-    readonly "810": any;
-    readonly "811": any;
-    readonly "812": any;
-    readonly "813": any;
-    readonly "814": any;
-    readonly "815": any;
-    readonly "816": any;
-    readonly "817": any;
-    readonly "818": any;
-    readonly "819": any;
-    readonly "82": any;
-    readonly "820": any;
-    readonly "821": any;
-    readonly "822": any;
-    readonly "823": any;
-    readonly "824": any;
-    readonly "825": any;
-    readonly "826": any;
-    readonly "84": any;
-    readonly "85": any;
-    readonly "86": any;
-    readonly "88": any;
-    readonly "89": any;
-    readonly "9": any;
-    readonly "90": any;
-    readonly "91": any;
-    readonly "92": any;
-    readonly "93": any;
-    readonly "94": any;
-    readonly "95": any;
-    readonly "96": any;
-    readonly "99": any;
-    readonly Abigail: any;
-    readonly AcsrRaceHotring: any;
-    readonly AcsrRaceTarget: any;
-    readonly AcsrWp1: any;
-    readonly AcsrWp2: any;
-    readonly Activities: any;
-    readonly Adversary: any;
-    readonly Adversary10: any;
-    readonly Adversary12: any;
-    readonly Adversary16: any;
-    readonly Adversary4: any;
-    readonly Adversary8: any;
-    readonly AdversaryBunker: any;
-    readonly AdversaryFeatured: any;
-    readonly Agatha: any;
-    readonly Agency: any;
-    readonly AI: any;
-    readonly Aim: any;
-    readonly AirHockey: any;
-    readonly Airport: any;
-    readonly Altruist: any;
-    readonly AP: any;
-    readonly Arcade: any;
-    readonly Area: any;
-    readonly AreaOutline: any;
-    readonly ArenaBruiser: any;
-    readonly ArenaBrutus: any;
-    readonly ArenaCerberus: any;
-    readonly ArenaDeathbike: any;
-    readonly ArenaDominator: any;
-    readonly ArenaImpaler: any;
-    readonly ArenaImperator: any;
-    readonly ArenaIssi: any;
-    readonly ArenaPremium: any;
-    readonly ArenaRCCar: any;
-    readonly ArenaRCWorkshop: any;
-    readonly ArenaSasquatch: any;
-    readonly ArenaScarab: any;
-    readonly ArenaSeries: any;
-    readonly ArenaSlamvan: any;
-    readonly ArenaTrapBomb: any;
-    readonly ArenaTrapBrd: any;
-    readonly ArenaTrapFire: any;
-    readonly ArenaTrapFlip: any;
-    readonly ArenaTrapMine: any;
-    readonly ArenaTrapPit: any;
-    readonly ArenaTrapSbrd: any;
-    readonly ArenaTrapSea: any;
-    readonly ArenaTrapTurn: any;
-    readonly ArenaTrapWall: any;
-    readonly ArenaTurret: any;
-    readonly ArenaWorkshop: any;
-    readonly ArenaZr: any;
-    readonly ArmenianFamily: any;
-    readonly ArmsDealing: any;
-    readonly ArmsDealingAir: any;
-    readonly ArmWrestling: any;
-    readonly AssassinsMark: any;
-    readonly AssaultPackage: any;
-    readonly AutoShopProperty: any;
-    readonly BandStrand: any;
-    readonly Bar: any;
-    readonly Barber: any;
-    readonly Barry: any;
-    readonly BaseJump: any;
-    readonly Basketball: any;
-    readonly BatAssassinate: any;
-    readonly BatCargo: any;
-    readonly BatCashReg: any;
-    readonly BatClubProperty: any;
-    readonly BatDrone: any;
-    readonly BatHackGold: any;
-    readonly BatHackJewel: any;
-    readonly BatHackTarget: any;
-    readonly BatKeypad: any;
-    readonly BatPbus: any;
-    readonly BatRivalClub: any;
-    readonly BatTruck: any;
-    readonly BatWp1: any;
-    readonly BatWp2: any;
-    readonly BatWp3: any;
-    readonly BatWp4: any;
-    readonly BatWp5: any;
-    readonly BatWp6: any;
-    readonly BatWp7: any;
-    readonly Beast: any;
-    readonly BellyOfTheBeast: any;
-    readonly Bennys: any;
-    readonly BikerCagedIn: any;
-    readonly BikerClubhouse: any;
-    readonly BikerJoust: any;
-    readonly BikerTurfWar: any;
-    readonly BiolabHeist: any;
-    readonly Blimp: any;
-    readonly Blimp2: any;
-    readonly Boat: any;
-    readonly Boilersuit: any;
-    readonly BoltCutters: any;
-    readonly BombA: any;
-    readonly Boost: any;
-    readonly BountyCollectibles: any;
-    readonly BountyHit: any;
-    readonly BountyHitInside: any;
-    readonly Buffalo4: any;
-    readonly Buggy1: any;
-    readonly Buggy2: any;
-    readonly Bugstar: any;
-    readonly Bus: any;
-    readonly Business: any;
-    readonly BusinessForSale: any;
-    readonly CabaretClub: any;
-    readonly CableCar: any;
-    readonly Camera: any;
-    readonly Camera2: any;
-    readonly CameraBadger: any;
-    readonly CameraFacade: any;
-    readonly CameraIfruit: any;
-    readonly Capture1: any;
-    readonly Capture10: any;
-    readonly Capture2: any;
-    readonly Capture3: any;
-    readonly Capture4: any;
-    readonly Capture5: any;
-    readonly Capture6: any;
-    readonly Capture7: any;
-    readonly Capture8: any;
-    readonly Capture9: any;
-    readonly CaptureTheFlag: any;
-    readonly CaptureTheFlagBase: any;
-    readonly CaptureTheFlagBaseNoBag: any;
-    readonly CaptureTheFlagOutline: any;
-    readonly CaptureTheUSAFlag: any;
-    readonly CaptureTheUSAFlagOutline: any;
-    readonly Cargobob: any;
-    readonly CarMeet: any;
-    readonly CarMeetOrganiser: any;
-    readonly CarModShop: any;
-    readonly CarRobberyBoard: any;
-    readonly CarRobberyPrep: any;
-    readonly CarTestArea: any;
-    readonly CarWash: any;
-    readonly CashCops: any;
-    readonly CashLost: any;
-    readonly CashPickup: any;
-    readonly CashVagos: any;
-    readonly Casino: any;
-    readonly CasinoChips: any;
-    readonly CasinoConcierge: any;
-    readonly CasinoHorseRacing: any;
-    readonly CasinoTableGames: any;
-    readonly CasinoWheel: any;
-    readonly CCTV: any;
-    readonly CelebrityTheft: any;
-    readonly Centre: any;
-    readonly CentreRed: any;
-    readonly CentreStroke: any;
-    readonly ChalkboardList: any;
-    readonly ChineseStrand: any;
-    readonly Chinook: any;
-    readonly Chop: any;
-    readonly Cinema: any;
-    readonly Cletus: any;
-    readonly ClothesStore: any;
-    readonly ComedyClub: any;
-    readonly ComicStore: any;
-    readonly Completed: any;
-    readonly CompoundGate: any;
-    readonly ConstructionOutfit: any;
-    readonly Contraband: any;
-    readonly ControlTower: any;
-    readonly CopCar: any;
-    readonly CopPatrol: any;
-    readonly CopPlayer: any;
-    readonly CornerNumber1: any;
-    readonly CornerNumber2: any;
-    readonly CornerNumber3: any;
-    readonly CornerNumber4: any;
-    readonly CornerNumber5: any;
-    readonly CornerNumber6: any;
-    readonly CornerNumber7: any;
-    readonly CornerNumber8: any;
-    readonly Cpanel1: any;
-    readonly Cpanel2: any;
-    readonly Cpanel3: any;
-    readonly Cpanel4: any;
-    readonly CrateDrop: any;
-    readonly CrateDropBackground: any;
-    readonly Creator: any;
-    readonly CreatorDirection: any;
-    readonly CriminalCarsteal: any;
-    readonly CriminalCarStealBikers: any;
-    readonly CriminalCarStealCops: any;
-    readonly CriminalCarStealVagos: any;
-    readonly CriminalCuffKeys: any;
-    readonly CriminalDrugs: any;
-    readonly CriminalHoldups: any;
-    readonly CriminalPlayer: any;
-    readonly CriminalSavedVehicle: any;
-    readonly CriminalWanted: any;
-    readonly Crusader: any;
-    readonly CustodyBikers: any;
-    readonly CustodyDropOff: any;
-    readonly CustodyVagos: any;
-    readonly Darts: any;
-    readonly DChampion: any;
-    readonly Dead: any;
-    readonly DeadDrop: any;
-    readonly Deathmatch: any;
-    readonly Deity: any;
-    readonly Devin: any;
-    readonly Dinghy: any;
-    readonly Dinghy2: any;
-    readonly Dock: any;
-    readonly DockForSale: any;
-    readonly DocksExport: any;
-    readonly DocksHeist: any;
-    readonly Dom: any;
-    readonly DragRaceFinish: any;
-    readonly Drill: any;
-    readonly DrivingBikers: any;
-    readonly DrivingCops: any;
-    readonly DrivingVagos: any;
-    readonly DroneControls: any;
-    readonly DrugsPackage: any;
-    readonly EdgeCrossTheLine: any;
-    readonly EdgePointer: any;
-    readonly Elevator: any;
-    readonly EnemyHeliSpin: any;
-    readonly Epsilon: any;
-    readonly ExplosiveCharge: any;
-    readonly ExportVehicle: any;
-    readonly ExVech1: any;
-    readonly ExVech2: any;
-    readonly ExVech3: any;
-    readonly ExVech4: any;
-    readonly ExVech5: any;
-    readonly ExVech6: any;
-    readonly ExVech7: any;
-    readonly EyeSky: any;
-    readonly Fairground: any;
-    readonly Fanatic: any;
-    readonly FbiHeist: any;
-    readonly FbiOfficersStrand: any;
-    readonly FeaturedSeries: any;
-    readonly FinaleBankHeist: any;
-    readonly FinancierStrand: any;
-    readonly FinancierStrandGrey: any;
-    readonly FindersKeepers: any;
-    readonly Firetruck: any;
-    readonly FlightSchool: any;
-    readonly FoldingWingJet: any;
-    readonly FranklinA: any;
-    readonly FranklinB: any;
-    readonly FranklinC: any;
-    readonly FranklinFamily: any;
-    readonly FranklinFamilyBlue: any;
-    readonly FranklinFamilyGrey: any;
-    readonly Friend: any;
-    readonly FriendCinema: any;
-    readonly FriendComedyClub: any;
-    readonly FriendDarts: any;
-    readonly FriendGolf: any;
-    readonly FriendLiveMusic: any;
-    readonly FriendStripClub: any;
-    readonly FriendTennis: any;
-    readonly GangAttackPackage: any;
-    readonly GangBike: any;
-    readonly GangBikers: any;
-    readonly GangBikersHighlight: any;
-    readonly GangCops: any;
-    readonly GangCopsHighlight: any;
-    readonly GangCopsPartner: any;
-    readonly GangHighlight: any;
-    readonly GangMexicans: any;
-    readonly GangMexicansHighlight: any;
-    readonly GangVehicle: any;
-    readonly GangVehicleBikers: any;
-    readonly GangVehicleCops: any;
-    readonly GangVehicleVagos: any;
-    readonly Garage: any;
-    readonly GarageForSale: any;
-    readonly Garbage: any;
-    readonly GasGrenade: any;
-    readonly Gerald: any;
-    readonly GetawayCar: any;
-    readonly Golf: any;
-    readonly GolfFlag: any;
-    readonly Granger2: any;
-    readonly GrCovertOps: any;
-    readonly GreenAndFriendly: any;
-    readonly GreenAndNetPlayer1: any;
-    readonly GreenAndNetPlayer2: any;
-    readonly GreenAndNetPlayer3: any;
-    readonly GrMocUpgrade: any;
-    readonly GrWUpgrade: any;
-    readonly GrWvm1: any;
-    readonly GrWvm2: any;
-    readonly GrWvm3: any;
-    readonly GrWvm4: any;
-    readonly GrWvm5: any;
-    readonly GrWvm6: any;
-    readonly Guncar: any;
-    readonly GunShop: any;
-    readonly HandcuffKeysBikers: any;
-    readonly HandcuffKeysVagos: any;
-    readonly HandcuffsClosedBikers: any;
-    readonly HandcuffsClosedVagos: any;
-    readonly Hangar: any;
-    readonly HangarForSale: any;
-    readonly Heist: any;
-    readonly HeistDiamond: any;
-    readonly HeistDiamondUnavailable: any;
-    readonly HeistDoomsday: any;
-    readonly HeistDoomsdayUnavailable: any;
-    readonly HeistIsland: any;
-    readonly HeistIslandUnavailable: any;
-    readonly HeistPrep: any;
-    readonly Helicopter: any;
-    readonly Helipad: any;
-    readonly HelipadForSale: any;
-    readonly Higher: any;
-    readonly HigherAI: any;
-    readonly Hooker: any;
-    readonly Horde: any;
-    readonly Hospital: any;
-    readonly HotProperty: any;
-    readonly Hunting: any;
-    readonly HuntTheBoss: any;
-    readonly IllegalParking: any;
-    readonly Incapacitated: any;
-    readonly InfoIcon: any;
-    readonly InternetCafe: any;
-    readonly IslandHeistPrep: any;
-    readonly IslandParty: any;
-    readonly JerryCan: any;
-    readonly JewelryHeist: any;
-    readonly Josh: any;
-    readonly Jubilee: any;
-    readonly Juggernaut: any;
-    readonly Junkyard: any;
-    readonly KartModern: any;
-    readonly KartRetro: any;
-    readonly KeyCard: any;
-    readonly KeyPad: any;
-    readonly KingOfTheCastle: any;
-    readonly KingOfTheHill: any;
-    readonly KingOfTheHillTeams: any;
-    readonly LamarFamily: any;
-    readonly Laptop: any;
-    readonly LastTeamStanding: any;
-    readonly LesterFamily: any;
-    readonly LevelInside: any;
-    readonly Limo: any;
-    readonly Lower: any;
-    readonly LowerAI: any;
-    readonly MartinMadrazzo: any;
-    readonly Maryann: any;
-    readonly Mask: any;
-    readonly MichaelFamily: any;
-    readonly MichaelFamilyExile: any;
-    readonly MichaelTrevorFamily: any;
-    readonly MilitaryQuad: any;
-    readonly MilitaryTruck: any;
-    readonly Minigun2: any;
-    readonly MiniSub: any;
-    readonly Minute: any;
-    readonly Mission1: any;
-    readonly Mission1to2: any;
-    readonly Mission2: any;
-    readonly Mission2to12: any;
-    readonly Mission2to16: any;
-    readonly Mission2to4: any;
-    readonly Mission2to8: any;
-    readonly MissionBikers1: any;
-    readonly MissionBikers1to2: any;
-    readonly MissionBikers2: any;
-    readonly MissionBikers2to12: any;
-    readonly MissionBikers2to16: any;
-    readonly MissionBikers2to4: any;
-    readonly MissionBikers2to8: any;
-    readonly MissionCops1: any;
-    readonly MissionCops1to2: any;
-    readonly MissionCops2: any;
-    readonly MissionCops2to12: any;
-    readonly MissionCops2to16: any;
-    readonly MissionCops2to4: any;
-    readonly MissionCops2to8: any;
-    readonly MissionVagos1: any;
-    readonly MissionVagos1to2: any;
-    readonly MissionVagos2: any;
-    readonly MissionVagos2to12: any;
-    readonly MissionVagos2to16: any;
-    readonly MissionVagos2to4: any;
-    readonly MissionVagos2to8: any;
-    readonly Monroe: any;
-    readonly MovieCollectibles: any;
-    readonly MPCrew: any;
-    readonly MPFriend: any;
-    readonly MPFriendlies: any;
-    readonly MPHeist: any;
-    readonly MPLamar: any;
-    readonly MPNoise: any;
-    readonly MusicStudio: any;
-    readonly MusicVenue: any;
-    readonly NetPlayer1AndNetPlayer2: any;
-    readonly NetPlayer1AndNetPlayer3: any;
-    readonly NhpBag: any;
-    readonly NhpBase: any;
-    readonly NhpCCTV: any;
-    readonly NhpChest: any;
-    readonly NhpMgFirewall: any;
-    readonly NhpMgMirRotate: any;
-    readonly NhpMgMirStatic: any;
-    readonly NhpMgNode: any;
-    readonly NhpMgProxy: any;
-    readonly NhpOrbit: any;
-    readonly NhpOverlay: any;
-    readonly NhpStarterpack: any;
-    readonly NhpTurret: any;
-    readonly NhpTurretConsole: any;
-    readonly NhpVeh1: any;
-    readonly NhpWp1: any;
-    readonly NhpWp2: any;
-    readonly NhpWp3: any;
-    readonly NhpWp4: any;
-    readonly NhpWp5: any;
-    readonly NhpWp6: any;
-    readonly NhpWp7: any;
-    readonly NhpWp8: any;
-    readonly NhpWp9: any;
-    readonly NiceHouseHeist: any;
-    readonly North: any;
-    readonly ObjectiveBlue: any;
-    readonly ObjectiveGreen: any;
-    readonly ObjectiveRed: any;
-    readonly ObjectiveYellow: any;
-    readonly Office: any;
-    readonly OfficeForSale: any;
-    readonly OffRoadRacing: any;
-    readonly Omega: any;
-    readonly OnMission: any;
-    readonly OnMissionCops: any;
-    readonly OnMissionLost: any;
-    readonly OnMissionVagos: any;
-    readonly Oppressor2: any;
-    readonly OverlayJammed: any;
-    readonly Package: any;
-    readonly Packer: any;
-    readonly Painting: any;
-    readonly Paparazzo: any;
-    readonly Parachute: any;
-    readonly Passive: any;
-    readonly Password: any;
-    readonly Patriot3: any;
-    readonly PatrolBoat: any;
-    readonly Payphone: any;
-    readonly PedE: any;
-    readonly PedR: any;
-    readonly PennedIn: any;
-    readonly PickupAccelerator: any;
-    readonly PickupArmoured: any;
-    readonly PickupBeast: any;
-    readonly PickupBomb: any;
-    readonly PickupDeadline: any;
-    readonly PickupDetonator: any;
-    readonly PickupDtbBlastDecrease: any;
-    readonly PickupDtbBlastIncrease: any;
-    readonly PickupDtbBombDecrease: any;
-    readonly PickupDtbBombIncrease: any;
-    readonly PickupDtbHealth: any;
-    readonly PickupGhost: any;
-    readonly PickupHidden: any;
-    readonly PickupHomingRocket: any;
-    readonly PickupJump: any;
-    readonly PickupMachinegun: any;
-    readonly PickupParachute: any;
-    readonly PickupRandom: any;
-    readonly PickupRepair: any;
-    readonly PickupRocketBoost: any;
-    readonly PickupSlowTime: any;
-    readonly PickupSwap: any;
-    readonly PickupThermal: any;
-    readonly PickupTime10: any;
-    readonly PickupTime15: any;
-    readonly PickupTime20: any;
-    readonly PickupTime30: any;
-    readonly PickupTime5: any;
-    readonly PickupWeed: any;
-    readonly PickupZoned: any;
-    readonly Placeholder6: any;
-    readonly Placeholder7: any;
-    readonly Placeholder8: any;
-    readonly Placeholder9: any;
-    readonly PlaneDrop: any;
-    readonly PlanningLocations: any;
-    readonly PlayerBoat: any;
-    readonly PlayerGunCar: any;
-    readonly PlayerHeli: any;
-    readonly PlayerJet: any;
-    readonly PlayerKing: any;
-    readonly PlayerPlane: any;
-    readonly PlayerStateArrested: any;
-    readonly PlayerStateCustody: any;
-    readonly PlayerStateDriving: any;
-    readonly PlayerStateKeyholder: any;
-    readonly PlayerStatePartner: any;
-    readonly PointOfInterest: any;
-    readonly Police: any;
-    readonly PoliceChase: any;
-    readonly PoliceHeli: any;
-    readonly PoliceHeliSpin: any;
-    readonly PolicePed: any;
-    readonly PolicePlaneMove: any;
-    readonly PoliceStation: any;
-    readonly PoliceStationBlue: any;
-    readonly PoliceStationDropoff: any;
-    readonly Pool: any;
-    readonly PowerSwitch: any;
-    readonly PrizeCar: any;
-    readonly ProductionCrack: any;
-    readonly ProductionFakeId: any;
-    readonly ProductionMeth: any;
-    readonly ProductionMoney: any;
-    readonly ProductionWeed: any;
-    readonly Property: any;
-    readonly PropertyBunker: any;
-    readonly PropertyForSale: any;
-    readonly PropertyTakeover: any;
-    readonly PropertyTakeoverBikers: any;
-    readonly PropertyTakeoverCops: any;
-    readonly PropertyTakeoverVagos: any;
-    readonly PursuitSeries: any;
-    readonly Quad: any;
-    readonly Race: any;
-    readonly RaceAir: any;
-    readonly RaceBike: any;
-    readonly Raceflag: any;
-    readonly RaceFoot: any;
-    readonly RaceLand: any;
-    readonly RaceOpenWheel: any;
-    readonly RaceOrganiser: any;
-    readonly RaceSea: any;
-    readonly RaceStunt: any;
-    readonly RaceTf: any;
-    readonly RaceWars: any;
-    readonly Radius: any;
-    readonly RadiusOutline: any;
-    readonly Rampage: any;
-    readonly RandomCharacter: any;
-    readonly RandomFemale: any;
-    readonly RandomMale: any;
-    readonly Rappel: any;
-    readonly RappelGear: any;
-    readonly RappelPoint: any;
-    readonly RCTank: any;
-    readonly RCTimeTrials: any;
-    readonly RegPapers: any;
-    readonly Repair: any;
-    readonly RetroSportsCar: any;
-    readonly Rockets: any;
-    readonly Ron: any;
-    readonly Roulette0: any;
-    readonly Roulette00: any;
-    readonly Roulette1: any;
-    readonly Roulette10: any;
-    readonly Roulette11: any;
-    readonly Roulette12: any;
-    readonly Roulette13: any;
-    readonly Roulette14: any;
-    readonly Roulette15: any;
-    readonly Roulette16: any;
-    readonly Roulette17: any;
-    readonly Roulette18: any;
-    readonly Roulette19: any;
-    readonly Roulette2: any;
-    readonly Roulette20: any;
-    readonly Roulette21: any;
-    readonly Roulette22: any;
-    readonly Roulette23: any;
-    readonly Roulette24: any;
-    readonly Roulette25: any;
-    readonly Roulette26: any;
-    readonly Roulette27: any;
-    readonly Roulette28: any;
-    readonly Roulette29: any;
-    readonly Roulette3: any;
-    readonly Roulette30: any;
-    readonly Roulette31: any;
-    readonly Roulette32: any;
-    readonly Roulette33: any;
-    readonly Roulette34: any;
-    readonly Roulette35: any;
-    readonly Roulette36: any;
-    readonly Roulette4: any;
-    readonly Roulette5: any;
-    readonly Roulette6: any;
-    readonly Roulette7: any;
-    readonly Roulette8: any;
-    readonly Roulette9: any;
-    readonly Rp: any;
-    readonly Rucksack: any;
-    readonly RuralBankHeist: any;
-    readonly Safe: any;
-    readonly Safehouse: any;
-    readonly ScubaGear: any;
-    readonly Seashark: any;
-    readonly Seasparrow2: any;
-    readonly SecurityContract: any;
-    readonly SecurityVan: any;
-    readonly SecuroServ: any;
-    readonly ShieldBikers: any;
-    readonly ShieldCops: any;
-    readonly ShieldVagos: any;
-    readonly ShippingContainer: any;
-    readonly ShipWheel: any;
-    readonly ShootingRange: any;
-    readonly ShootingRangeGunShop: any;
-    readonly Shrink: any;
-    readonly Sightseer: any;
-    readonly SimeonFamily: any;
-    readonly Slamvan2: any;
-    readonly SmCargo: any;
-    readonly SmHangar: any;
-    readonly SmWp1: any;
-    readonly SmWp10: any;
-    readonly SmWp11: any;
-    readonly SmWp12: any;
-    readonly SmWp13: any;
-    readonly SmWp14: any;
-    readonly SmWp2: any;
-    readonly SmWp3: any;
-    readonly SmWp4: any;
-    readonly SmWp5: any;
-    readonly SmWp6: any;
-    readonly SmWp7: any;
-    readonly SmWp8: any;
-    readonly SmWp9: any;
-    readonly Snitch: any;
-    readonly SnitchRed: any;
-    readonly SnowTruck: any;
-    readonly SolomonStrand: any;
-    readonly SpawnPointPickup: any;
-    readonly Spikes: any;
-    readonly SportsCar: any;
-    readonly Squadee: any;
-    readonly Stairs: any;
-    readonly SteeringWheel: any;
-    readonly Stinger: any;
-    readonly StreetRaceSeries: any;
-    readonly StripClub: any;
-    readonly Stunt: any;
-    readonly StuntPremium: any;
-    readonly Sub: any;
-    readonly Sub2: any;
-    readonly SubControls: any;
-    readonly Submarine: any;
-    readonly SubMissile: any;
-    readonly SubPeriscope: any;
-    readonly Supplies: any;
-    readonly SuvService: any;
-    readonly SwapCar: any;
-    readonly Tank: any;
-    readonly TargetA: any;
-    readonly TargetB: any;
-    readonly TargetC: any;
-    readonly TargetD: any;
-    readonly TargetE: any;
-    readonly TargetF: any;
-    readonly TargetG: any;
-    readonly TargetH: any;
-    readonly Tattoo: any;
-    readonly Taxi: any;
-    readonly TeamDeathmatch: any;
-    readonly Temp1: any;
-    readonly Temp2: any;
-    readonly Temp3: any;
-    readonly Temp4: any;
-    readonly Temp5: any;
-    readonly Temp6: any;
-    readonly Tennis: any;
-    readonly TerritoryLocked: any;
-    readonly TestCar: any;
-    readonly Testosterone: any;
-    readonly TfCheckpoint: any;
-    readonly Tonya: any;
-    readonly Tow: any;
-    readonly TowTruck: any;
-    readonly Trailer: any;
-    readonly TrailerRamp: any;
-    readonly Train: any;
-    readonly TrevorFamily: any;
-    readonly TrevorFamilyExile: any;
-    readonly TrevorFamilyGrey: any;
-    readonly TrevorFamilyRed: any;
-    readonly Triathlon: any;
-    readonly TriathlonCycling: any;
-    readonly TriathlonSwimming: any;
-    readonly Trophy: any;
-    readonly Truck: any;
-    readonly TurretedLimo: any;
-    readonly UFO: any;
-    readonly UgcMission: any;
-    readonly UnderwaterGate: any;
-    readonly UrbanWarfareVersus: any;
-    readonly UsingMenu: any;
-    readonly Valkyrie2: any;
-    readonly VanKeys: any;
-    readonly VehicleDeathmatch: any;
-    readonly VehicleForSale: any;
-    readonly VinewoodTours: any;
-    readonly VIP: any;
-    readonly WantedRadius: any;
-    readonly Warehouse: any;
-    readonly WarehouseForSale: any;
-    readonly WarehouseVehicle: any;
-    readonly Waypoint: any;
-    readonly WeaponAlien: any;
-    readonly WeaponArmour: any;
-    readonly WeaponAssaultRifle: any;
-    readonly WeaponBat: any;
-    readonly WeaponGrenade: any;
-    readonly WeaponHealth: any;
-    readonly WeaponHigher: any;
-    readonly WeaponJerrycan: any;
-    readonly WeaponKnife: any;
-    readonly WeaponLives: any;
-    readonly WeaponLower: any;
-    readonly WeaponMinigun: any;
-    readonly WeaponMolotov: any;
-    readonly WeaponPistol: any;
-    readonly WeaponRailgun: any;
-    readonly WeaponRocket: any;
-    readonly WeaponShotgun: any;
-    readonly WeaponSmg: any;
-    readonly WeaponSniper: any;
-    readonly WeedStash: any;
-    readonly Winky: any;
-    readonly Yacht: any;
-    readonly YachtLocation: any;
-    readonly Yoga: any;
-    readonly Zhaba: any;
-    readonly Ztype: any;
+    readonly "0": "Higher";
+    readonly "1": "Lower";
+    readonly "10": "WeaponHigher";
+    readonly "100": "CarWash";
+    readonly "102": "ComedyClub";
+    readonly "103": "Darts";
+    readonly "104": "DocksHeist";
+    readonly "105": "FbiHeist";
+    readonly "106": "FbiOfficersStrand";
+    readonly "107": "FinaleBankHeist";
+    readonly "108": "FinancierStrand";
+    readonly "109": "Golf";
+    readonly "11": "WeaponLower";
+    readonly "110": "GunShop";
+    readonly "111": "InternetCafe";
+    readonly "112": "MichaelFamilyExile";
+    readonly "113": "NiceHouseHeist";
+    readonly "114": "RandomFemale";
+    readonly "115": "RandomMale";
+    readonly "118": "RuralBankHeist";
+    readonly "119": "ShootingRange";
+    readonly "12": "HigherAI";
+    readonly "120": "SolomonStrand";
+    readonly "121": "StripClub";
+    readonly "122": "Tennis";
+    readonly "123": "TrevorFamilyExile";
+    readonly "124": "MichaelTrevorFamily";
+    readonly "126": "Triathlon";
+    readonly "127": "OffRoadRacing";
+    readonly "128": "GangCops";
+    readonly "129": "GangMexicans";
+    readonly "13": "LowerAI";
+    readonly "130": "GangBikers";
+    readonly "133": "SnitchRed";
+    readonly "134": "CriminalCuffKeys";
+    readonly "135": "Cinema";
+    readonly "136": "MusicVenue";
+    readonly "137": "PoliceStationBlue";
+    readonly "138": "Airport";
+    readonly "139": "CriminalSavedVehicle";
+    readonly "14": "PoliceHeliSpin";
+    readonly "140": "WeedStash";
+    readonly "141": "Hunting";
+    readonly "142": "Pool";
+    readonly "143": "ObjectiveBlue";
+    readonly "144": "ObjectiveGreen";
+    readonly "145": "ObjectiveRed";
+    readonly "146": "ObjectiveYellow";
+    readonly "147": "ArmsDealing";
+    readonly "148": "MPFriend";
+    readonly "149": "CelebrityTheft";
+    readonly "15": "PolicePlaneMove";
+    readonly "150": "WeaponAssaultRifle";
+    readonly "151": "WeaponBat";
+    readonly "152": "WeaponGrenade";
+    readonly "153": "WeaponHealth";
+    readonly "154": "WeaponKnife";
+    readonly "155": "WeaponMolotov";
+    readonly "156": "WeaponPistol";
+    readonly "157": "WeaponRocket";
+    readonly "158": "WeaponShotgun";
+    readonly "159": "WeaponSmg";
+    readonly "160": "WeaponSniper";
+    readonly "161": "MPNoise";
+    readonly "162": "PointOfInterest";
+    readonly "163": "Passive";
+    readonly "164": "UsingMenu";
+    readonly "171": "GangCopsPartner";
+    readonly "173": "WeaponMinigun";
+    readonly "175": "WeaponArmour";
+    readonly "176": "PropertyTakeover";
+    readonly "177": "GangMexicansHighlight";
+    readonly "178": "GangBikersHighlight";
+    readonly "179": "TriathlonCycling";
+    readonly "180": "TriathlonSwimming";
+    readonly "181": "PropertyTakeoverBikers";
+    readonly "182": "PropertyTakeoverCops";
+    readonly "183": "PropertyTakeoverVagos";
+    readonly "184": "Camera";
+    readonly "185": "CentreRed";
+    readonly "186": "HandcuffKeysBikers";
+    readonly "187": "HandcuffKeysVagos";
+    readonly "188": "HandcuffsClosedBikers";
+    readonly "189": "HandcuffsClosedVagos";
+    readonly "192": "CameraBadger";
+    readonly "193": "CameraFacade";
+    readonly "194": "CameraIfruit";
+    readonly "197": "Yoga";
+    readonly "198": "Taxi";
+    readonly "2": "PolicePed";
+    readonly "205": "Shrink";
+    readonly "206": "Epsilon";
+    readonly "207": "FinancierStrandGrey";
+    readonly "208": "TrevorFamilyGrey";
+    readonly "209": "TrevorFamilyRed";
+    readonly "210": "FranklinFamilyGrey";
+    readonly "211": "FranklinFamilyBlue";
+    readonly "212": "FranklinA";
+    readonly "213": "FranklinB";
+    readonly "214": "FranklinC";
+    readonly "225": "GangVehicle";
+    readonly "226": "GangVehicleBikers";
+    readonly "227": "GangVehicleCops";
+    readonly "228": "GangVehicleVagos";
+    readonly "229": "Guncar";
+    readonly "230": "DrivingBikers";
+    readonly "231": "DrivingCops";
+    readonly "232": "DrivingVagos";
+    readonly "233": "GangCopsHighlight";
+    readonly "234": "ShieldBikers";
+    readonly "235": "ShieldCops";
+    readonly "236": "ShieldVagos";
+    readonly "237": "CustodyBikers";
+    readonly "238": "CustodyVagos";
+    readonly "251": "ArmsDealingAir";
+    readonly "252": "PlayerStateArrested";
+    readonly "253": "PlayerStateCustody";
+    readonly "254": "PlayerStateDriving";
+    readonly "255": "PlayerStateKeyholder";
+    readonly "256": "PlayerStatePartner";
+    readonly "262": "Ztype";
+    readonly "263": "Stinger";
+    readonly "264": "Packer";
+    readonly "265": "Monroe";
+    readonly "266": "Fairground";
+    readonly "267": "Property";
+    readonly "268": "GangHighlight";
+    readonly "269": "Altruist";
+    readonly "27": "MPCrew";
+    readonly "270": "AI";
+    readonly "271": "OnMission";
+    readonly "272": "CashPickup";
+    readonly "273": "Chop";
+    readonly "274": "Dead";
+    readonly "275": "TerritoryLocked";
+    readonly "276": "CashLost";
+    readonly "277": "CashVagos";
+    readonly "278": "CashCops";
+    readonly "279": "Hooker";
+    readonly "28": "MPFriendlies";
+    readonly "280": "Friend";
+    readonly "281": "Mission2to4";
+    readonly "282": "Mission2to8";
+    readonly "283": "Mission2to12";
+    readonly "284": "Mission2to16";
+    readonly "285": "CustodyDropOff";
+    readonly "286": "OnMissionCops";
+    readonly "287": "OnMissionLost";
+    readonly "288": "OnMissionVagos";
+    readonly "289": "CriminalCarStealCops";
+    readonly "290": "CriminalCarStealBikers";
+    readonly "291": "CriminalCarStealVagos";
+    readonly "292": "BandStrand";
+    readonly "293": "SimeonFamily";
+    readonly "294": "Mission1";
+    readonly "295": "Mission2";
+    readonly "296": "FriendDarts";
+    readonly "297": "FriendComedyClub";
+    readonly "298": "FriendCinema";
+    readonly "299": "FriendTennis";
+    readonly "3": "WantedRadius";
+    readonly "300": "FriendStripClub";
+    readonly "301": "FriendLiveMusic";
+    readonly "302": "FriendGolf";
+    readonly "303": "BountyHit";
+    readonly "304": "UgcMission";
+    readonly "305": "Horde";
+    readonly "306": "CrateDrop";
+    readonly "307": "PlaneDrop";
+    readonly "308": "Sub";
+    readonly "309": "Race";
+    readonly "310": "Deathmatch";
+    readonly "311": "ArmWrestling";
+    readonly "312": "Mission1to2";
+    readonly "313": "ShootingRangeGunShop";
+    readonly "314": "RaceAir";
+    readonly "315": "RaceLand";
+    readonly "316": "RaceSea";
+    readonly "317": "Tow";
+    readonly "318": "Garbage";
+    readonly "319": "Drill";
+    readonly "320": "Spikes";
+    readonly "321": "Firetruck";
+    readonly "322": "Minigun2";
+    readonly "323": "Bugstar";
+    readonly "324": "Submarine";
+    readonly "325": "Chinook";
+    readonly "326": "GetawayCar";
+    readonly "327": "MissionBikers1";
+    readonly "328": "MissionBikers1to2";
+    readonly "329": "MissionBikers2";
+    readonly "330": "MissionBikers2to4";
+    readonly "331": "MissionBikers2to8";
+    readonly "332": "MissionBikers2to12";
+    readonly "333": "MissionBikers2to16";
+    readonly "334": "MissionCops1";
+    readonly "335": "MissionCops1to2";
+    readonly "336": "MissionCops2";
+    readonly "337": "MissionCops2to4";
+    readonly "338": "MissionCops2to8";
+    readonly "339": "MissionCops2to12";
+    readonly "340": "MissionCops2to16";
+    readonly "341": "MissionVagos1";
+    readonly "342": "MissionVagos1to2";
+    readonly "343": "MissionVagos2";
+    readonly "344": "MissionVagos2to4";
+    readonly "345": "MissionVagos2to8";
+    readonly "346": "MissionVagos2to12";
+    readonly "347": "MissionVagos2to16";
+    readonly "348": "GangBike";
+    readonly "349": "GasGrenade";
+    readonly "350": "PropertyForSale";
+    readonly "351": "GangAttackPackage";
+    readonly "352": "MartinMadrazzo";
+    readonly "353": "EnemyHeliSpin";
+    readonly "354": "Boost";
+    readonly "355": "Devin";
+    readonly "356": "Dock";
+    readonly "357": "Garage";
+    readonly "358": "GolfFlag";
+    readonly "359": "Hangar";
+    readonly "36": "CableCar";
+    readonly "360": "Helipad";
+    readonly "361": "JerryCan";
+    readonly "362": "Mask";
+    readonly "363": "HeistPrep";
+    readonly "364": "Incapacitated";
+    readonly "365": "SpawnPointPickup";
+    readonly "366": "Boilersuit";
+    readonly "367": "Completed";
+    readonly "368": "Rockets";
+    readonly "369": "GarageForSale";
+    readonly "37": "Activities";
+    readonly "370": "HelipadForSale";
+    readonly "371": "DockForSale";
+    readonly "372": "HangarForSale";
+    readonly "373": "Placeholder6";
+    readonly "374": "Business";
+    readonly "375": "BusinessForSale";
+    readonly "376": "RaceBike";
+    readonly "377": "Parachute";
+    readonly "378": "TeamDeathmatch";
+    readonly "379": "RaceFoot";
+    readonly "38": "Raceflag";
+    readonly "380": "VehicleDeathmatch";
+    readonly "381": "Barry";
+    readonly "382": "Dom";
+    readonly "383": "Maryann";
+    readonly "384": "Cletus";
+    readonly "385": "Josh";
+    readonly "386": "Minute";
+    readonly "387": "Omega";
+    readonly "388": "Tonya";
+    readonly "389": "Paparazzo";
+    readonly "390": "Aim";
+    readonly "391": "CrateDropBackground";
+    readonly "392": "GreenAndNetPlayer1";
+    readonly "393": "GreenAndNetPlayer2";
+    readonly "394": "GreenAndNetPlayer3";
+    readonly "395": "GreenAndFriendly";
+    readonly "396": "NetPlayer1AndNetPlayer2";
+    readonly "397": "NetPlayer1AndNetPlayer3";
+    readonly "398": "Creator";
+    readonly "399": "CreatorDirection";
+    readonly "4": "Area";
+    readonly "40": "Safehouse";
+    readonly "400": "Abigail";
+    readonly "401": "Blimp";
+    readonly "402": "Repair";
+    readonly "403": "Testosterone";
+    readonly "404": "Dinghy";
+    readonly "405": "Fanatic";
+    readonly "407": "InfoIcon";
+    readonly "408": "CaptureTheFlag";
+    readonly "409": "LastTeamStanding";
+    readonly "41": "Police";
+    readonly "410": "Boat";
+    readonly "411": "CaptureTheFlagBase";
+    readonly "413": "CaptureTheFlagOutline";
+    readonly "414": "CaptureTheFlagBaseNoBag";
+    readonly "415": "WeaponJerrycan";
+    readonly "416": "Rp";
+    readonly "417": "LevelInside";
+    readonly "418": "BountyHitInside";
+    readonly "419": "CaptureTheUSAFlag";
+    readonly "42": "PoliceChase";
+    readonly "420": "CaptureTheUSAFlagOutline";
+    readonly "421": "Tank";
+    readonly "422": "PlayerHeli";
+    readonly "423": "PlayerPlane";
+    readonly "424": "PlayerJet";
+    readonly "425": "CentreStroke";
+    readonly "426": "PlayerGunCar";
+    readonly "427": "PlayerBoat";
+    readonly "428": "MPHeist";
+    readonly "429": "Temp1";
+    readonly "43": "PoliceHeli";
+    readonly "430": "Temp2";
+    readonly "431": "Temp3";
+    readonly "432": "Temp4";
+    readonly "433": "Temp5";
+    readonly "434": "Temp6";
+    readonly "435": "RaceStunt";
+    readonly "436": "HotProperty";
+    readonly "437": "UrbanWarfareVersus";
+    readonly "438": "KingOfTheCastle";
+    readonly "439": "PlayerKing";
+    readonly "44": "BombA";
+    readonly "440": "DeadDrop";
+    readonly "441": "PennedIn";
+    readonly "442": "Beast";
+    readonly "443": "EdgePointer";
+    readonly "444": "EdgeCrossTheLine";
+    readonly "445": "MPLamar";
+    readonly "446": "Bennys";
+    readonly "447": "CornerNumber1";
+    readonly "448": "CornerNumber2";
+    readonly "449": "CornerNumber3";
+    readonly "450": "CornerNumber4";
+    readonly "451": "CornerNumber5";
+    readonly "452": "CornerNumber6";
+    readonly "453": "CornerNumber7";
+    readonly "454": "CornerNumber8";
+    readonly "455": "Yacht";
+    readonly "456": "FindersKeepers";
+    readonly "457": "AssaultPackage";
+    readonly "458": "HuntTheBoss";
+    readonly "459": "Sightseer";
+    readonly "460": "TurretedLimo";
+    readonly "461": "BellyOfTheBeast";
+    readonly "462": "YachtLocation";
+    readonly "463": "PickupBeast";
+    readonly "464": "PickupZoned";
+    readonly "465": "PickupRandom";
+    readonly "466": "PickupSlowTime";
+    readonly "467": "PickupSwap";
+    readonly "468": "PickupThermal";
+    readonly "469": "PickupWeed";
+    readonly "47": "Snitch";
+    readonly "470": "WeaponRailgun";
+    readonly "471": "Seashark";
+    readonly "472": "PickupHidden";
+    readonly "473": "Warehouse";
+    readonly "474": "WarehouseForSale";
+    readonly "475": "Office";
+    readonly "476": "OfficeForSale";
+    readonly "477": "Truck";
+    readonly "478": "Contraband";
+    readonly "479": "Trailer";
+    readonly "48": "PlanningLocations";
+    readonly "480": "VIP";
+    readonly "481": "Cargobob";
+    readonly "482": "AreaOutline";
+    readonly "483": "PickupAccelerator";
+    readonly "484": "PickupGhost";
+    readonly "485": "PickupDetonator";
+    readonly "486": "PickupBomb";
+    readonly "487": "PickupArmoured";
+    readonly "488": "Stunt";
+    readonly "489": "WeaponLives";
+    readonly "490": "StuntPremium";
+    readonly "491": "Adversary";
+    readonly "492": "BikerClubhouse";
+    readonly "493": "BikerCagedIn";
+    readonly "494": "BikerTurfWar";
+    readonly "495": "BikerJoust";
+    readonly "496": "ProductionWeed";
+    readonly "497": "ProductionCrack";
+    readonly "498": "ProductionFakeId";
+    readonly "499": "ProductionMeth";
+    readonly "5": "Centre";
+    readonly "50": "CriminalCarsteal";
+    readonly "500": "ProductionMoney";
+    readonly "501": "Package";
+    readonly "502": "Capture1";
+    readonly "503": "Capture2";
+    readonly "504": "Capture3";
+    readonly "505": "Capture4";
+    readonly "506": "Capture5";
+    readonly "507": "Capture6";
+    readonly "508": "Capture7";
+    readonly "509": "Capture8";
+    readonly "51": "CriminalDrugs";
+    readonly "510": "Capture9";
+    readonly "511": "Capture10";
+    readonly "512": "Quad";
+    readonly "513": "Bus";
+    readonly "514": "DrugsPackage";
+    readonly "515": "PickupJump";
+    readonly "516": "Adversary4";
+    readonly "517": "Adversary8";
+    readonly "518": "Adversary10";
+    readonly "519": "Adversary12";
+    readonly "52": "CriminalHoldups";
+    readonly "520": "Adversary16";
+    readonly "521": "Laptop";
+    readonly "522": "PickupDeadline";
+    readonly "523": "SportsCar";
+    readonly "524": "WarehouseVehicle";
+    readonly "525": "RegPapers";
+    readonly "526": "PoliceStationDropoff";
+    readonly "527": "Junkyard";
+    readonly "528": "ExVech1";
+    readonly "529": "ExVech2";
+    readonly "530": "ExVech3";
+    readonly "531": "ExVech4";
+    readonly "532": "ExVech5";
+    readonly "533": "ExVech6";
+    readonly "534": "ExVech7";
+    readonly "535": "TargetA";
+    readonly "536": "TargetB";
+    readonly "537": "TargetC";
+    readonly "538": "TargetD";
+    readonly "539": "TargetE";
+    readonly "54": "CriminalPlayer";
+    readonly "540": "TargetF";
+    readonly "541": "TargetG";
+    readonly "542": "TargetH";
+    readonly "543": "Juggernaut";
+    readonly "544": "PickupRepair";
+    readonly "545": "SteeringWheel";
+    readonly "546": "Trophy";
+    readonly "547": "PickupRocketBoost";
+    readonly "548": "PickupHomingRocket";
+    readonly "549": "PickupMachinegun";
+    readonly "550": "PickupParachute";
+    readonly "551": "PickupTime5";
+    readonly "552": "PickupTime10";
+    readonly "553": "PickupTime15";
+    readonly "554": "PickupTime20";
+    readonly "555": "PickupTime30";
+    readonly "556": "Supplies";
+    readonly "557": "PropertyBunker";
+    readonly "558": "GrWvm1";
+    readonly "559": "GrWvm2";
+    readonly "56": "CopPatrol";
+    readonly "560": "GrWvm3";
+    readonly "561": "GrWvm4";
+    readonly "562": "GrWvm5";
+    readonly "563": "GrWvm6";
+    readonly "564": "GrCovertOps";
+    readonly "565": "AdversaryBunker";
+    readonly "566": "GrMocUpgrade";
+    readonly "567": "GrWUpgrade";
+    readonly "568": "SmCargo";
+    readonly "569": "SmHangar";
+    readonly "57": "CopPlayer";
+    readonly "570": "TfCheckpoint";
+    readonly "571": "RaceTf";
+    readonly "572": "SmWp1";
+    readonly "573": "SmWp2";
+    readonly "574": "SmWp3";
+    readonly "575": "SmWp4";
+    readonly "576": "SmWp5";
+    readonly "577": "SmWp6";
+    readonly "578": "SmWp7";
+    readonly "579": "SmWp8";
+    readonly "58": "CriminalWanted";
+    readonly "580": "SmWp9";
+    readonly "581": "SmWp10";
+    readonly "582": "SmWp11";
+    readonly "583": "SmWp12";
+    readonly "584": "SmWp13";
+    readonly "585": "SmWp14";
+    readonly "586": "NhpBag";
+    readonly "587": "NhpChest";
+    readonly "588": "NhpOrbit";
+    readonly "589": "NhpVeh1";
+    readonly "59": "Heist";
+    readonly "590": "NhpBase";
+    readonly "591": "NhpOverlay";
+    readonly "592": "NhpTurret";
+    readonly "593": "NhpMgFirewall";
+    readonly "594": "NhpMgNode";
+    readonly "595": "NhpWp1";
+    readonly "596": "NhpWp2";
+    readonly "597": "NhpWp3";
+    readonly "598": "NhpWp4";
+    readonly "599": "NhpWp5";
+    readonly "6": "North";
+    readonly "60": "PoliceStation";
+    readonly "600": "NhpWp6";
+    readonly "601": "NhpWp7";
+    readonly "602": "NhpWp8";
+    readonly "603": "NhpWp9";
+    readonly "604": "NhpCCTV";
+    readonly "605": "NhpStarterpack";
+    readonly "606": "NhpTurretConsole";
+    readonly "607": "NhpMgMirRotate";
+    readonly "608": "NhpMgMirStatic";
+    readonly "609": "NhpMgProxy";
+    readonly "61": "Hospital";
+    readonly "610": "AcsrRaceTarget";
+    readonly "611": "AcsrRaceHotring";
+    readonly "612": "AcsrWp1";
+    readonly "613": "AcsrWp2";
+    readonly "614": "BatClubProperty";
+    readonly "615": "BatCargo";
+    readonly "616": "BatTruck";
+    readonly "617": "BatHackJewel";
+    readonly "618": "BatHackGold";
+    readonly "619": "BatKeypad";
+    readonly "62": "AssassinsMark";
+    readonly "620": "BatHackTarget";
+    readonly "621": "PickupDtbHealth";
+    readonly "622": "PickupDtbBlastIncrease";
+    readonly "623": "PickupDtbBlastDecrease";
+    readonly "624": "PickupDtbBombIncrease";
+    readonly "625": "PickupDtbBombDecrease";
+    readonly "626": "BatRivalClub";
+    readonly "627": "BatDrone";
+    readonly "628": "BatCashReg";
+    readonly "629": "CCTV";
+    readonly "63": "Elevator";
+    readonly "630": "BatAssassinate";
+    readonly "631": "BatPbus";
+    readonly "632": "BatWp1";
+    readonly "633": "BatWp2";
+    readonly "634": "BatWp3";
+    readonly "635": "BatWp4";
+    readonly "636": "BatWp5";
+    readonly "637": "BatWp6";
+    readonly "638": "Blimp2";
+    readonly "639": "Oppressor2";
+    readonly "64": "Helicopter";
+    readonly "640": "BatWp7";
+    readonly "641": "ArenaSeries";
+    readonly "642": "ArenaPremium";
+    readonly "643": "ArenaWorkshop";
+    readonly "644": "RaceWars";
+    readonly "645": "ArenaTurret";
+    readonly "646": "ArenaRCCar";
+    readonly "647": "ArenaRCWorkshop";
+    readonly "648": "ArenaTrapFire";
+    readonly "649": "ArenaTrapFlip";
+    readonly "650": "ArenaTrapSea";
+    readonly "651": "ArenaTrapTurn";
+    readonly "652": "ArenaTrapPit";
+    readonly "653": "ArenaTrapMine";
+    readonly "654": "ArenaTrapBomb";
+    readonly "655": "ArenaTrapWall";
+    readonly "656": "ArenaTrapBrd";
+    readonly "657": "ArenaTrapSbrd";
+    readonly "658": "ArenaBruiser";
+    readonly "659": "ArenaBrutus";
+    readonly "66": "RandomCharacter";
+    readonly "660": "ArenaCerberus";
+    readonly "661": "ArenaDeathbike";
+    readonly "662": "ArenaDominator";
+    readonly "663": "ArenaImpaler";
+    readonly "664": "ArenaImperator";
+    readonly "665": "ArenaIssi";
+    readonly "666": "ArenaSasquatch";
+    readonly "667": "ArenaScarab";
+    readonly "668": "ArenaSlamvan";
+    readonly "669": "ArenaZr";
+    readonly "67": "SecurityVan";
+    readonly "670": "AP";
+    readonly "671": "ComicStore";
+    readonly "672": "CopCar";
+    readonly "673": "RCTimeTrials";
+    readonly "674": "KingOfTheHill";
+    readonly "675": "KingOfTheHillTeams";
+    readonly "676": "Rucksack";
+    readonly "677": "ShippingContainer";
+    readonly "678": "Agatha";
+    readonly "679": "Casino";
+    readonly "68": "TowTruck";
+    readonly "680": "CasinoTableGames";
+    readonly "681": "CasinoWheel";
+    readonly "682": "CasinoConcierge";
+    readonly "683": "CasinoChips";
+    readonly "684": "CasinoHorseRacing";
+    readonly "685": "AdversaryFeatured";
+    readonly "686": "Roulette1";
+    readonly "687": "Roulette2";
+    readonly "688": "Roulette3";
+    readonly "689": "Roulette4";
+    readonly "690": "Roulette5";
+    readonly "691": "Roulette6";
+    readonly "692": "Roulette7";
+    readonly "693": "Roulette8";
+    readonly "694": "Roulette9";
+    readonly "695": "Roulette10";
+    readonly "696": "Roulette11";
+    readonly "697": "Roulette12";
+    readonly "698": "Roulette13";
+    readonly "699": "Roulette14";
+    readonly "7": "Waypoint";
+    readonly "70": "IllegalParking";
+    readonly "700": "Roulette15";
+    readonly "701": "Roulette16";
+    readonly "702": "Roulette17";
+    readonly "703": "Roulette18";
+    readonly "704": "Roulette19";
+    readonly "705": "Roulette20";
+    readonly "706": "Roulette21";
+    readonly "707": "Roulette22";
+    readonly "708": "Roulette23";
+    readonly "709": "Roulette24";
+    readonly "71": "Barber";
+    readonly "710": "Roulette25";
+    readonly "711": "Roulette26";
+    readonly "712": "Roulette27";
+    readonly "713": "Roulette28";
+    readonly "714": "Roulette29";
+    readonly "715": "Roulette30";
+    readonly "716": "Roulette31";
+    readonly "717": "Roulette32";
+    readonly "718": "Roulette33";
+    readonly "719": "Roulette34";
+    readonly "72": "CarModShop";
+    readonly "720": "Roulette35";
+    readonly "721": "Roulette36";
+    readonly "722": "Roulette0";
+    readonly "723": "Roulette00";
+    readonly "724": "Limo";
+    readonly "725": "WeaponAlien";
+    readonly "726": "RaceOpenWheel";
+    readonly "727": "Rappel";
+    readonly "728": "SwapCar";
+    readonly "729": "ScubaGear";
+    readonly "73": "ClothesStore";
+    readonly "730": "Cpanel1";
+    readonly "731": "Cpanel2";
+    readonly "732": "Cpanel3";
+    readonly "733": "Cpanel4";
+    readonly "734": "SnowTruck";
+    readonly "735": "Buggy1";
+    readonly "736": "Buggy2";
+    readonly "737": "Zhaba";
+    readonly "738": "Gerald";
+    readonly "739": "Ron";
+    readonly "740": "Arcade";
+    readonly "741": "DroneControls";
+    readonly "742": "RCTank";
+    readonly "743": "Stairs";
+    readonly "744": "Camera2";
+    readonly "745": "Winky";
+    readonly "746": "MiniSub";
+    readonly "747": "KartRetro";
+    readonly "748": "KartModern";
+    readonly "749": "MilitaryQuad";
+    readonly "75": "Tattoo";
+    readonly "750": "MilitaryTruck";
+    readonly "751": "ShipWheel";
+    readonly "752": "UFO";
+    readonly "753": "Seasparrow2";
+    readonly "754": "Dinghy2";
+    readonly "755": "PatrolBoat";
+    readonly "756": "RetroSportsCar";
+    readonly "757": "Squadee";
+    readonly "758": "FoldingWingJet";
+    readonly "759": "Valkyrie2";
+    readonly "76": "ArmenianFamily";
+    readonly "760": "Sub2";
+    readonly "761": "BoltCutters";
+    readonly "762": "RappelGear";
+    readonly "763": "KeyCard";
+    readonly "764": "Password";
+    readonly "765": "IslandHeistPrep";
+    readonly "766": "IslandParty";
+    readonly "767": "ControlTower";
+    readonly "768": "UnderwaterGate";
+    readonly "769": "PowerSwitch";
+    readonly "77": "LesterFamily";
+    readonly "770": "CompoundGate";
+    readonly "771": "RappelPoint";
+    readonly "772": "KeyPad";
+    readonly "773": "SubControls";
+    readonly "774": "SubPeriscope";
+    readonly "775": "SubMissile";
+    readonly "776": "Painting";
+    readonly "777": "CarMeet";
+    readonly "778": "CarTestArea";
+    readonly "779": "AutoShopProperty";
+    readonly "78": "MichaelFamily";
+    readonly "780": "DocksExport";
+    readonly "781": "PrizeCar";
+    readonly "782": "TestCar";
+    readonly "783": "CarRobberyBoard";
+    readonly "784": "CarRobberyPrep";
+    readonly "785": "StreetRaceSeries";
+    readonly "786": "PursuitSeries";
+    readonly "787": "CarMeetOrganiser";
+    readonly "788": "SecuroServ";
+    readonly "789": "BountyCollectibles";
+    readonly "79": "TrevorFamily";
+    readonly "790": "MovieCollectibles";
+    readonly "791": "TrailerRamp";
+    readonly "792": "RaceOrganiser";
+    readonly "793": "ChalkboardList";
+    readonly "794": "ExportVehicle";
+    readonly "795": "Train";
+    readonly "796": "HeistDiamond";
+    readonly "797": "HeistDoomsday";
+    readonly "798": "HeistIsland";
+    readonly "799": "Slamvan2";
+    readonly "8": "Radius";
+    readonly "80": "JewelryHeist";
+    readonly "800": "Crusader";
+    readonly "801": "ConstructionOutfit";
+    readonly "802": "OverlayJammed";
+    readonly "803": "HeistIslandUnavailable";
+    readonly "804": "HeistDiamondUnavailable";
+    readonly "805": "HeistDoomsdayUnavailable";
+    readonly "806": "Placeholder7";
+    readonly "807": "Placeholder8";
+    readonly "808": "Placeholder9";
+    readonly "809": "FeaturedSeries";
+    readonly "810": "VehicleForSale";
+    readonly "811": "VanKeys";
+    readonly "812": "SuvService";
+    readonly "813": "SecurityContract";
+    readonly "814": "Safe";
+    readonly "815": "PedR";
+    readonly "816": "PedE";
+    readonly "817": "Payphone";
+    readonly "818": "Patriot3";
+    readonly "819": "MusicStudio";
+    readonly "82": "DragRaceFinish";
+    readonly "820": "Jubilee";
+    readonly "821": "Granger2";
+    readonly "822": "ExplosiveCharge";
+    readonly "823": "Deity";
+    readonly "824": "DChampion";
+    readonly "825": "Buffalo4";
+    readonly "826": "Agency";
+    readonly "84": "Rampage";
+    readonly "85": "VinewoodTours";
+    readonly "86": "LamarFamily";
+    readonly "88": "FranklinFamily";
+    readonly "89": "ChineseStrand";
+    readonly "9": "RadiusOutline";
+    readonly "90": "FlightSchool";
+    readonly "91": "EyeSky";
+    readonly "92": "AirHockey";
+    readonly "93": "Bar";
+    readonly "94": "BaseJump";
+    readonly "95": "Basketball";
+    readonly "96": "BiolabHeist";
+    readonly "99": "CabaretClub";
+    readonly Abigail: 400;
+    readonly AcsrRaceHotring: 611;
+    readonly AcsrRaceTarget: 610;
+    readonly AcsrWp1: 612;
+    readonly AcsrWp2: 613;
+    readonly Activities: 37;
+    readonly Adversary: 491;
+    readonly Adversary10: 518;
+    readonly Adversary12: 519;
+    readonly Adversary16: 520;
+    readonly Adversary4: 516;
+    readonly Adversary8: 517;
+    readonly AdversaryBunker: 565;
+    readonly AdversaryFeatured: 685;
+    readonly Agatha: 678;
+    readonly Agency: 826;
+    readonly AI: 270;
+    readonly Aim: 390;
+    readonly AirHockey: 92;
+    readonly Airport: 138;
+    readonly Altruist: 269;
+    readonly AP: 670;
+    readonly Arcade: 740;
+    readonly Area: 4;
+    readonly AreaOutline: 482;
+    readonly ArenaBruiser: 658;
+    readonly ArenaBrutus: 659;
+    readonly ArenaCerberus: 660;
+    readonly ArenaDeathbike: 661;
+    readonly ArenaDominator: 662;
+    readonly ArenaImpaler: 663;
+    readonly ArenaImperator: 664;
+    readonly ArenaIssi: 665;
+    readonly ArenaPremium: 642;
+    readonly ArenaRCCar: 646;
+    readonly ArenaRCWorkshop: 647;
+    readonly ArenaSasquatch: 666;
+    readonly ArenaScarab: 667;
+    readonly ArenaSeries: 641;
+    readonly ArenaSlamvan: 668;
+    readonly ArenaTrapBomb: 654;
+    readonly ArenaTrapBrd: 656;
+    readonly ArenaTrapFire: 648;
+    readonly ArenaTrapFlip: 649;
+    readonly ArenaTrapMine: 653;
+    readonly ArenaTrapPit: 652;
+    readonly ArenaTrapSbrd: 657;
+    readonly ArenaTrapSea: 650;
+    readonly ArenaTrapTurn: 651;
+    readonly ArenaTrapWall: 655;
+    readonly ArenaTurret: 645;
+    readonly ArenaWorkshop: 643;
+    readonly ArenaZr: 669;
+    readonly ArmenianFamily: 76;
+    readonly ArmsDealing: 147;
+    readonly ArmsDealingAir: 251;
+    readonly ArmWrestling: 311;
+    readonly AssassinsMark: 62;
+    readonly AssaultPackage: 457;
+    readonly AutoShopProperty: 779;
+    readonly BandStrand: 292;
+    readonly Bar: 93;
+    readonly Barber: 71;
+    readonly Barry: 381;
+    readonly BaseJump: 94;
+    readonly Basketball: 95;
+    readonly BatAssassinate: 630;
+    readonly BatCargo: 615;
+    readonly BatCashReg: 628;
+    readonly BatClubProperty: 614;
+    readonly BatDrone: 627;
+    readonly BatHackGold: 618;
+    readonly BatHackJewel: 617;
+    readonly BatHackTarget: 620;
+    readonly BatKeypad: 619;
+    readonly BatPbus: 631;
+    readonly BatRivalClub: 626;
+    readonly BatTruck: 616;
+    readonly BatWp1: 632;
+    readonly BatWp2: 633;
+    readonly BatWp3: 634;
+    readonly BatWp4: 635;
+    readonly BatWp5: 636;
+    readonly BatWp6: 637;
+    readonly BatWp7: 640;
+    readonly Beast: 442;
+    readonly BellyOfTheBeast: 461;
+    readonly Bennys: 446;
+    readonly BikerCagedIn: 493;
+    readonly BikerClubhouse: 492;
+    readonly BikerJoust: 495;
+    readonly BikerTurfWar: 494;
+    readonly BiolabHeist: 96;
+    readonly Blimp: 401;
+    readonly Blimp2: 638;
+    readonly Boat: 410;
+    readonly Boilersuit: 366;
+    readonly BoltCutters: 761;
+    readonly BombA: 44;
+    readonly Boost: 354;
+    readonly BountyCollectibles: 789;
+    readonly BountyHit: 303;
+    readonly BountyHitInside: 418;
+    readonly Buffalo4: 825;
+    readonly Buggy1: 735;
+    readonly Buggy2: 736;
+    readonly Bugstar: 323;
+    readonly Bus: 513;
+    readonly Business: 374;
+    readonly BusinessForSale: 375;
+    readonly CabaretClub: 99;
+    readonly CableCar: 36;
+    readonly Camera: 184;
+    readonly Camera2: 744;
+    readonly CameraBadger: 192;
+    readonly CameraFacade: 193;
+    readonly CameraIfruit: 194;
+    readonly Capture1: 502;
+    readonly Capture10: 511;
+    readonly Capture2: 503;
+    readonly Capture3: 504;
+    readonly Capture4: 505;
+    readonly Capture5: 506;
+    readonly Capture6: 507;
+    readonly Capture7: 508;
+    readonly Capture8: 509;
+    readonly Capture9: 510;
+    readonly CaptureTheFlag: 408;
+    readonly CaptureTheFlagBase: 411;
+    readonly CaptureTheFlagBaseNoBag: 414;
+    readonly CaptureTheFlagOutline: 413;
+    readonly CaptureTheUSAFlag: 419;
+    readonly CaptureTheUSAFlagOutline: 420;
+    readonly Cargobob: 481;
+    readonly CarMeet: 777;
+    readonly CarMeetOrganiser: 787;
+    readonly CarModShop: 72;
+    readonly CarRobberyBoard: 783;
+    readonly CarRobberyPrep: 784;
+    readonly CarTestArea: 778;
+    readonly CarWash: 100;
+    readonly CashCops: 278;
+    readonly CashLost: 276;
+    readonly CashPickup: 272;
+    readonly CashVagos: 277;
+    readonly Casino: 679;
+    readonly CasinoChips: 683;
+    readonly CasinoConcierge: 682;
+    readonly CasinoHorseRacing: 684;
+    readonly CasinoTableGames: 680;
+    readonly CasinoWheel: 681;
+    readonly CCTV: 629;
+    readonly CelebrityTheft: 149;
+    readonly Centre: 5;
+    readonly CentreRed: 185;
+    readonly CentreStroke: 425;
+    readonly ChalkboardList: 793;
+    readonly ChineseStrand: 89;
+    readonly Chinook: 325;
+    readonly Chop: 273;
+    readonly Cinema: 135;
+    readonly Cletus: 384;
+    readonly ClothesStore: 73;
+    readonly ComedyClub: 102;
+    readonly ComicStore: 671;
+    readonly Completed: 367;
+    readonly CompoundGate: 770;
+    readonly ConstructionOutfit: 801;
+    readonly Contraband: 478;
+    readonly ControlTower: 767;
+    readonly CopCar: 672;
+    readonly CopPatrol: 56;
+    readonly CopPlayer: 57;
+    readonly CornerNumber1: 447;
+    readonly CornerNumber2: 448;
+    readonly CornerNumber3: 449;
+    readonly CornerNumber4: 450;
+    readonly CornerNumber5: 451;
+    readonly CornerNumber6: 452;
+    readonly CornerNumber7: 453;
+    readonly CornerNumber8: 454;
+    readonly Cpanel1: 730;
+    readonly Cpanel2: 731;
+    readonly Cpanel3: 732;
+    readonly Cpanel4: 733;
+    readonly CrateDrop: 306;
+    readonly CrateDropBackground: 391;
+    readonly Creator: 398;
+    readonly CreatorDirection: 399;
+    readonly CriminalCarsteal: 50;
+    readonly CriminalCarStealBikers: 290;
+    readonly CriminalCarStealCops: 289;
+    readonly CriminalCarStealVagos: 291;
+    readonly CriminalCuffKeys: 134;
+    readonly CriminalDrugs: 51;
+    readonly CriminalHoldups: 52;
+    readonly CriminalPlayer: 54;
+    readonly CriminalSavedVehicle: 139;
+    readonly CriminalWanted: 58;
+    readonly Crusader: 800;
+    readonly CustodyBikers: 237;
+    readonly CustodyDropOff: 285;
+    readonly CustodyVagos: 238;
+    readonly Darts: 103;
+    readonly DChampion: 824;
+    readonly Dead: 274;
+    readonly DeadDrop: 440;
+    readonly Deathmatch: 310;
+    readonly Deity: 823;
+    readonly Devin: 355;
+    readonly Dinghy: 404;
+    readonly Dinghy2: 754;
+    readonly Dock: 356;
+    readonly DockForSale: 371;
+    readonly DocksExport: 780;
+    readonly DocksHeist: 104;
+    readonly Dom: 382;
+    readonly DragRaceFinish: 82;
+    readonly Drill: 319;
+    readonly DrivingBikers: 230;
+    readonly DrivingCops: 231;
+    readonly DrivingVagos: 232;
+    readonly DroneControls: 741;
+    readonly DrugsPackage: 514;
+    readonly EdgeCrossTheLine: 444;
+    readonly EdgePointer: 443;
+    readonly Elevator: 63;
+    readonly EnemyHeliSpin: 353;
+    readonly Epsilon: 206;
+    readonly ExplosiveCharge: 822;
+    readonly ExportVehicle: 794;
+    readonly ExVech1: 528;
+    readonly ExVech2: 529;
+    readonly ExVech3: 530;
+    readonly ExVech4: 531;
+    readonly ExVech5: 532;
+    readonly ExVech6: 533;
+    readonly ExVech7: 534;
+    readonly EyeSky: 91;
+    readonly Fairground: 266;
+    readonly Fanatic: 405;
+    readonly FbiHeist: 105;
+    readonly FbiOfficersStrand: 106;
+    readonly FeaturedSeries: 809;
+    readonly FinaleBankHeist: 107;
+    readonly FinancierStrand: 108;
+    readonly FinancierStrandGrey: 207;
+    readonly FindersKeepers: 456;
+    readonly Firetruck: 321;
+    readonly FlightSchool: 90;
+    readonly FoldingWingJet: 758;
+    readonly FranklinA: 212;
+    readonly FranklinB: 213;
+    readonly FranklinC: 214;
+    readonly FranklinFamily: 88;
+    readonly FranklinFamilyBlue: 211;
+    readonly FranklinFamilyGrey: 210;
+    readonly Friend: 280;
+    readonly FriendCinema: 298;
+    readonly FriendComedyClub: 297;
+    readonly FriendDarts: 296;
+    readonly FriendGolf: 302;
+    readonly FriendLiveMusic: 301;
+    readonly FriendStripClub: 300;
+    readonly FriendTennis: 299;
+    readonly GangAttackPackage: 351;
+    readonly GangBike: 348;
+    readonly GangBikers: 130;
+    readonly GangBikersHighlight: 178;
+    readonly GangCops: 128;
+    readonly GangCopsHighlight: 233;
+    readonly GangCopsPartner: 171;
+    readonly GangHighlight: 268;
+    readonly GangMexicans: 129;
+    readonly GangMexicansHighlight: 177;
+    readonly GangVehicle: 225;
+    readonly GangVehicleBikers: 226;
+    readonly GangVehicleCops: 227;
+    readonly GangVehicleVagos: 228;
+    readonly Garage: 357;
+    readonly GarageForSale: 369;
+    readonly Garbage: 318;
+    readonly GasGrenade: 349;
+    readonly Gerald: 738;
+    readonly GetawayCar: 326;
+    readonly Golf: 109;
+    readonly GolfFlag: 358;
+    readonly Granger2: 821;
+    readonly GrCovertOps: 564;
+    readonly GreenAndFriendly: 395;
+    readonly GreenAndNetPlayer1: 392;
+    readonly GreenAndNetPlayer2: 393;
+    readonly GreenAndNetPlayer3: 394;
+    readonly GrMocUpgrade: 566;
+    readonly GrWUpgrade: 567;
+    readonly GrWvm1: 558;
+    readonly GrWvm2: 559;
+    readonly GrWvm3: 560;
+    readonly GrWvm4: 561;
+    readonly GrWvm5: 562;
+    readonly GrWvm6: 563;
+    readonly Guncar: 229;
+    readonly GunShop: 110;
+    readonly HandcuffKeysBikers: 186;
+    readonly HandcuffKeysVagos: 187;
+    readonly HandcuffsClosedBikers: 188;
+    readonly HandcuffsClosedVagos: 189;
+    readonly Hangar: 359;
+    readonly HangarForSale: 372;
+    readonly Heist: 59;
+    readonly HeistDiamond: 796;
+    readonly HeistDiamondUnavailable: 804;
+    readonly HeistDoomsday: 797;
+    readonly HeistDoomsdayUnavailable: 805;
+    readonly HeistIsland: 798;
+    readonly HeistIslandUnavailable: 803;
+    readonly HeistPrep: 363;
+    readonly Helicopter: 64;
+    readonly Helipad: 360;
+    readonly HelipadForSale: 370;
+    readonly Higher: 0;
+    readonly HigherAI: 12;
+    readonly Hooker: 279;
+    readonly Horde: 305;
+    readonly Hospital: 61;
+    readonly HotProperty: 436;
+    readonly Hunting: 141;
+    readonly HuntTheBoss: 458;
+    readonly IllegalParking: 70;
+    readonly Incapacitated: 364;
+    readonly InfoIcon: 407;
+    readonly InternetCafe: 111;
+    readonly IslandHeistPrep: 765;
+    readonly IslandParty: 766;
+    readonly JerryCan: 361;
+    readonly JewelryHeist: 80;
+    readonly Josh: 385;
+    readonly Jubilee: 820;
+    readonly Juggernaut: 543;
+    readonly Junkyard: 527;
+    readonly KartModern: 748;
+    readonly KartRetro: 747;
+    readonly KeyCard: 763;
+    readonly KeyPad: 772;
+    readonly KingOfTheCastle: 438;
+    readonly KingOfTheHill: 674;
+    readonly KingOfTheHillTeams: 675;
+    readonly LamarFamily: 86;
+    readonly Laptop: 521;
+    readonly LastTeamStanding: 409;
+    readonly LesterFamily: 77;
+    readonly LevelInside: 417;
+    readonly Limo: 724;
+    readonly Lower: 1;
+    readonly LowerAI: 13;
+    readonly MartinMadrazzo: 352;
+    readonly Maryann: 383;
+    readonly Mask: 362;
+    readonly MichaelFamily: 78;
+    readonly MichaelFamilyExile: 112;
+    readonly MichaelTrevorFamily: 124;
+    readonly MilitaryQuad: 749;
+    readonly MilitaryTruck: 750;
+    readonly Minigun2: 322;
+    readonly MiniSub: 746;
+    readonly Minute: 386;
+    readonly Mission1: 294;
+    readonly Mission1to2: 312;
+    readonly Mission2: 295;
+    readonly Mission2to12: 283;
+    readonly Mission2to16: 284;
+    readonly Mission2to4: 281;
+    readonly Mission2to8: 282;
+    readonly MissionBikers1: 327;
+    readonly MissionBikers1to2: 328;
+    readonly MissionBikers2: 329;
+    readonly MissionBikers2to12: 332;
+    readonly MissionBikers2to16: 333;
+    readonly MissionBikers2to4: 330;
+    readonly MissionBikers2to8: 331;
+    readonly MissionCops1: 334;
+    readonly MissionCops1to2: 335;
+    readonly MissionCops2: 336;
+    readonly MissionCops2to12: 339;
+    readonly MissionCops2to16: 340;
+    readonly MissionCops2to4: 337;
+    readonly MissionCops2to8: 338;
+    readonly MissionVagos1: 341;
+    readonly MissionVagos1to2: 342;
+    readonly MissionVagos2: 343;
+    readonly MissionVagos2to12: 346;
+    readonly MissionVagos2to16: 347;
+    readonly MissionVagos2to4: 344;
+    readonly MissionVagos2to8: 345;
+    readonly Monroe: 265;
+    readonly MovieCollectibles: 790;
+    readonly MPCrew: 27;
+    readonly MPFriend: 148;
+    readonly MPFriendlies: 28;
+    readonly MPHeist: 428;
+    readonly MPLamar: 445;
+    readonly MPNoise: 161;
+    readonly MusicStudio: 819;
+    readonly MusicVenue: 136;
+    readonly NetPlayer1AndNetPlayer2: 396;
+    readonly NetPlayer1AndNetPlayer3: 397;
+    readonly NhpBag: 586;
+    readonly NhpBase: 590;
+    readonly NhpCCTV: 604;
+    readonly NhpChest: 587;
+    readonly NhpMgFirewall: 593;
+    readonly NhpMgMirRotate: 607;
+    readonly NhpMgMirStatic: 608;
+    readonly NhpMgNode: 594;
+    readonly NhpMgProxy: 609;
+    readonly NhpOrbit: 588;
+    readonly NhpOverlay: 591;
+    readonly NhpStarterpack: 605;
+    readonly NhpTurret: 592;
+    readonly NhpTurretConsole: 606;
+    readonly NhpVeh1: 589;
+    readonly NhpWp1: 595;
+    readonly NhpWp2: 596;
+    readonly NhpWp3: 597;
+    readonly NhpWp4: 598;
+    readonly NhpWp5: 599;
+    readonly NhpWp6: 600;
+    readonly NhpWp7: 601;
+    readonly NhpWp8: 602;
+    readonly NhpWp9: 603;
+    readonly NiceHouseHeist: 113;
+    readonly North: 6;
+    readonly ObjectiveBlue: 143;
+    readonly ObjectiveGreen: 144;
+    readonly ObjectiveRed: 145;
+    readonly ObjectiveYellow: 146;
+    readonly Office: 475;
+    readonly OfficeForSale: 476;
+    readonly OffRoadRacing: 127;
+    readonly Omega: 387;
+    readonly OnMission: 271;
+    readonly OnMissionCops: 286;
+    readonly OnMissionLost: 287;
+    readonly OnMissionVagos: 288;
+    readonly Oppressor2: 639;
+    readonly OverlayJammed: 802;
+    readonly Package: 501;
+    readonly Packer: 264;
+    readonly Painting: 776;
+    readonly Paparazzo: 389;
+    readonly Parachute: 377;
+    readonly Passive: 163;
+    readonly Password: 764;
+    readonly Patriot3: 818;
+    readonly PatrolBoat: 755;
+    readonly Payphone: 817;
+    readonly PedE: 816;
+    readonly PedR: 815;
+    readonly PennedIn: 441;
+    readonly PickupAccelerator: 483;
+    readonly PickupArmoured: 487;
+    readonly PickupBeast: 463;
+    readonly PickupBomb: 486;
+    readonly PickupDeadline: 522;
+    readonly PickupDetonator: 485;
+    readonly PickupDtbBlastDecrease: 623;
+    readonly PickupDtbBlastIncrease: 622;
+    readonly PickupDtbBombDecrease: 625;
+    readonly PickupDtbBombIncrease: 624;
+    readonly PickupDtbHealth: 621;
+    readonly PickupGhost: 484;
+    readonly PickupHidden: 472;
+    readonly PickupHomingRocket: 548;
+    readonly PickupJump: 515;
+    readonly PickupMachinegun: 549;
+    readonly PickupParachute: 550;
+    readonly PickupRandom: 465;
+    readonly PickupRepair: 544;
+    readonly PickupRocketBoost: 547;
+    readonly PickupSlowTime: 466;
+    readonly PickupSwap: 467;
+    readonly PickupThermal: 468;
+    readonly PickupTime10: 552;
+    readonly PickupTime15: 553;
+    readonly PickupTime20: 554;
+    readonly PickupTime30: 555;
+    readonly PickupTime5: 551;
+    readonly PickupWeed: 469;
+    readonly PickupZoned: 464;
+    readonly Placeholder6: 373;
+    readonly Placeholder7: 806;
+    readonly Placeholder8: 807;
+    readonly Placeholder9: 808;
+    readonly PlaneDrop: 307;
+    readonly PlanningLocations: 48;
+    readonly PlayerBoat: 427;
+    readonly PlayerGunCar: 426;
+    readonly PlayerHeli: 422;
+    readonly PlayerJet: 424;
+    readonly PlayerKing: 439;
+    readonly PlayerPlane: 423;
+    readonly PlayerStateArrested: 252;
+    readonly PlayerStateCustody: 253;
+    readonly PlayerStateDriving: 254;
+    readonly PlayerStateKeyholder: 255;
+    readonly PlayerStatePartner: 256;
+    readonly PointOfInterest: 162;
+    readonly Police: 41;
+    readonly PoliceChase: 42;
+    readonly PoliceHeli: 43;
+    readonly PoliceHeliSpin: 14;
+    readonly PolicePed: 2;
+    readonly PolicePlaneMove: 15;
+    readonly PoliceStation: 60;
+    readonly PoliceStationBlue: 137;
+    readonly PoliceStationDropoff: 526;
+    readonly Pool: 142;
+    readonly PowerSwitch: 769;
+    readonly PrizeCar: 781;
+    readonly ProductionCrack: 497;
+    readonly ProductionFakeId: 498;
+    readonly ProductionMeth: 499;
+    readonly ProductionMoney: 500;
+    readonly ProductionWeed: 496;
+    readonly Property: 267;
+    readonly PropertyBunker: 557;
+    readonly PropertyForSale: 350;
+    readonly PropertyTakeover: 176;
+    readonly PropertyTakeoverBikers: 181;
+    readonly PropertyTakeoverCops: 182;
+    readonly PropertyTakeoverVagos: 183;
+    readonly PursuitSeries: 786;
+    readonly Quad: 512;
+    readonly Race: 309;
+    readonly RaceAir: 314;
+    readonly RaceBike: 376;
+    readonly Raceflag: 38;
+    readonly RaceFoot: 379;
+    readonly RaceLand: 315;
+    readonly RaceOpenWheel: 726;
+    readonly RaceOrganiser: 792;
+    readonly RaceSea: 316;
+    readonly RaceStunt: 435;
+    readonly RaceTf: 571;
+    readonly RaceWars: 644;
+    readonly Radius: 8;
+    readonly RadiusOutline: 9;
+    readonly Rampage: 84;
+    readonly RandomCharacter: 66;
+    readonly RandomFemale: 114;
+    readonly RandomMale: 115;
+    readonly Rappel: 727;
+    readonly RappelGear: 762;
+    readonly RappelPoint: 771;
+    readonly RCTank: 742;
+    readonly RCTimeTrials: 673;
+    readonly RegPapers: 525;
+    readonly Repair: 402;
+    readonly RetroSportsCar: 756;
+    readonly Rockets: 368;
+    readonly Ron: 739;
+    readonly Roulette0: 722;
+    readonly Roulette00: 723;
+    readonly Roulette1: 686;
+    readonly Roulette10: 695;
+    readonly Roulette11: 696;
+    readonly Roulette12: 697;
+    readonly Roulette13: 698;
+    readonly Roulette14: 699;
+    readonly Roulette15: 700;
+    readonly Roulette16: 701;
+    readonly Roulette17: 702;
+    readonly Roulette18: 703;
+    readonly Roulette19: 704;
+    readonly Roulette2: 687;
+    readonly Roulette20: 705;
+    readonly Roulette21: 706;
+    readonly Roulette22: 707;
+    readonly Roulette23: 708;
+    readonly Roulette24: 709;
+    readonly Roulette25: 710;
+    readonly Roulette26: 711;
+    readonly Roulette27: 712;
+    readonly Roulette28: 713;
+    readonly Roulette29: 714;
+    readonly Roulette3: 688;
+    readonly Roulette30: 715;
+    readonly Roulette31: 716;
+    readonly Roulette32: 717;
+    readonly Roulette33: 718;
+    readonly Roulette34: 719;
+    readonly Roulette35: 720;
+    readonly Roulette36: 721;
+    readonly Roulette4: 689;
+    readonly Roulette5: 690;
+    readonly Roulette6: 691;
+    readonly Roulette7: 692;
+    readonly Roulette8: 693;
+    readonly Roulette9: 694;
+    readonly Rp: 416;
+    readonly Rucksack: 676;
+    readonly RuralBankHeist: 118;
+    readonly Safe: 814;
+    readonly Safehouse: 40;
+    readonly ScubaGear: 729;
+    readonly Seashark: 471;
+    readonly Seasparrow2: 753;
+    readonly SecurityContract: 813;
+    readonly SecurityVan: 67;
+    readonly SecuroServ: 788;
+    readonly ShieldBikers: 234;
+    readonly ShieldCops: 235;
+    readonly ShieldVagos: 236;
+    readonly ShippingContainer: 677;
+    readonly ShipWheel: 751;
+    readonly ShootingRange: 119;
+    readonly ShootingRangeGunShop: 313;
+    readonly Shrink: 205;
+    readonly Sightseer: 459;
+    readonly SimeonFamily: 293;
+    readonly Slamvan2: 799;
+    readonly SmCargo: 568;
+    readonly SmHangar: 569;
+    readonly SmWp1: 572;
+    readonly SmWp10: 581;
+    readonly SmWp11: 582;
+    readonly SmWp12: 583;
+    readonly SmWp13: 584;
+    readonly SmWp14: 585;
+    readonly SmWp2: 573;
+    readonly SmWp3: 574;
+    readonly SmWp4: 575;
+    readonly SmWp5: 576;
+    readonly SmWp6: 577;
+    readonly SmWp7: 578;
+    readonly SmWp8: 579;
+    readonly SmWp9: 580;
+    readonly Snitch: 47;
+    readonly SnitchRed: 133;
+    readonly SnowTruck: 734;
+    readonly SolomonStrand: 120;
+    readonly SpawnPointPickup: 365;
+    readonly Spikes: 320;
+    readonly SportsCar: 523;
+    readonly Squadee: 757;
+    readonly Stairs: 743;
+    readonly SteeringWheel: 545;
+    readonly Stinger: 263;
+    readonly StreetRaceSeries: 785;
+    readonly StripClub: 121;
+    readonly Stunt: 488;
+    readonly StuntPremium: 490;
+    readonly Sub: 308;
+    readonly Sub2: 760;
+    readonly SubControls: 773;
+    readonly Submarine: 324;
+    readonly SubMissile: 775;
+    readonly SubPeriscope: 774;
+    readonly Supplies: 556;
+    readonly SuvService: 812;
+    readonly SwapCar: 728;
+    readonly Tank: 421;
+    readonly TargetA: 535;
+    readonly TargetB: 536;
+    readonly TargetC: 537;
+    readonly TargetD: 538;
+    readonly TargetE: 539;
+    readonly TargetF: 540;
+    readonly TargetG: 541;
+    readonly TargetH: 542;
+    readonly Tattoo: 75;
+    readonly Taxi: 198;
+    readonly TeamDeathmatch: 378;
+    readonly Temp1: 429;
+    readonly Temp2: 430;
+    readonly Temp3: 431;
+    readonly Temp4: 432;
+    readonly Temp5: 433;
+    readonly Temp6: 434;
+    readonly Tennis: 122;
+    readonly TerritoryLocked: 275;
+    readonly TestCar: 782;
+    readonly Testosterone: 403;
+    readonly TfCheckpoint: 570;
+    readonly Tonya: 388;
+    readonly Tow: 317;
+    readonly TowTruck: 68;
+    readonly Trailer: 479;
+    readonly TrailerRamp: 791;
+    readonly Train: 795;
+    readonly TrevorFamily: 79;
+    readonly TrevorFamilyExile: 123;
+    readonly TrevorFamilyGrey: 208;
+    readonly TrevorFamilyRed: 209;
+    readonly Triathlon: 126;
+    readonly TriathlonCycling: 179;
+    readonly TriathlonSwimming: 180;
+    readonly Trophy: 546;
+    readonly Truck: 477;
+    readonly TurretedLimo: 460;
+    readonly UFO: 752;
+    readonly UgcMission: 304;
+    readonly UnderwaterGate: 768;
+    readonly UrbanWarfareVersus: 437;
+    readonly UsingMenu: 164;
+    readonly Valkyrie2: 759;
+    readonly VanKeys: 811;
+    readonly VehicleDeathmatch: 380;
+    readonly VehicleForSale: 810;
+    readonly VinewoodTours: 85;
+    readonly VIP: 480;
+    readonly WantedRadius: 3;
+    readonly Warehouse: 473;
+    readonly WarehouseForSale: 474;
+    readonly WarehouseVehicle: 524;
+    readonly Waypoint: 7;
+    readonly WeaponAlien: 725;
+    readonly WeaponArmour: 175;
+    readonly WeaponAssaultRifle: 150;
+    readonly WeaponBat: 151;
+    readonly WeaponGrenade: 152;
+    readonly WeaponHealth: 153;
+    readonly WeaponHigher: 10;
+    readonly WeaponJerrycan: 415;
+    readonly WeaponKnife: 154;
+    readonly WeaponLives: 489;
+    readonly WeaponLower: 11;
+    readonly WeaponMinigun: 173;
+    readonly WeaponMolotov: 155;
+    readonly WeaponPistol: 156;
+    readonly WeaponRailgun: 470;
+    readonly WeaponRocket: 157;
+    readonly WeaponShotgun: 158;
+    readonly WeaponSmg: 159;
+    readonly WeaponSniper: 160;
+    readonly WeedStash: 140;
+    readonly Winky: 745;
+    readonly Yacht: 455;
+    readonly YachtLocation: 462;
+    readonly Yoga: 197;
+    readonly Zhaba: 737;
+    readonly Ztype: 262;
 };
 
 export const BlipType: {
-    readonly "1": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly Area: any;
-    readonly Cont: any;
-    readonly Cop: any;
-    readonly Destination: any;
-    readonly Gallery: any;
-    readonly Object: any;
-    readonly Ped: any;
-    readonly Pickup: any;
-    readonly PickupObject: any;
-    readonly PickupUnk: any;
-    readonly Radius: any;
-    readonly Vehicle: any;
+    readonly "1": "Vehicle";
+    readonly "11": "Area";
+    readonly "12": "Gallery";
+    readonly "13": "PickupObject";
+    readonly "2": "Ped";
+    readonly "3": "Object";
+    readonly "4": "Destination";
+    readonly "5": "Cont";
+    readonly "6": "PickupUnk";
+    readonly "7": "Radius";
+    readonly "8": "Pickup";
+    readonly "9": "Cop";
+    readonly Area: 11;
+    readonly Cont: 5;
+    readonly Cop: 9;
+    readonly Destination: 4;
+    readonly Gallery: 12;
+    readonly Object: 3;
+    readonly Ped: 2;
+    readonly Pickup: 8;
+    readonly PickupObject: 13;
+    readonly PickupUnk: 6;
+    readonly Radius: 7;
+    readonly Vehicle: 1;
 };
 
 export const BodyPart: {
-    readonly "-1": any;
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "18": any;
-    readonly "19": any;
-    readonly "2": any;
-    readonly "20": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly Chest: any;
-    readonly Head: any;
-    readonly LeftElbow: any;
-    readonly LeftFoot: any;
-    readonly LeftHip: any;
-    readonly LeftLeg: any;
-    readonly LeftShoulder: any;
-    readonly LeftUpperArm: any;
-    readonly LeftWrist: any;
-    readonly LowerTorso: any;
-    readonly Neck: any;
-    readonly Pelvis: any;
-    readonly RightElbow: any;
-    readonly RightFoot: any;
-    readonly RightHip: any;
-    readonly RightLeg: any;
-    readonly RightShoulder: any;
-    readonly RightUpperArm: any;
-    readonly RightWrist: any;
-    readonly UnderNeck: any;
-    readonly Unknown: any;
-    readonly UpperTorso: any;
+    readonly "-1": "Unknown";
+    readonly "0": "Pelvis";
+    readonly "1": "LeftHip";
+    readonly "10": "UnderNeck";
+    readonly "11": "LeftShoulder";
+    readonly "12": "LeftUpperArm";
+    readonly "13": "LeftElbow";
+    readonly "14": "LeftWrist";
+    readonly "15": "RightShoulder";
+    readonly "16": "RightUpperArm";
+    readonly "17": "RightElbow";
+    readonly "18": "RightWrist";
+    readonly "19": "Neck";
+    readonly "2": "LeftLeg";
+    readonly "20": "Head";
+    readonly "3": "LeftFoot";
+    readonly "4": "RightHip";
+    readonly "5": "RightLeg";
+    readonly "6": "RightFoot";
+    readonly "7": "LowerTorso";
+    readonly "8": "UpperTorso";
+    readonly "9": "Chest";
+    readonly Chest: 9;
+    readonly Head: 20;
+    readonly LeftElbow: 13;
+    readonly LeftFoot: 3;
+    readonly LeftHip: 1;
+    readonly LeftLeg: 2;
+    readonly LeftShoulder: 11;
+    readonly LeftUpperArm: 12;
+    readonly LeftWrist: 14;
+    readonly LowerTorso: 7;
+    readonly Neck: 19;
+    readonly Pelvis: 0;
+    readonly RightElbow: 17;
+    readonly RightFoot: 6;
+    readonly RightHip: 4;
+    readonly RightLeg: 5;
+    readonly RightShoulder: 15;
+    readonly RightUpperArm: 16;
+    readonly RightWrist: 18;
+    readonly UnderNeck: 10;
+    readonly Unknown: -1;
+    readonly UpperTorso: 8;
 };
 
 export class Checkpoint {
@@ -2649,7 +2731,7 @@ export class Checkpoint {
     readonly colshapeType: number;
     /** Removes the key: true, and metaChange fires with the value undefined; false when it was not there. */
     deleteMeta(key: string): boolean;
-    /** Deletes the key here and on every client. Fires `streamSyncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. */
+    /** Deletes the key here and on clients receiving this checkpoint. Fires `streamSyncedMetaChange` with `undefined` and returns `true`. Returns `false` if absent. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Removes the key here and on the clients that have it: true, and syncedMetaChange fires with the value undefined; false when it was not there. */
     deleteSyncedMeta(key: string): boolean;
@@ -2658,17 +2740,17 @@ export class Checkpoint {
     /** Players in this dimension enter it and see it, 0 by default (one in a negative dimension also enters a checkpoint in dimension 0); -2147483648 works in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomCheckpointMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomCheckpointMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setStreamSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K>;
     /** The keys setStreamSyncedMeta stored. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -2679,9 +2761,9 @@ export class Checkpoint {
     hasSyncedMeta(key: string): boolean;
     /** Height in metres above pos.z, 1 by default; NaN is 0. */
     height: number;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -2707,14 +2789,14 @@ export class Checkpoint {
     /** Radius in metres, 2 by default: a player within it on x and y, between pos.z and pos.z + height, is inside; clients draw it 2 × radius wide. NaN is 0. */
     radius: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomCheckpointMeta, any>): void;
-    /** Sends data to all clients, including later arrivals, regardless of distance and dimension. A change fires `streamSyncedMetaChange`. Keys outside 1–256 UTF-8 bytes and unsupported values throw `TypeError`. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomCheckpointStreamSyncedMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomCheckpointMeta>): void;
+    /** A spawned player receives this data while the server shows the checkpoint in their dimension and streaming range. Leaving clears the data and returning restores current values. A change fires `streamSyncedMetaChange`. Keys outside 1–256 UTF-8 bytes and unsupported values throw `TypeError`. */
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomCheckpointStreamSyncedMeta>): void;
+    /** Sends each key to all players, including late joiners. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Distance in metres within which clients draw it; 0 (the default) draws it at any distance. Set at creation only; entering does not depend on it. */
     readonly streamingDistance: number;
     /** BaseObjectType.Checkpoint (8); the GTA checkpoint type is checkpointType. */
@@ -2726,92 +2808,92 @@ export class Checkpoint {
 }
 
 export const CheckpointType: {
-    readonly Checkerboard: any;
-    readonly CycleArrow: any;
-    readonly Cylinder: any;
-    readonly Cylinder1: any;
-    readonly Cylinder2: any;
-    readonly Cylinder3: any;
-    readonly Cylinder4: any;
-    readonly Cylinder5: any;
-    readonly CylinderCheckerboard: any;
-    readonly CylinderCheckerboard2: any;
-    readonly CylinderCheckerboard3: any;
-    readonly CylinderCheckerboard4: any;
-    readonly CylinderCheckerboard5: any;
-    readonly CylinderCycleArrow: any;
-    readonly CylinderCycleArrow2: any;
-    readonly CylinderCycleArrow3: any;
-    readonly CylinderCycleArrow4: any;
-    readonly CylinderCycleArrow5: any;
-    readonly CylinderDoubleArrow: any;
-    readonly CylinderDoubleArrow2: any;
-    readonly CylinderDoubleArrow3: any;
-    readonly CylinderDoubleArrow4: any;
-    readonly CylinderDoubleArrow5: any;
-    readonly CylinderSingleArrow: any;
-    readonly CylinderSingleArrow2: any;
-    readonly CylinderSingleArrow3: any;
-    readonly CylinderSingleArrow4: any;
-    readonly CylinderSingleArrow5: any;
-    readonly CylinderTripleArrow: any;
-    readonly CylinderTripleArrow2: any;
-    readonly CylinderTripleArrow3: any;
-    readonly CylinderTripleArrow4: any;
-    readonly CylinderTripleArrow5: any;
-    readonly CylinderWrench: any;
-    readonly CylinderWrench2: any;
-    readonly DoubleArrow: any;
-    readonly Empty: any;
-    readonly Empty2: any;
-    readonly Empty3: any;
-    readonly Empty4: any;
-    readonly Empty5: any;
-    readonly Empty6: any;
-    readonly Ring: any;
-    readonly RingBicycle: any;
-    readonly RingBike: any;
-    readonly RingBoat: any;
-    readonly RingCar: any;
-    readonly RingCheckerboard: any;
-    readonly RingChopper: any;
-    readonly RingCycleArrow: any;
-    readonly RingDollar: any;
-    readonly RingDoubleArrow: any;
-    readonly RingJetpack: any;
-    readonly RingParachute: any;
-    readonly RingPlane: any;
-    readonly RingPlaneDown: any;
-    readonly RingPlaneLeft: any;
-    readonly RingPlaneRight: any;
-    readonly RingPlaneUp: any;
-    readonly RingQuestionMark: any;
-    readonly RingSingleArrow: any;
-    readonly RingTripleArrow: any;
-    readonly RingTruck: any;
-    readonly RingWhirl: any;
-    readonly RingWolf: any;
-    readonly SingleArrow: any;
-    readonly TripleArrow: any;
+    readonly Checkerboard: 21;
+    readonly CycleArrow: 20;
+    readonly Cylinder: 44;
+    readonly Cylinder1: 45;
+    readonly Cylinder2: 46;
+    readonly Cylinder3: 47;
+    readonly Cylinder4: 48;
+    readonly Cylinder5: 49;
+    readonly CylinderCheckerboard: 4;
+    readonly CylinderCheckerboard2: 10;
+    readonly CylinderCheckerboard3: 26;
+    readonly CylinderCheckerboard4: 31;
+    readonly CylinderCheckerboard5: 36;
+    readonly CylinderCycleArrow: 3;
+    readonly CylinderCycleArrow2: 9;
+    readonly CylinderCycleArrow3: 25;
+    readonly CylinderCycleArrow4: 30;
+    readonly CylinderCycleArrow5: 35;
+    readonly CylinderDoubleArrow: 1;
+    readonly CylinderDoubleArrow2: 7;
+    readonly CylinderDoubleArrow3: 23;
+    readonly CylinderDoubleArrow4: 28;
+    readonly CylinderDoubleArrow5: 33;
+    readonly CylinderSingleArrow: 0;
+    readonly CylinderSingleArrow2: 6;
+    readonly CylinderSingleArrow3: 22;
+    readonly CylinderSingleArrow4: 27;
+    readonly CylinderSingleArrow5: 32;
+    readonly CylinderTripleArrow: 2;
+    readonly CylinderTripleArrow2: 8;
+    readonly CylinderTripleArrow3: 24;
+    readonly CylinderTripleArrow4: 29;
+    readonly CylinderTripleArrow5: 34;
+    readonly CylinderWrench: 5;
+    readonly CylinderWrench2: 11;
+    readonly DoubleArrow: 18;
+    readonly Empty: 41;
+    readonly Empty2: 43;
+    readonly Empty3: 50;
+    readonly Empty4: 51;
+    readonly Empty5: 52;
+    readonly Empty6: 53;
+    readonly Ring: 42;
+    readonly RingBicycle: 62;
+    readonly RingBike: 61;
+    readonly RingBoat: 59;
+    readonly RingCar: 60;
+    readonly RingCheckerboard: 16;
+    readonly RingChopper: 58;
+    readonly RingCycleArrow: 15;
+    readonly RingDollar: 54;
+    readonly RingDoubleArrow: 13;
+    readonly RingJetpack: 65;
+    readonly RingParachute: 64;
+    readonly RingPlane: 57;
+    readonly RingPlaneDown: 40;
+    readonly RingPlaneLeft: 38;
+    readonly RingPlaneRight: 39;
+    readonly RingPlaneUp: 37;
+    readonly RingQuestionMark: 56;
+    readonly RingSingleArrow: 12;
+    readonly RingTripleArrow: 14;
+    readonly RingTruck: 63;
+    readonly RingWhirl: 66;
+    readonly RingWolf: 55;
+    readonly SingleArrow: 17;
+    readonly TripleArrow: 19;
 };
 
 export const CloudAuthResult: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly NoBenefit: any;
-    readonly Success: any;
-    readonly VerifyFailed: any;
+    readonly "0": "Success";
+    readonly "1": "NoBenefit";
+    readonly "2": "VerifyFailed";
+    readonly NoBenefit: 1;
+    readonly Success: 0;
+    readonly VerifyFailed: 2;
 };
 
 export const ColShapeType: {
-    readonly CheckpointCylinder: any;
-    readonly Circle: any;
-    readonly Cuboid: any;
-    readonly Cylinder: any;
-    readonly Polygon: any;
-    readonly Rectangle: any;
-    readonly Sphere: any;
+    readonly CheckpointCylinder: 5;
+    readonly Circle: 2;
+    readonly Cuboid: 3;
+    readonly Cylinder: 1;
+    readonly Polygon: 6;
+    readonly Rectangle: 4;
+    readonly Sphere: 0;
 };
 
 export class Colshape {
@@ -2834,13 +2916,13 @@ export class Colshape {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -2849,9 +2931,9 @@ export class Colshape {
     hasSyncedMeta(key: string): boolean;
     /** A cylinder's height; undefined for every other kind. */
     height: number | undefined;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -2879,11 +2961,11 @@ export class Colshape {
     /** The radius of a sphere, cylinder or circle; undefined for every other kind. */
     radius: number | undefined;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -2910,13 +2992,13 @@ export class ColshapeBox {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -2926,9 +3008,9 @@ export class ColshapeBox {
     /** height is undefined for a box. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -2957,11 +3039,11 @@ export class ColshapeBox {
     get radius(): undefined;
     set radius(value: number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -2988,13 +3070,13 @@ export class ColshapeCircle {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3004,9 +3086,9 @@ export class ColshapeCircle {
     /** height is undefined for a circle. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3034,11 +3116,11 @@ export class ColshapeCircle {
     /** Radius of the circle in metres, 2 by default; only x and y count. Assigning re-sends the colshape; NaN is 0. */
     radius: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3065,13 +3147,13 @@ export class ColshapeCuboid {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3081,9 +3163,9 @@ export class ColshapeCuboid {
     /** height is undefined for a cuboid. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3112,11 +3194,11 @@ export class ColshapeCuboid {
     get radius(): undefined;
     set radius(value: number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3143,13 +3225,13 @@ export class ColshapeCylinder {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3158,9 +3240,9 @@ export class ColshapeCylinder {
     hasSyncedMeta(key: string): boolean;
     /** Height in metres above pos.z: the cylinder reaches from z to z + height; 2 by default. Assigning re-sends the colshape; NaN is 0. */
     height: number;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3188,11 +3270,11 @@ export class ColshapeCylinder {
     /** Radius of the cylinder in metres, 2 by default. Assigning re-sends the colshape; NaN is 0. */
     radius: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3220,13 +3302,13 @@ export class ColshapePolygon {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3236,9 +3318,9 @@ export class ColshapePolygon {
     /** height is undefined for a polygon. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3265,11 +3347,11 @@ export class ColshapePolygon {
     get radius(): undefined;
     set radius(value: number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3296,13 +3378,13 @@ export class ColshapeRectangle {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3312,9 +3394,9 @@ export class ColshapeRectangle {
     /** height is undefined for a rectangle. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3343,11 +3425,11 @@ export class ColshapeRectangle {
     get radius(): undefined;
     set radius(value: number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3374,13 +3456,13 @@ export class ColshapeSphere {
     /** Entities in this dimension trigger it, 0 by default (one in a negative dimension also triggers a colshape in dimension 0); -2147483648 makes it react in every dimension. Assigning truncates to an integer (NaN is 0). */
     dimension: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomColshapeMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -3390,9 +3472,9 @@ export class ColshapeSphere {
     /** height is undefined for a sphere. Assigning does not change its geometry. */
     get height(): undefined;
     set height(value: number);
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
-    /** Whether the entity, or the entity with this id, is inside: what the entityEnterColshape and entityLeaveColshape events delivered so far say, so the answer agrees with them. The server tests about every 150 ms, by the dimension rule and playersOnly. false for null, an entity no longer valid or one never reported. */
+    /** Checks the last enter or leave event for this entity or ID. The server checks dimension and `playersOnly` about every 150 ms. Returns false for invalid or unreported entities. */
     isEntityIn(entity: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | VirtualEntity | number | null): boolean;
     /** Whether its dimension is -2147483648 (every dimension). Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -3420,11 +3502,11 @@ export class ColshapeSphere {
     /** Radius of the sphere in metres, 2 by default. Assigning re-sends the colshape; NaN is 0. */
     radius: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomColshapeMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the colshape changes later: they make it anew and the server does not send it again. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomColshapeMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomColshapeMeta>): void;
+    /** Sends each key to all players, including late joiners. Moving the shape retains its data. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.Colshape (7); the shape is colshapeType. */
     readonly type: number;
     /** True until `destroy()` or the resource that created the object stops. */
@@ -3432,11 +3514,11 @@ export class ColshapeSphere {
 }
 
 export const ConnectDeniedReason: {
-    readonly DEBUG_NOT_ALLOWED: any;
-    readonly WRONG_BRANCH: any;
-    readonly WRONG_CDN_URL: any;
-    readonly WRONG_PASSWORD: any;
-    readonly WRONG_VERSION: any;
+    readonly DEBUG_NOT_ALLOWED: 2;
+    readonly WRONG_BRANCH: 1;
+    readonly WRONG_CDN_URL: 4;
+    readonly WRONG_PASSWORD: 3;
+    readonly WRONG_VERSION: 0;
 };
 
 export class ConnectionInfo {
@@ -3506,18 +3588,18 @@ export class Entity {
     readonly attached: boolean | Vehicle | null;
     /** The parent attachTo attached it to, of any kind, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). On a blip it is the entity the blip follows, assignable there. */
     readonly attachedTo: Player | Vehicle | Ped | Object | VirtualEntity | null;
-    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
+    /** Use degrees with an optional offset in metres. The seven-argument form uses radians, inverted fixed rotation, ownBone 0 and entityBone 0 for players or peds. Invalid targets, bone names and native vehicle or ped parents throw. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `streamSyncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `syncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
@@ -3528,23 +3610,23 @@ export class Entity {
     /** Whether it is frozen in place, by the server's record (false by default). Assigning sends it to the clients that have it; freezing a ped or object also takes its owner away. */
     frozen: boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setStreamSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -3559,7 +3641,7 @@ export class Entity {
     hasSyncedMeta(key: string): boolean;
     /** Another name of hasSyncedMeta: the same function. */
     hasSyncedMetaData(key: string): boolean;
-    /** Its id within its kind: the network id of a player or old-path entity (a removed one's id is reused), the script id of a native vehicle or NPC (from 65536); blips, markers, colshapes, checkpoints and text labels share one counter, voice channels have their own. Ids of different kinds can be equal. */
+    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
@@ -3568,31 +3650,31 @@ export class Entity {
     set model(value: number | string);
     /** On a vehicle, ped or object: true while a script keeps its owner from changing (setNetOwner or resetNetOwner with disableMigration), by the server's record. On a player it means something else and is assignable: the server never makes that player an owner. */
     readonly netOwnershipDisabled: boolean;
-    /** Its position. Assigning moves it: a player or old-path entity throws a TypeError for a non-finite component and a RangeError for one beyond 100000 m; a native vehicle is teleported through its owner; a blip, marker or colshape moves at once (non-finite components become 0). A native NPC's cannot be assigned. */
+    /** Moves native entities through their owner. Players and legacy entities reject non-finite values (`TypeError`) and coordinates beyond ±100000 m (`RangeError`). Blips, markers and colshapes move immediately and treat non-finite values as zero. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
-    /** Takes its owner away: without disableMigration the ordinary hand-overs give it to a player again, with it the server alone places it. Old-path entities return nothing and read netOwner as null at once (a removed one is ignored); native ones resolve to the outcome. A player (GTA keeps his ped with his own client) and a virtual entity have no owner on the server: nothing is sent. */
+    /** Clears ownership. Migration can assign a new owner unless `disableMigration` is true. Legacy entities clear `netOwner` immediately. Native entities return a promise. Players and virtual entities ignore this call. */
     resetNetOwner(disableMigration?: boolean): void | Promise<NativeEntityControlOutcome>;
     /** Its rotation in radians (a marker's and a virtual entity's stay in degrees). Assigning: an old-path entity turns on the server and its clients (non-finite components become 0, the server ignores a component beyond 36000); a player turns to z; a marker takes it at once. A native vehicle's cannot be assigned. */
     get rot(): Vector3;
     set rot(value: Vector3Like);
-    /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
-    /** Asks the server to make the player its owner; with disableMigration it then stays with that player. An old-path entity returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). A native one resolves to the outcome. A player and a virtual entity have no owner on the server: nothing is sent. An invalid player throws a TypeError. */
+    /** Sets server-only data by key or object. Fires `metaChange` when `Object.is` reports a change. Keys become strings. Plain objects, arrays, vectors and colours are copied. Entities and functions keep their identity. */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomEntityMeta>): void;
+    /** Requests ownership, optionally blocking migration. Watch `netOwnerChange` for legacy entities or await the native result. Players and virtual entities ignore ownership changes. An invalid player throws `TypeError`. */
     setNetOwner(player: Player, disableMigration?: boolean): void | Promise<NativeEntityControlOutcome>;
     /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomEntitySyncedMeta>): void;
     /** Whether clients may have it at all (true by default). Assigning false takes it from every client and takes away its owner (a vehicle's occupants are put out); true lets clients in range get it again. A virtual entity's cannot be assigned. */
     streamed: boolean;
     /** Metres within which clients get it; 0 (the default) is the server's distance. Assigning is clamped to 0..20000 with the fraction dropped (a native one goes through setStreamingDistance); a virtual entity's and a checkpoint's cannot be assigned. */
@@ -3757,46 +3839,46 @@ export const Event: {
 };
 
 export const ExplosionType: {
-    readonly Barrel: any;
-    readonly Bike: any;
-    readonly Blimp: any;
-    readonly Boat: any;
-    readonly Bullet: any;
-    readonly BzGas: any;
-    readonly Car: any;
-    readonly DirFlame: any;
-    readonly DirFlameExplode: any;
-    readonly DirGasCanister: any;
-    readonly DirSteam: any;
-    readonly DirWaterHydrant: any;
-    readonly Extinguisher: any;
-    readonly Firework: any;
-    readonly Flare: any;
-    readonly GasCanister: any;
-    readonly GasTank: any;
-    readonly Grenade: any;
-    readonly GrenadeLauncher: any;
-    readonly HiOctane: any;
-    readonly Molotov: any;
-    readonly PetrolPump: any;
-    readonly Plane: any;
-    readonly PlaneRocket: any;
-    readonly ProgrammableAr: any;
-    readonly Propane: any;
-    readonly ProxMine: any;
-    readonly Rocket: any;
-    readonly ShipDestroy: any;
-    readonly SmokeGrenade: any;
-    readonly SmokeGrenadeLauncher: any;
-    readonly Snowball: any;
-    readonly StickyBomb: any;
-    readonly Tanker: any;
-    readonly TankShell: any;
-    readonly Train: any;
-    readonly Truck: any;
-    readonly Unknown: any;
-    readonly ValkyrieCannon: any;
-    readonly VehicleBullet: any;
+    readonly Barrel: 27;
+    readonly Bike: 10;
+    readonly Blimp: 29;
+    readonly Boat: 15;
+    readonly Bullet: 18;
+    readonly BzGas: 21;
+    readonly Car: 7;
+    readonly DirFlame: 12;
+    readonly DirFlameExplode: 30;
+    readonly DirGasCanister: 14;
+    readonly DirSteam: 11;
+    readonly DirWaterHydrant: 13;
+    readonly Extinguisher: 24;
+    readonly Firework: 35;
+    readonly Flare: 22;
+    readonly GasCanister: 23;
+    readonly GasTank: 34;
+    readonly Grenade: 0;
+    readonly GrenadeLauncher: 1;
+    readonly HiOctane: 6;
+    readonly Molotov: 3;
+    readonly PetrolPump: 9;
+    readonly Plane: 8;
+    readonly PlaneRocket: 32;
+    readonly ProgrammableAr: 25;
+    readonly Propane: 28;
+    readonly ProxMine: 37;
+    readonly Rocket: 4;
+    readonly ShipDestroy: 16;
+    readonly SmokeGrenade: 20;
+    readonly SmokeGrenadeLauncher: 19;
+    readonly Snowball: 36;
+    readonly StickyBomb: 2;
+    readonly Tanker: 31;
+    readonly TankShell: 5;
+    readonly Train: 26;
+    readonly Truck: 17;
+    readonly Unknown: -1;
+    readonly ValkyrieCannon: 38;
+    readonly VehicleBullet: 33;
 };
 
 export const File: {
@@ -3808,224 +3890,224 @@ export const File: {
 };
 
 export const FileEncoding: {
-    readonly Binary: any;
-    readonly Utf16: any;
-    readonly Utf8: any;
+    readonly Binary: "binary";
+    readonly Utf16: "utf-16";
+    readonly Utf8: "utf-8";
 };
 
 export const KeyCode: {
-    readonly "-": any;
-    readonly ",": any;
-    readonly ";": any;
-    readonly ".": any;
-    readonly "'": any;
-    readonly "[": any;
-    readonly "]": any;
-    readonly "/": any;
-    readonly "\\": any;
-    readonly "`": any;
-    readonly "=": any;
-    readonly "~": any;
-    readonly "1": any;
-    readonly "100": any;
-    readonly "101": any;
-    readonly "102": any;
-    readonly "103": any;
-    readonly "104": any;
-    readonly "105": any;
-    readonly "106": any;
-    readonly "107": any;
-    readonly "109": any;
-    readonly "110": any;
-    readonly "111": any;
-    readonly "112": any;
-    readonly "113": any;
-    readonly "114": any;
-    readonly "115": any;
-    readonly "116": any;
-    readonly "117": any;
-    readonly "118": any;
-    readonly "119": any;
-    readonly "12": any;
-    readonly "120": any;
-    readonly "121": any;
-    readonly "122": any;
-    readonly "123": any;
-    readonly "124": any;
-    readonly "125": any;
-    readonly "126": any;
-    readonly "127": any;
-    readonly "128": any;
-    readonly "129": any;
-    readonly "13": any;
-    readonly "130": any;
-    readonly "131": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "18": any;
-    readonly "186": any;
-    readonly "187": any;
-    readonly "188": any;
-    readonly "189": any;
-    readonly "190": any;
-    readonly "191": any;
-    readonly "192": any;
-    readonly "2": any;
-    readonly "20": any;
-    readonly "219": any;
-    readonly "220": any;
-    readonly "221": any;
-    readonly "222": any;
-    readonly "27": any;
-    readonly "32": any;
-    readonly "33": any;
-    readonly "34": any;
-    readonly "35": any;
-    readonly "36": any;
-    readonly "37": any;
-    readonly "38": any;
-    readonly "39": any;
-    readonly "4": any;
-    readonly "40": any;
-    readonly "45": any;
-    readonly "46": any;
-    readonly "48": any;
-    readonly "49": any;
-    readonly "50": any;
-    readonly "51": any;
-    readonly "52": any;
-    readonly "53": any;
-    readonly "54": any;
-    readonly "55": any;
-    readonly "56": any;
-    readonly "57": any;
-    readonly "65": any;
-    readonly "66": any;
-    readonly "67": any;
-    readonly "68": any;
-    readonly "69": any;
-    readonly "70": any;
-    readonly "71": any;
-    readonly "72": any;
-    readonly "73": any;
-    readonly "74": any;
-    readonly "75": any;
-    readonly "76": any;
-    readonly "77": any;
-    readonly "78": any;
-    readonly "79": any;
-    readonly "8": any;
-    readonly "80": any;
-    readonly "81": any;
-    readonly "82": any;
-    readonly "83": any;
-    readonly "84": any;
-    readonly "85": any;
-    readonly "86": any;
-    readonly "87": any;
-    readonly "88": any;
-    readonly "89": any;
-    readonly "9": any;
-    readonly "90": any;
-    readonly "96": any;
-    readonly "97": any;
-    readonly "98": any;
-    readonly "99": any;
-    readonly A: any;
-    readonly Alt: any;
-    readonly B: any;
-    readonly Backspace: any;
-    readonly C: any;
-    readonly CapsLock: any;
-    readonly Clear: any;
-    readonly Ctrl: any;
-    readonly D: any;
-    readonly Delete: any;
-    readonly Down: any;
-    readonly E: any;
-    readonly End: any;
-    readonly Enter: any;
-    readonly Escape: any;
-    readonly F: any;
-    readonly F1: any;
-    readonly F10: any;
-    readonly F11: any;
-    readonly F12: any;
-    readonly F13: any;
-    readonly F14: any;
-    readonly F15: any;
-    readonly F16: any;
-    readonly F17: any;
-    readonly F18: any;
-    readonly F19: any;
-    readonly F2: any;
-    readonly F20: any;
-    readonly F3: any;
-    readonly F4: any;
-    readonly F5: any;
-    readonly F6: any;
-    readonly F7: any;
-    readonly F8: any;
-    readonly F9: any;
-    readonly G: any;
-    readonly H: any;
-    readonly Home: any;
-    readonly I: any;
-    readonly Insert: any;
-    readonly J: any;
-    readonly K: any;
-    readonly Key0: any;
-    readonly Key1: any;
-    readonly Key2: any;
-    readonly Key3: any;
-    readonly Key4: any;
-    readonly Key5: any;
-    readonly Key6: any;
-    readonly Key7: any;
-    readonly Key8: any;
-    readonly Key9: any;
-    readonly KpAdd: any;
-    readonly KpDecimal: any;
-    readonly KpDivide: any;
-    readonly KpMultiply: any;
-    readonly KpSubtract: any;
-    readonly L: any;
-    readonly Left: any;
-    readonly M: any;
-    readonly MouseLeft: any;
-    readonly MouseMiddle: any;
-    readonly MouseRight: any;
-    readonly N: any;
-    readonly Numpad0: any;
-    readonly Numpad1: any;
-    readonly Numpad2: any;
-    readonly Numpad3: any;
-    readonly Numpad4: any;
-    readonly Numpad5: any;
-    readonly Numpad6: any;
-    readonly Numpad7: any;
-    readonly Numpad8: any;
-    readonly Numpad9: any;
-    readonly O: any;
-    readonly P: any;
-    readonly PageDown: any;
-    readonly PageUp: any;
-    readonly Q: any;
-    readonly R: any;
-    readonly Return: any;
-    readonly Right: any;
-    readonly S: any;
-    readonly Shift: any;
-    readonly Space: any;
-    readonly T: any;
-    readonly Tab: any;
-    readonly U: any;
-    readonly Up: any;
-    readonly V: any;
-    readonly W: any;
-    readonly X: any;
-    readonly Y: any;
-    readonly Z: any;
+    readonly "-": 189;
+    readonly ",": 188;
+    readonly ";": 186;
+    readonly ".": 190;
+    readonly "'": 222;
+    readonly "[": 219;
+    readonly "]": 221;
+    readonly "/": 191;
+    readonly "\\": 220;
+    readonly "`": 192;
+    readonly "=": 187;
+    readonly "~": 192;
+    readonly "1": "MouseLeft";
+    readonly "100": "Numpad4";
+    readonly "101": "Numpad5";
+    readonly "102": "Numpad6";
+    readonly "103": "Numpad7";
+    readonly "104": "Numpad8";
+    readonly "105": "Numpad9";
+    readonly "106": "KpMultiply";
+    readonly "107": "KpAdd";
+    readonly "109": "KpSubtract";
+    readonly "110": "KpDecimal";
+    readonly "111": "KpDivide";
+    readonly "112": "F1";
+    readonly "113": "F2";
+    readonly "114": "F3";
+    readonly "115": "F4";
+    readonly "116": "F5";
+    readonly "117": "F6";
+    readonly "118": "F7";
+    readonly "119": "F8";
+    readonly "12": "Clear";
+    readonly "120": "F9";
+    readonly "121": "F10";
+    readonly "122": "F11";
+    readonly "123": "F12";
+    readonly "124": "F13";
+    readonly "125": "F14";
+    readonly "126": "F15";
+    readonly "127": "F16";
+    readonly "128": "F17";
+    readonly "129": "F18";
+    readonly "13": "Return";
+    readonly "130": "F19";
+    readonly "131": "F20";
+    readonly "16": "Shift";
+    readonly "17": "Ctrl";
+    readonly "18": "Alt";
+    readonly "186": ";";
+    readonly "187": "=";
+    readonly "188": ",";
+    readonly "189": "-";
+    readonly "190": ".";
+    readonly "191": "/";
+    readonly "192": "~";
+    readonly "2": "MouseRight";
+    readonly "20": "CapsLock";
+    readonly "219": "[";
+    readonly "220": "\\";
+    readonly "221": "]";
+    readonly "222": "'";
+    readonly "27": "Escape";
+    readonly "32": "Space";
+    readonly "33": "PageUp";
+    readonly "34": "PageDown";
+    readonly "35": "End";
+    readonly "36": "Home";
+    readonly "37": "Left";
+    readonly "38": "Up";
+    readonly "39": "Right";
+    readonly "4": "MouseMiddle";
+    readonly "40": "Down";
+    readonly "45": "Insert";
+    readonly "46": "Delete";
+    readonly "48": "Key0";
+    readonly "49": "Key1";
+    readonly "50": "Key2";
+    readonly "51": "Key3";
+    readonly "52": "Key4";
+    readonly "53": "Key5";
+    readonly "54": "Key6";
+    readonly "55": "Key7";
+    readonly "56": "Key8";
+    readonly "57": "Key9";
+    readonly "65": "A";
+    readonly "66": "B";
+    readonly "67": "C";
+    readonly "68": "D";
+    readonly "69": "E";
+    readonly "70": "F";
+    readonly "71": "G";
+    readonly "72": "H";
+    readonly "73": "I";
+    readonly "74": "J";
+    readonly "75": "K";
+    readonly "76": "L";
+    readonly "77": "M";
+    readonly "78": "N";
+    readonly "79": "O";
+    readonly "8": "Backspace";
+    readonly "80": "P";
+    readonly "81": "Q";
+    readonly "82": "R";
+    readonly "83": "S";
+    readonly "84": "T";
+    readonly "85": "U";
+    readonly "86": "V";
+    readonly "87": "W";
+    readonly "88": "X";
+    readonly "89": "Y";
+    readonly "9": "Tab";
+    readonly "90": "Z";
+    readonly "96": "Numpad0";
+    readonly "97": "Numpad1";
+    readonly "98": "Numpad2";
+    readonly "99": "Numpad3";
+    readonly A: 65;
+    readonly Alt: 18;
+    readonly B: 66;
+    readonly Backspace: 8;
+    readonly C: 67;
+    readonly CapsLock: 20;
+    readonly Clear: 12;
+    readonly Ctrl: 17;
+    readonly D: 68;
+    readonly Delete: 46;
+    readonly Down: 40;
+    readonly E: 69;
+    readonly End: 35;
+    readonly Enter: 13;
+    readonly Escape: 27;
+    readonly F: 70;
+    readonly F1: 112;
+    readonly F10: 121;
+    readonly F11: 122;
+    readonly F12: 123;
+    readonly F13: 124;
+    readonly F14: 125;
+    readonly F15: 126;
+    readonly F16: 127;
+    readonly F17: 128;
+    readonly F18: 129;
+    readonly F19: 130;
+    readonly F2: 113;
+    readonly F20: 131;
+    readonly F3: 114;
+    readonly F4: 115;
+    readonly F5: 116;
+    readonly F6: 117;
+    readonly F7: 118;
+    readonly F8: 119;
+    readonly F9: 120;
+    readonly G: 71;
+    readonly H: 72;
+    readonly Home: 36;
+    readonly I: 73;
+    readonly Insert: 45;
+    readonly J: 74;
+    readonly K: 75;
+    readonly Key0: 48;
+    readonly Key1: 49;
+    readonly Key2: 50;
+    readonly Key3: 51;
+    readonly Key4: 52;
+    readonly Key5: 53;
+    readonly Key6: 54;
+    readonly Key7: 55;
+    readonly Key8: 56;
+    readonly Key9: 57;
+    readonly KpAdd: 107;
+    readonly KpDecimal: 110;
+    readonly KpDivide: 111;
+    readonly KpMultiply: 106;
+    readonly KpSubtract: 109;
+    readonly L: 76;
+    readonly Left: 37;
+    readonly M: 77;
+    readonly MouseLeft: 1;
+    readonly MouseMiddle: 4;
+    readonly MouseRight: 2;
+    readonly N: 78;
+    readonly Numpad0: 96;
+    readonly Numpad1: 97;
+    readonly Numpad2: 98;
+    readonly Numpad3: 99;
+    readonly Numpad4: 100;
+    readonly Numpad5: 101;
+    readonly Numpad6: 102;
+    readonly Numpad7: 103;
+    readonly Numpad8: 104;
+    readonly Numpad9: 105;
+    readonly O: 79;
+    readonly P: 80;
+    readonly PageDown: 34;
+    readonly PageUp: 33;
+    readonly Q: 81;
+    readonly R: 82;
+    readonly Return: 13;
+    readonly Right: 39;
+    readonly S: 83;
+    readonly Shift: 16;
+    readonly Space: 32;
+    readonly T: 84;
+    readonly Tab: 9;
+    readonly U: 85;
+    readonly Up: 38;
+    readonly V: 86;
+    readonly W: 87;
+    readonly X: 88;
+    readonly Y: 89;
+    readonly Z: 90;
 };
 
 export class Marker {
@@ -4054,20 +4136,20 @@ export class Marker {
     /** Turns to face the camera (DRAW_MARKER); false by default. */
     faceCamera: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key. */
     hasSyncedMeta(key: string): boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** True when it has no target: every player gets it (clients draw it in its dimension). It cannot be changed after creation. */
     isGlobal: boolean;
@@ -4085,11 +4167,11 @@ export class Marker {
     get scale(): Vector3;
     set scale(value: Vector3Like);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
-    /** Metadata the server sends to every player who gets the marker (everyone, or only its target), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
+    /** Sends each key to all players or just the marker target, including late joiners. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Distance in metres from a player within which his client draws it: 300 by default, 0 for any distance. Set at creation only (the streamingDistance option, the constructor's fourth argument); a negative or non-numeric one gives 300. A client draws at most 96 of the server's markers in a frame: when more are in range, the nearest to its player. */
     readonly streamingDistance: number;
     /** The player who alone gets it (the target option at creation), kept as that player: null for a marker every player gets, or once he left. When he leaves nobody gets the marker any more, not the next player with his id; a target not connected at creation gives a marker nobody gets. */
@@ -4103,90 +4185,90 @@ export class Marker {
 }
 
 export const MarkerType: {
-    readonly MarkerArrow: any;
-    readonly MarkerArrowFlat: any;
-    readonly MarkerBeast: any;
-    readonly MarkerBikeLogo1: any;
-    readonly MarkerBikeLogo2: any;
-    readonly MarkerBoxes: any;
-    readonly MarkerChevron1: any;
-    readonly MarkerChevron2: any;
-    readonly MarkerChevron3: any;
-    readonly MarkerCone: any;
-    readonly MarkerCylinder: any;
-    readonly MarkerFlag: any;
-    readonly MarkerHalo: any;
-    readonly MarkerHaloPoint: any;
-    readonly MarkerHaloRotate: any;
-    readonly MarkerLap: any;
-    readonly MarkerLines: any;
-    readonly MarkerMoney: any;
-    readonly MarkerNum0: any;
-    readonly MarkerNum1: any;
-    readonly MarkerNum2: any;
-    readonly MarkerNum3: any;
-    readonly MarkerNum4: any;
-    readonly MarkerNum5: any;
-    readonly MarkerNum6: any;
-    readonly MarkerNum7: any;
-    readonly MarkerNum8: any;
-    readonly MarkerNum9: any;
-    readonly MarkerPitLane: any;
-    readonly MarkerPlane: any;
-    readonly MarkerQuestionMark: any;
-    readonly MarkerRing: any;
-    readonly MarkerRingFlag: any;
-    readonly MarkerRingFlat: any;
-    readonly MarkerSphere: any;
-    readonly MarkerTransformBike: any;
-    readonly MarkerTransformBoat: any;
-    readonly MarkerTransformCar: any;
-    readonly MarkerTransformHelicopter: any;
-    readonly MarkerTransformParachute: any;
-    readonly MarkerTransformPlane: any;
-    readonly MarkerTransformPushBike: any;
-    readonly MarkerTransformThruster: any;
-    readonly MarkerTransformTruck: any;
-    readonly MarkerWarp: any;
+    readonly MarkerArrow: 2;
+    readonly MarkerArrowFlat: 3;
+    readonly MarkerBeast: 31;
+    readonly MarkerBikeLogo1: 8;
+    readonly MarkerBikeLogo2: 9;
+    readonly MarkerBoxes: 43;
+    readonly MarkerChevron1: 20;
+    readonly MarkerChevron2: 21;
+    readonly MarkerChevron3: 22;
+    readonly MarkerCone: 0;
+    readonly MarkerCylinder: 1;
+    readonly MarkerFlag: 4;
+    readonly MarkerHalo: 25;
+    readonly MarkerHaloPoint: 26;
+    readonly MarkerHaloRotate: 27;
+    readonly MarkerLap: 24;
+    readonly MarkerLines: 30;
+    readonly MarkerMoney: 29;
+    readonly MarkerNum0: 10;
+    readonly MarkerNum1: 11;
+    readonly MarkerNum2: 12;
+    readonly MarkerNum3: 13;
+    readonly MarkerNum4: 14;
+    readonly MarkerNum5: 15;
+    readonly MarkerNum6: 16;
+    readonly MarkerNum7: 17;
+    readonly MarkerNum8: 18;
+    readonly MarkerNum9: 19;
+    readonly MarkerPitLane: 44;
+    readonly MarkerPlane: 7;
+    readonly MarkerQuestionMark: 32;
+    readonly MarkerRing: 6;
+    readonly MarkerRingFlag: 5;
+    readonly MarkerRingFlat: 23;
+    readonly MarkerSphere: 28;
+    readonly MarkerTransformBike: 37;
+    readonly MarkerTransformBoat: 35;
+    readonly MarkerTransformCar: 36;
+    readonly MarkerTransformHelicopter: 34;
+    readonly MarkerTransformParachute: 40;
+    readonly MarkerTransformPlane: 33;
+    readonly MarkerTransformPushBike: 38;
+    readonly MarkerTransformThruster: 41;
+    readonly MarkerTransformTruck: 39;
+    readonly MarkerWarp: 42;
 };
 
 export const ModelType: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly AmphibiousAutomobile: any;
-    readonly AmphibiousQuadBike: any;
-    readonly Autogyro: any;
-    readonly Automobile: any;
-    readonly Bike: any;
-    readonly Blimp: any;
-    readonly Bmx: any;
-    readonly Boat: any;
-    readonly Heli: any;
-    readonly Invalid: any;
-    readonly Object: any;
-    readonly Ped: any;
-    readonly Plane: any;
-    readonly QuadBike: any;
-    readonly Submarine: any;
-    readonly SubmarineCar: any;
-    readonly Trailer: any;
-    readonly Train: any;
+    readonly "0": "Invalid";
+    readonly "1": "Ped";
+    readonly "10": "Blimp";
+    readonly "11": "Autogyro";
+    readonly "12": "Bike";
+    readonly "13": "Bmx";
+    readonly "14": "Boat";
+    readonly "15": "Train";
+    readonly "16": "Submarine";
+    readonly "17": "Object";
+    readonly "2": "Automobile";
+    readonly "3": "Plane";
+    readonly "4": "Trailer";
+    readonly "5": "QuadBike";
+    readonly "6": "SubmarineCar";
+    readonly "7": "AmphibiousAutomobile";
+    readonly "8": "AmphibiousQuadBike";
+    readonly "9": "Heli";
+    readonly AmphibiousAutomobile: 7;
+    readonly AmphibiousQuadBike: 8;
+    readonly Autogyro: 11;
+    readonly Automobile: 2;
+    readonly Bike: 12;
+    readonly Blimp: 10;
+    readonly Bmx: 13;
+    readonly Boat: 14;
+    readonly Heli: 9;
+    readonly Invalid: 0;
+    readonly Object: 17;
+    readonly Ped: 1;
+    readonly Plane: 3;
+    readonly QuadBike: 5;
+    readonly Submarine: 16;
+    readonly SubmarineCar: 6;
+    readonly Trailer: 4;
+    readonly Train: 15;
 };
 
 export class NativePed {
@@ -4231,23 +4313,23 @@ export class NativePed {
     /** Whether its position is frozen, from its owner's script game state node. Assigning sends FREEZE_ENTITY_POSITION to its owner; the getter returns the value set until its node shows it (at most 3 s). */
     frozen: boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata of it, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K>;
     /** The keys of this host's own metadata of it (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata of it (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setStreamSyncedMeta stored under the key, as this host keeps it (not read back from a client); undefined for none. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as this host keeps it (not read back from a client); undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -4295,14 +4377,14 @@ export class NativePed {
     scale: number;
     /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
     setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
-    /** Moves it to a dimension: the players that can see that dimension get it, the others lose it, and its owner hands it to one of them that holds it. One the server made whose owner cannot see that dimension starts over there at once: its owner lets it go and it waits there for an owner with its state (a new netId). A client's car stays with its owner until a player there holds it. */
+    /** Updates visibility and transfers ownership when possible. A server-created entity whose owner loses visibility waits in the new dimension with its state and a new `netId`. Client-created vehicles keep their owner until another eligible client receives them. */
     setDimension(dimension: number): Promise<NativeEntityControlOutcome>;
     /** SET_PED_INTO_VEHICLE on its owner, into a native vehicle (or the one of that network id); seat -1 is the driver's, -2 any free one. */
     setIntoVehicle(vehicle: NativeVehicle | number, seat?: number): Promise<NativeVehicleCommandOutcome>;
     /** This host's own metadata of it: no client sees it; metaChange fires on a change. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
-    /** Hands it to the player: the player takes it over once its GTA holds it (its CREATE acknowledged, 1.5 s), as a hand-over, whether its owner still sees it or not; with disableMigration it keeps it then. "not-native": that player is not on the native path; "refused": its client cannot own it; "waiting": one the server made has no owner yet. */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomEntityMeta>): void;
+    /** Transfers ownership after client acknowledgement (1.5 s). `disableMigration` pins the owner. `not-native` indicates an incompatible player, `refused` an ineligible owner and `waiting` a server-created entity awaiting ownership. */
     setNetOwner(player: Player, disableMigration?: boolean): Promise<NativeEntityControlOutcome>;
     /** SET_ENTITY_COORDS on its owner, then SET_ENTITY_HEADING when a heading (degrees) is given. */
     setPosition(pos: Vector3Like, heading?: number): Promise<NativeVehicleCommandOutcome>;
@@ -4311,17 +4393,17 @@ export class NativePed {
     /** Sets streamingDistance; one the server made keeps it for each of its lifetimes. */
     setStreamingDistance(distance: number): Promise<NativeEntityControlOutcome>;
     /** Stream-synced metadata: the clients whose GTA has it now read it (getStreamSyncedMeta, streamSyncedMetaChange there). */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomPedStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPedStreamSyncedMeta>): void;
     /** Synced metadata: every client whose GTA has it reads it (getSyncedMeta, syncedMetaChange there), one that gets it later gets it with it; the getters here read the scripts' own values. Throws for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomPedSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomPedSyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomPedSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomPedSyncedMeta>): void;
     /** Whether players other than its owner get it; true by default. Assigning false takes it from every player but its owner, whose GTA simulates it, until it is true again. */
     streamed: boolean;
     /** Metres within which players see it, in place of the server's; 0 is the server's. Assigning sends it (0..20000, as the legacy entities'). */
@@ -4359,7 +4441,7 @@ export class NativeVehicle {
     readonly attached: NativeVehicle | null;
     /** The native vehicle it is attached to (a trailer to its truck, a car to a cargobob), from its owner's attach node; null for none. vehicleAttach and vehicleDetach tell the change. */
     readonly attachedTo: NativeVehicle | null;
-    /** GET_VEHICLE_BODY_HEALTH, as engineHealth: the body health GTA syncs. GTA's health node carries what SET_VEHICLE_BODY_HEALTH set, not what a crash took off (bench 10.11: after a crash the owner's GTA read 956, its node 1000), so collision damage shows in engineHealth and petrolTankHealth only -- as every other client's copy shows it. Assigning (clamped to -4000..10000) sends SET_VEHICLE_BODY_HEALTH to its owner. Until the owner's node shows the change (at most 3 s) this getter returns the value set, then what the game shows. */
+    /** Synced body health. After a collision, check `engineHealth` and `petrolTankHealth` too. GTA may only report the last explicit body health setting. Assigning (clamped to -4000..10000) sends SET_VEHICLE_BODY_HEALTH to its owner. Until the owner's node shows the change (at most 3 s) this getter returns the value set, then what the game shows. */
     bodyHealth: number;
     /** SET_VEHICLE_DOOR_BROKEN on its owner; `remove` takes the door away. */
     breakDoor(door: number, remove?: boolean): Promise<NativeVehicleCommandOutcome>;
@@ -4418,7 +4500,7 @@ export class NativeVehicle {
     /** Its health values as the legacy vehicle writes them (base64 of the varion.vehicle-state JSON), read through this vehicle's own getters; a value it has no getter for is left out. Wheels: as many as its model has (8 for a model the catalog does not know). */
     getHealthDataBase64(): string;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata of it, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleMeta, K>;
     /** The keys of this host's own metadata of it (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata of it (setMeta), as getMetaDataKeys. */
@@ -4430,17 +4512,17 @@ export class NativeVehicle {
     /** Its script values as the legacy vehicle writes them (base64 of the varion.vehicle-state JSON), read through this vehicle's own getters; a value it has no getter for is left out. */
     getScriptDataBase64(): string;
     /** The value setStreamSyncedMeta stored under the key, as this host keeps it (not read back from a client); undefined for none. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as this host keeps it (not read back from a client); undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -4546,7 +4628,7 @@ export class NativeVehicle {
     set pos(value: Vector3Like);
     /** Primary palette index from the owner, or 0 before its first report. Assigning sends `SET_VEHICLE_COLOURS`. Read the new colour after the owner reports it. */
     primaryColor: number;
-    /** Its rotation (rot, from its owner's orientation) as a unit quaternion { x, y, z, w }, a new object on each read. Assigning sends SET_ENTITY_QUATERNION (normalised) to its owner. Until the owner's node shows the change (at most 3 s) this getter returns the value set, then what the game shows. */
+    /** Its rotation (rot, from its owner's orientation) as a unit quaternion { x, y, z, w }, a new object on each read. Assigning sends the normalized quaternion to the owner. Reads return the requested rotation until the owner reports it, the command fails or three seconds pass. Then reads follow the game. */
     quaternion: { x: number; y: number; z: number; w: number };
     /** SET_VEHICLE_FIXED and SET_VEHICLE_DEFORMATION_FIXED on its owner. */
     repair(): Promise<NativeVehicleCommandOutcome>;
@@ -4568,7 +4650,7 @@ export class NativeVehicle {
     readonly serverMade: boolean;
     /** Applies appearance values written by getAppearanceDataBase64 of a legacy or native vehicle through this vehicle's own setters (owner commands, or values kept on the server where GTA has no native); a value it has no setter for is skipped. Another category or format throws a TypeError. */
     setAppearanceDataBase64(data: string): void;
-    /** Keeps health 0..100 for armoured window 0..7 on the server: getArmoredWindowHealth returns it from then on, until the owner's node reports another value for that window than when it was set (the game changed it). GTA has no native for it. A car the server made gets it in the CREATE the server makes of it: at once while it waits for an owner, otherwise when it waits again (its owner left with nobody to hand it to). The game of a car with an owner, and of a car a client made, does not change. */
+    /** Stores health (0–100) for window 0–7 until the owner reports a change. Server-created vehicles receive it on a new creation after losing their owner. Current owners and client-created vehicles are unaffected. */
     setArmoredWindowHealth(windowId: number, health: number): void;
     /** Keeps 0..255 hits for armoured window 0..7 on the server, as setArmoredWindowHealth. GTA carries the hits of a window only while its health is below 100. */
     setArmoredWindowShootCount(windowId: number, count: number): void;
@@ -4576,7 +4658,7 @@ export class NativeVehicle {
     setBumperDamageLevel(bumperId: number, level: number): void;
     /** Applies damage values written by getDamageStatusBase64 of a legacy or native vehicle through this vehicle's own setters (owner commands, or values kept on the server where GTA has no native); a value it has no setter for is skipped. Another category or format throws a TypeError. */
     setDamageStatusBase64(data: string): void;
-    /** Moves it to a dimension: the players that can see that dimension get it, the others lose it, and its owner hands it to one of them that holds it. One the server made whose owner cannot see that dimension starts over there at once: its owner lets it go and it waits there for an owner with its state (a new netId). A client's car stays with its owner until a player there holds it. */
+    /** Updates visibility and transfers ownership when possible. A server-created entity whose owner loses visibility waits in the new dimension with its state and a new `netId`. Client-created vehicles keep their owner until another eligible client receives them. */
     setDimension(dimension: number): Promise<NativeEntityControlOutcome>;
     /** VehicleDoorState: 0 shuts the door (SET_VEHICLE_DOOR_SHUT), any other value opens it (SET_VEHICLE_DOOR_OPEN; GTA opens it fully). Doors 0..7. */
     setDoorState(door: number, state: number): Promise<NativeVehicleCommandOutcome>;
@@ -4591,11 +4673,11 @@ export class NativeVehicle {
     /** Keeps light 0..21 broken or not on the server, as setArmoredWindowHealth. */
     setLightDamaged(lightId: number, damaged: boolean): void;
     /** This host's own metadata of it: no client sees it; metaChange fires on a change. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomVehicleMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomVehicleMeta>): void;
     /** SET_VEHICLE_MOD on its owner. modIndex is 0..255 (else a RangeError): 0 is stock and GTA's mod n is n + 1. GTA needs the mod kit set first (modKit = 0). There is no getMod: the server reads no mod type/index from the tree. */
     setMod(modType: number, modIndex: number): Promise<NativeVehicleCommandOutcome>;
-    /** Hands it to the player: the player takes it over once its GTA holds it (its CREATE acknowledged, 1.5 s), as a hand-over, whether its owner still sees it or not; with disableMigration it keeps it then. "not-native": that player is not on the native path; "refused": its client cannot own it; "waiting": one the server made has no owner yet. */
+    /** Transfers ownership after client acknowledgement (1.5 s). `disableMigration` pins the owner. `not-native` indicates an incompatible player, `refused` an ineligible owner and `waiting` a server-created entity awaiting ownership. */
     setNetOwner(player: Player, disableMigration?: boolean): Promise<NativeEntityControlOutcome>;
     /** Keeps 0..255 bullet holes of part 0..5 on the server, as setArmoredWindowHealth. */
     setPartBulletHoles(partId: number, count: number): void;
@@ -4614,27 +4696,27 @@ export class NativeVehicle {
     /** Sets streamingDistance; one the server made keeps it for each of its lifetimes. */
     setStreamingDistance(distance: number): Promise<NativeEntityControlOutcome>;
     /** Stream-synced metadata: the clients whose GTA has it now read it (getStreamSyncedMeta, streamSyncedMetaChange there). */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta>): void;
     /** Synced metadata: every client whose GTA has it reads it (getSyncedMeta, syncedMetaChange there), one that gets it later gets it with it; the getters here read the scripts' own values. Throws for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomVehicleSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomVehicleSyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomVehicleSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomVehicleSyncedMeta>): void;
     /** SET_VEHICLE_TIMED_EXPLOSION(car, the culprit's ped, state) on its owner. Enabling takes a valid player (else a TypeError); time is kept for timedExplosionTime only. */
     setTimedExplosion(state: boolean, culprit?: Player | null, time?: number): Promise<NativeVehicleCommandOutcome>;
     /** SET_TRAIN_CRUISE_SPEED on its owner, for the train's engine: the speed GTA's train keeps to, m/s, -100 to 100 (a negative one backwards). "refused" for a vehicle that is no train. */
     setTrainCruiseSpeed(speed: number): Promise<NativeVehicleCommandOutcome>;
-    /** Keeps a vehicle (or null) as trainEngineId on the server, which trainEngineId returns from then on: GTA links carriages only as it makes a train. Anything but a valid vehicle or null throws a TypeError. */
-    setTrainEngineId(vehicle: Vehicle | null): void;
-    /** Keeps a vehicle (or null) as trainLinkedToBackwardId on the server, which trainLinkedToBackwardId returns from then on: GTA links carriages only as it makes a train. Anything but a valid vehicle or null throws a TypeError. */
-    setTrainLinkedToBackwardId(vehicle: Vehicle | null): void;
-    /** Keeps a vehicle (or null) as trainLinkedToForwardId on the server, which trainLinkedToForwardId returns from then on: GTA links carriages only as it makes a train. Anything but a valid vehicle or null throws a TypeError. */
-    setTrainLinkedToForwardId(vehicle: Vehicle | null): void;
+    /** Overrides trainEngineId on the server. GTA links carriages only during train creation. After removal the next report supplies the link. An invalid vehicle throws a TypeError. */
+    setTrainEngineId(vehicle: Vehicle | NativeVehicle | null): void;
+    /** Overrides trainLinkedToBackwardId on the server. GTA links carriages only during train creation. After removal the next report supplies the link. An invalid vehicle throws a TypeError. */
+    setTrainLinkedToBackwardId(vehicle: Vehicle | NativeVehicle | null): void;
+    /** Overrides trainLinkedToForwardId on the server. GTA links carriages only during train creation. After removal the next report supplies the link. An invalid vehicle throws a TypeError. */
+    setTrainLinkedToForwardId(vehicle: Vehicle | NativeVehicle | null): void;
     /** SET_TRAIN_SPEED on its owner, for the train's engine (any carriage names its train): m/s, -100 to 100; a negative speed runs the train backwards -- set the cruise speed the same way, or GTA brakes it back towards its cruise speed. "refused" for a vehicle that is no train. */
     setTrainSpeed(speed: number): Promise<NativeVehicleCommandOutcome>;
     /** SET_VEHICLE_WEAPON_RESTRICTED_AMMO on its owner: vehicle weapon 0..15, capacity -1 (unlimited) to 32767. */
@@ -4695,14 +4777,14 @@ export class NativeVehicle {
     trainDirection: boolean;
     /** Its distance along the track from the engine, in metres. From its owner's train node (CTrainGameStateDataNode); false, 0 or null for a vehicle that is no train carriage. Setting it keeps the value on the server, which this getter returns from then on: GTA has no native for it, so the car in the game does not change. */
     trainDistanceFromEngine: number;
-    /** Its train's engine (itself for the engine) from its owner's train node (CTrainGameStateDataNode), as a vehicle; null for none. */
-    readonly trainEngineId: NativeVehicle | null;
+    /** Its train's engine (itself for the engine) from its owner's train node (CTrainGameStateDataNode) or a server override. Returns null when absent or removed. */
+    readonly trainEngineId: Vehicle | NativeVehicle | null;
     /** Whether its doors are held open. From its owner's train node (CTrainGameStateDataNode); false, 0 or null for a vehicle that is no train carriage. Setting it keeps the value on the server, which this getter returns from then on: GTA has no native for it, so the car in the game does not change. */
     trainForceDoorsOpen: boolean;
-    /** The carriage behind it from its owner's train node (CTrainGameStateDataNode), as a vehicle; null for none. */
-    readonly trainLinkedToBackwardId: NativeVehicle | null;
-    /** The carriage in front of it from its owner's train node (CTrainGameStateDataNode), as a vehicle; null for none. */
-    readonly trainLinkedToForwardId: NativeVehicle | null;
+    /** The carriage behind it from its owner's train node (CTrainGameStateDataNode) or a server override. Returns null when absent or removed. */
+    readonly trainLinkedToBackwardId: Vehicle | NativeVehicle | null;
+    /** The carriage in front of it from its owner's train node (CTrainGameStateDataNode) or a server override. Returns null when absent or removed. */
+    readonly trainLinkedToForwardId: Vehicle | NativeVehicle | null;
     /** Whether its train has passenger carriages. From its owner's train node (CTrainGameStateDataNode); false, 0 or null for a vehicle that is no train carriage. Setting it keeps the value on the server, which this getter returns from then on: GTA has no native for it, so the car in the game does not change. */
     trainPassengerCarriages: boolean;
     /** Whether GTA draws it derailed, from its owner's train node (CTrainGameStateDataNode); false for a vehicle that is no train carriage. Assigning sends SET_RENDER_TRAIN_AS_DERAILED to its owner (nothing for a vehicle that is no train). Until the owner's node shows the change (at most 3 s) this getter returns the value set, then what the game shows. */
@@ -4732,18 +4814,18 @@ export class NativeVehicle {
 }
 
 export const NumberPlateStyle: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly BlueWhite: any;
-    readonly BlueWhite2: any;
-    readonly BlueWhite3: any;
-    readonly Yankton: any;
-    readonly YellowBlack: any;
-    readonly YellowBlue: any;
+    readonly "0": "BlueWhite";
+    readonly "1": "YellowBlack";
+    readonly "2": "YellowBlue";
+    readonly "3": "BlueWhite2";
+    readonly "4": "BlueWhite3";
+    readonly "5": "Yankton";
+    readonly BlueWhite: 0;
+    readonly BlueWhite2: 3;
+    readonly BlueWhite3: 4;
+    readonly Yankton: 5;
+    readonly YellowBlack: 1;
+    readonly YellowBlue: 2;
 };
 
 export class Object {
@@ -4763,18 +4845,18 @@ export class Object {
     readonly attached: boolean;
     /** The parent attachTo attached it to, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
+    /** Use degrees with an optional offset in metres. The seven-argument form uses radians, inverted fixed rotation, ownBone 0 and entityBone 0 for players or peds. Invalid targets, bone names and native vehicle or ped parents throw. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `streamSyncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `syncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
@@ -4787,23 +4869,23 @@ export class Object {
     /** Whether it is frozen in place, by the server's record (false by default). Assigning sends it to the clients that have it; freezing also takes its owner away, so the server alone places it. */
     frozen: boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setStreamSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntityStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomEntitySyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -4849,22 +4931,22 @@ export class Object {
     /** The size clients draw it at: 1 is GTA's own, 2 twice as large, from 0.1 to 10. Assigning sends it to every client that has the object, and to the ones that get it later; a value out of the range throws a RangeError. The object is sized around its origin, the zero point of its model. Only the drawing changes: its collision body stays as at size 1, and its position reads the same. */
     scale: number;
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
-    /** Asks the server to make the player its owner; with disableMigration it then stays with that player. Returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). Throws for a removed entity or an invalid player. */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomEntityMeta>): void;
+    /** Requests ownership, optionally blocking migration. Watch `netOwnerChange` for confirmation. The server may skip distant, unspawned or dead players and those in another dimension. A removed entity or invalid player throws. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
     /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomEntityStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomEntityStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomEntitySyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomEntitySyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomEntitySyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomEntitySyncedMeta>): void;
     /** Whether clients may have it at all (true by default). Assigning false takes it from every client and takes its owner away; true lets clients in range get it again; an equal value sends nothing. */
     streamed: boolean;
     /** Metres within which clients get it; 0 (the default) is the server's distance. Assigning is clamped to 0..20000 with the fraction dropped; an equal value sends nothing. */
@@ -4898,7 +4980,7 @@ export class Ped {
     readonly attached: boolean;
     /** The parent attachTo attached it to, while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
+    /** Use degrees with an optional offset in metres. The seven-argument form uses radians, inverted fixed rotation, ownBone 0 and entityBone 0 for players or peds. Invalid targets, bone names and native vehicle or ped parents throw. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Visual front-to-back multiplier, 0.85–1.15. Defaults to 1. Clients see the change when they stream this entity. */
@@ -4913,11 +4995,11 @@ export class Ped {
     currentWeapon: number;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `streamSyncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `syncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
@@ -4930,23 +5012,23 @@ export class Ped {
     /** Whether it is frozen in place, by the server's record (false by default). Assigning sends it to the clients that have it; freezing also takes its owner away, so the server alone places it. */
     frozen: boolean;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomEntityMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setStreamSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPedSyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -4994,22 +5076,22 @@ export class Ped {
     /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
     setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomEntityMeta, any>): void;
-    /** Asks the server to make the player its owner; with disableMigration it then stays with that player. Returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). Throws for a removed entity or an invalid player. */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomEntityMeta>): void;
+    /** Requests ownership, optionally blocking migration. Watch `netOwnerChange` for confirmation. The server may skip distant, unspawned or dead players and those in another dimension. A removed entity or invalid player throws. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
     /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomPedStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPedStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPedStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomPedSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomPedSyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomPedSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPedSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomPedSyncedMeta>): void;
     /** Whether clients may have it at all (true by default). Assigning false takes it from every client and takes its owner away; true lets clients in range get it again; an equal value sends nothing. */
     streamed: boolean;
     /** Metres within which clients get it; 0 (the default) is the server's distance. Assigning is clamped to 0..20000 with the fraction dropped; an equal value sends nothing. */
@@ -5025,574 +5107,574 @@ export class Ped {
 }
 
 export const PedConfigFlag: {
-    readonly "100": any;
-    readonly "101": any;
-    readonly "104": any;
-    readonly "105": any;
-    readonly "106": any;
-    readonly "107": any;
-    readonly "108": any;
-    readonly "109": any;
-    readonly "110": any;
-    readonly "113": any;
-    readonly "116": any;
-    readonly "117": any;
-    readonly "118": any;
-    readonly "119": any;
-    readonly "120": any;
-    readonly "121": any;
-    readonly "122": any;
-    readonly "123": any;
-    readonly "124": any;
-    readonly "125": any;
-    readonly "126": any;
-    readonly "127": any;
-    readonly "128": any;
-    readonly "129": any;
-    readonly "13": any;
-    readonly "130": any;
-    readonly "131": any;
-    readonly "132": any;
-    readonly "133": any;
-    readonly "134": any;
-    readonly "135": any;
-    readonly "136": any;
-    readonly "137": any;
-    readonly "138": any;
-    readonly "139": any;
-    readonly "140": any;
-    readonly "141": any;
-    readonly "144": any;
-    readonly "145": any;
-    readonly "146": any;
-    readonly "147": any;
-    readonly "148": any;
-    readonly "150": any;
-    readonly "151": any;
-    readonly "152": any;
-    readonly "153": any;
-    readonly "154": any;
-    readonly "155": any;
-    readonly "156": any;
-    readonly "157": any;
-    readonly "159": any;
-    readonly "166": any;
-    readonly "167": any;
-    readonly "169": any;
-    readonly "17": any;
-    readonly "170": any;
-    readonly "171": any;
-    readonly "172": any;
-    readonly "173": any;
-    readonly "174": any;
-    readonly "177": any;
-    readonly "179": any;
-    readonly "18": any;
-    readonly "180": any;
-    readonly "181": any;
-    readonly "182": any;
-    readonly "183": any;
-    readonly "184": any;
-    readonly "185": any;
-    readonly "186": any;
-    readonly "187": any;
-    readonly "188": any;
-    readonly "189": any;
-    readonly "193": any;
-    readonly "194": any;
-    readonly "195": any;
-    readonly "199": any;
-    readonly "2": any;
-    readonly "200": any;
-    readonly "202": any;
-    readonly "203": any;
-    readonly "204": any;
-    readonly "205": any;
-    readonly "206": any;
-    readonly "208": any;
-    readonly "209": any;
-    readonly "210": any;
-    readonly "211": any;
-    readonly "212": any;
-    readonly "213": any;
-    readonly "214": any;
-    readonly "215": any;
-    readonly "216": any;
-    readonly "217": any;
-    readonly "220": any;
-    readonly "221": any;
-    readonly "223": any;
-    readonly "224": any;
-    readonly "225": any;
-    readonly "226": any;
-    readonly "227": any;
-    readonly "229": any;
-    readonly "230": any;
-    readonly "236": any;
-    readonly "237": any;
-    readonly "24": any;
-    readonly "240": any;
-    readonly "241": any;
-    readonly "242": any;
-    readonly "243": any;
-    readonly "244": any;
-    readonly "245": any;
-    readonly "246": any;
-    readonly "248": any;
-    readonly "249": any;
-    readonly "250": any;
-    readonly "251": any;
-    readonly "252": any;
-    readonly "253": any;
-    readonly "255": any;
-    readonly "257": any;
-    readonly "261": any;
-    readonly "264": any;
-    readonly "268": any;
-    readonly "269": any;
-    readonly "270": any;
-    readonly "272": any;
-    readonly "273": any;
-    readonly "275": any;
-    readonly "276": any;
-    readonly "279": any;
-    readonly "281": any;
-    readonly "282": any;
-    readonly "285": any;
-    readonly "286": any;
-    readonly "287": any;
-    readonly "288": any;
-    readonly "29": any;
-    readonly "292": any;
-    readonly "294": any;
-    readonly "296": any;
-    readonly "299": any;
-    readonly "3": any;
-    readonly "301": any;
-    readonly "302": any;
-    readonly "305": any;
-    readonly "310": any;
-    readonly "311": any;
-    readonly "312": any;
-    readonly "314": any;
-    readonly "315": any;
-    readonly "317": any;
-    readonly "318": any;
-    readonly "32": any;
-    readonly "320": any;
-    readonly "321": any;
-    readonly "322": any;
-    readonly "324": any;
-    readonly "326": any;
-    readonly "327": any;
-    readonly "328": any;
-    readonly "329": any;
-    readonly "33": any;
-    readonly "330": any;
-    readonly "331": any;
-    readonly "332": any;
-    readonly "339": any;
-    readonly "34": any;
-    readonly "342": any;
-    readonly "345": any;
-    readonly "347": any;
-    readonly "348": any;
-    readonly "349": any;
-    readonly "35": any;
-    readonly "350": any;
-    readonly "356": any;
-    readonly "357": any;
-    readonly "358": any;
-    readonly "359": any;
-    readonly "36": any;
-    readonly "360": any;
-    readonly "361": any;
-    readonly "362": any;
-    readonly "363": any;
-    readonly "364": any;
-    readonly "365": any;
-    readonly "366": any;
-    readonly "372": any;
-    readonly "373": any;
-    readonly "374": any;
-    readonly "375": any;
-    readonly "380": any;
-    readonly "388": any;
-    readonly "389": any;
-    readonly "39": any;
-    readonly "391": any;
-    readonly "392": any;
-    readonly "394": any;
-    readonly "395": any;
-    readonly "396": any;
-    readonly "397": any;
-    readonly "398": any;
-    readonly "399": any;
-    readonly "4": any;
-    readonly "400": any;
-    readonly "401": any;
-    readonly "402": any;
-    readonly "404": any;
-    readonly "407": any;
-    readonly "408": any;
-    readonly "409": any;
-    readonly "410": any;
-    readonly "411": any;
-    readonly "412": any;
-    readonly "413": any;
-    readonly "414": any;
-    readonly "415": any;
-    readonly "416": any;
-    readonly "417": any;
-    readonly "418": any;
-    readonly "419": any;
-    readonly "42": any;
-    readonly "421": any;
-    readonly "422": any;
-    readonly "423": any;
-    readonly "424": any;
-    readonly "426": any;
-    readonly "427": any;
-    readonly "428": any;
-    readonly "429": any;
-    readonly "43": any;
-    readonly "430": any;
-    readonly "431": any;
-    readonly "432": any;
-    readonly "433": any;
-    readonly "434": any;
-    readonly "435": any;
-    readonly "436": any;
-    readonly "437": any;
-    readonly "438": any;
-    readonly "44": any;
-    readonly "441": any;
-    readonly "442": any;
-    readonly "443": any;
-    readonly "444": any;
-    readonly "445": any;
-    readonly "446": any;
-    readonly "447": any;
-    readonly "448": any;
-    readonly "449": any;
-    readonly "45": any;
-    readonly "450": any;
-    readonly "451": any;
-    readonly "452": any;
-    readonly "453": any;
-    readonly "454": any;
-    readonly "456": any;
-    readonly "457": any;
-    readonly "458": any;
-    readonly "47": any;
-    readonly "48": any;
-    readonly "52": any;
-    readonly "58": any;
-    readonly "59": any;
-    readonly "60": any;
-    readonly "61": any;
-    readonly "62": any;
-    readonly "63": any;
-    readonly "64": any;
-    readonly "65": any;
-    readonly "66": any;
-    readonly "67": any;
-    readonly "68": any;
-    readonly "69": any;
-    readonly "7": any;
-    readonly "70": any;
-    readonly "71": any;
-    readonly "72": any;
-    readonly "73": any;
-    readonly "75": any;
-    readonly "76": any;
-    readonly "78": any;
-    readonly "93": any;
-    readonly "97": any;
-    readonly ActivateRagdollFromMinorPlayerContact: any;
-    readonly AICanDrivePlayerAsRearPassenger: any;
-    readonly AIDriverAllowFriendlyPassengerSeatEntry: any;
-    readonly AllowAutoShuffleToDriversSeat: any;
-    readonly AllowContinuousThreatResponseWantedLevelUpdates: any;
-    readonly AllowedToDetachTrailer: any;
-    readonly AllowLockonToFriendlyPlayers: any;
-    readonly AllowMeleeReactionIfMeleeProofIsOn: any;
-    readonly AllowMissionPedToUseInjuredMovement: any;
-    readonly AllowNearbyCoverUsage: any;
-    readonly AllowPlayerToInterruptVehicleEntryExit: any;
-    readonly AllowTaskDoNothingTimeslicing: any;
-    readonly AllowToBeTargetedInAVehicle: any;
-    readonly Alpha: any;
-    readonly AlwaysLeaveTrainUponArrival: any;
-    readonly AlwaysRespondToCriesForHelp: any;
-    readonly AlwaysSeeApproachingVehicles: any;
-    readonly ArrestResult: any;
-    readonly AttachedToVehicle: any;
-    readonly AvoidanceIgnoreAll: any;
-    readonly AvoidanceIgnoredByAll: any;
-    readonly AvoidanceIgnoreGroup1: any;
-    readonly AvoidanceIgnoreWeirdPedBuffer: any;
-    readonly AvoidanceMemberOfGroup1: any;
-    readonly AvoidTearGas: any;
-    readonly BeingDeleted: any;
-    readonly BlockAutoSwapOnWeaponPickups: any;
-    readonly BlockDispatchedHelicoptersFromLanding: any;
-    readonly BlockDroppingHealthSnacksOnDeath: any;
-    readonly BlockNonTemporaryEvents: any;
-    readonly BlockPedFromTurningInCover: any;
-    readonly BlocksPathingWhenDead: any;
-    readonly BlockWeaponSwitching: any;
-    readonly BroadcastRepondedToThreatWhenGoingToPointShooting: any;
-    readonly BumpedByPlayer: any;
-    readonly CanActivateRagdollWhenVehicleUpsideDown: any;
-    readonly CanAttackFriendly: any;
-    readonly CanAttackNonWantedPlayerAsLaw: any;
-    readonly CanBeAgitated: any;
-    readonly CanBeArrested: any;
-    readonly CanBeIncapacitated: any;
-    readonly CanDiveAwayFromApproachingVehicles: any;
-    readonly CanFlyThruWindscreen: any;
-    readonly CanPerformArrest: any;
-    readonly CanPerformUncuff: any;
-    readonly CanPlayInCarIdles: any;
-    readonly CanPunch: any;
-    readonly CanSayFollowedByPlayerAudio: any;
-    readonly CheckLockedBeforeWarp: any;
-    readonly CheckLoSForSoundEvents: any;
-    readonly ClimbedShiftedFence: any;
-    readonly CowerInsteadOfFlee: any;
-    readonly DiesWhenRagdoll: any;
-    readonly DisableAutoEquipHelmetsInBikes: any;
-    readonly DisableBlindFiringInShotReactions: any;
-    readonly DisableBloodPoolCreation: any;
-    readonly DisableClosingVehicleDoor: any;
-    readonly DisableDeepSurfaceAnims: any;
-    readonly DisableEvasiveDives: any;
-    readonly DisableEventInteriorStatusCheck: any;
-    readonly DisableExitToSkyDive: any;
-    readonly DisableExplosionReactions: any;
-    readonly DisableForcedEntryForOpenVehiclesFromTryLockedDoor: any;
-    readonly DisableHelmetArmor: any;
-    readonly DisableHomingMissileLockForVehiclePedInside: any;
-    readonly DisableHomingMissileLockon: any;
-    readonly DisableHurt: any;
-    readonly DisableInjuredCryForHelpEvents: any;
-    readonly DisableJumpingFromVehiclesAfterLeader: any;
-    readonly DisableLadderClimbing: any;
-    readonly DisableLockonToRandomPeds: any;
-    readonly DisableMelee: any;
-    readonly DisablePanicInVehicle: any;
-    readonly DisablePedAvoidance: any;
-    readonly DisablePedConstraints: any;
-    readonly DisablePlayerLockon: any;
-    readonly DisablePoliceInvestigatingBody: any;
-    readonly DisablePotentialToBeWalkedIntoResponse: any;
-    readonly DisablePropKnockOff: any;
-    readonly DisableReticuleFixedLockon: any;
-    readonly DisableShockingDrivingOnPavementEvents: any;
-    readonly DisableShockingEvents: any;
-    readonly DisableStartingVehicleEngine: any;
-    readonly DisableStoppingVehicleEngine: any;
-    readonly DisableTakeOffScubaGear: any;
-    readonly DisableTalkTo: any;
-    readonly DisableTurretOrRearSeatPreference: any;
-    readonly DisableUnarmedDrivebys: any;
-    readonly DisableVehicleCombat: any;
-    readonly DisableWantedHelicopterSpawning: any;
-    readonly DisableWeirdPedEvents: any;
-    readonly DisableWritheShootFromGround: any;
-    readonly DodgedPlayer: any;
-    readonly DoNothingWhenOnFootByDefault: any;
-    readonly DontActivateRagdollFromBulletImpact: any;
-    readonly DontActivateRagdollFromElectrocution: any;
-    readonly DontActivateRagdollFromExplosions: any;
-    readonly DontActivateRagdollFromFire: any;
-    readonly DontActivateRagdollFromVehicleImpact: any;
-    readonly DontActivateRagdollOnVehicleCollisionWhenDead: any;
-    readonly DontBehaveLikeLaw: any;
-    readonly DontBlip: any;
-    readonly DontBlipCop: any;
-    readonly DontBlipNotSynced: any;
-    readonly DontChangeTargetFromMelee: any;
-    readonly DontClearLocalPassengersWantedLevel: any;
-    readonly DontCryForHelpOnStun: any;
-    readonly DontDropJetpackOnDeath: any;
-    readonly DontEnterLeadersVehicle: any;
-    readonly DontEnterVehiclesInPlayersGroup: any;
-    readonly DontHitVehicleWithProjectiles: any;
-    readonly DontInfluenceWantedLevel: any;
-    readonly DontLeaveCombatIfTargetPlayerIsAttackedByPolice: any;
-    readonly DontLeaveVehicleIfLeaderNotInVehicle: any;
-    readonly DontRespondToRandomPedsDamage: any;
-    readonly DontShoutTargetPosition: any;
-    readonly DontShuffleInVehicleToMakeRoom: any;
-    readonly DontTakeOffHelmet: any;
-    readonly DrownsInWater: any;
-    readonly EdgeDetected: any;
-    readonly EnableWeaponBlocking: any;
-    readonly EquipJetpack: any;
-    readonly FallsLikeAircraft: any;
-    readonly FiresDummyRockets: any;
-    readonly FlamingFootprints: any;
-    readonly ForceBlipSecurityPedsIfPlayerIsWanted: any;
-    readonly ForcedAim: any;
-    readonly ForceDeepSurfaceCheck: any;
-    readonly ForcedToStayInCover: any;
-    readonly ForcedToUseSpecificGroupSeatIndex: any;
-    readonly ForceExitToSkyDive: any;
-    readonly ForceHelmetVisorSwitch: any;
-    readonly ForceIgnoreMaxMeleeActiveSupportCombatants: any;
-    readonly ForceInitialPeekInCover: any;
-    readonly ForcePedLoadCover: any;
-    readonly ForcePedToBeDragged: any;
-    readonly ForcePedToFaceLeftInCover: any;
-    readonly ForcePedToFaceRightInCover: any;
-    readonly ForcePoseCharacterCloth: any;
-    readonly ForceRagdollUponDeath: any;
-    readonly ForceReload: any;
-    readonly ForceSkinCharacterCloth: any;
-    readonly ForceStandardBumpReactionThresholds: any;
-    readonly ForceThreatResponseToNonFriendToFriendMeleeActions: any;
-    readonly FreezePosition: any;
-    readonly GeneratesSoundEvents: any;
-    readonly GetOutBurningVehicle: any;
-    readonly GetOutUndriveableVehicle: any;
-    readonly GiveWeaponOnGetup: any;
-    readonly GoOnWithoutVehicleIfItIsUnableToGetBackToRoad: any;
-    readonly HasBareFeet: any;
-    readonly HasBeenInArmedCombat: any;
-    readonly HasBrandishedWeapon: any;
-    readonly HasClothCollisionBounds: any;
-    readonly HasEstablishedDecoy: any;
-    readonly HasHelmet: any;
-    readonly HasHighHeels: any;
-    readonly HasHurtStarted: any;
-    readonly HasReserveParachute: any;
-    readonly IgnoreBeingOnFire: any;
-    readonly IgnoredByAutoOpenDoors: any;
-    readonly IgnoreInteriorCheckForSprinting: any;
-    readonly IgnoreLegIkRestrictions: any;
-    readonly IgnoreNetSessionFriendlyFireCheckForAllowDamage: any;
-    readonly IgnorePedTypeForIsFriendlyWith: any;
-    readonly IgnoreSeenMelee: any;
-    readonly InVehicle: any;
-    readonly IsAgitated: any;
-    readonly IsAimingGun: any;
-    readonly IsAnkleCuffed: any;
-    readonly IsArresting: any;
-    readonly IsClimbingLadder: any;
-    readonly IsDecoyPed: any;
-    readonly IsDrunk: any;
-    readonly IsDuckingInVehicle: any;
-    readonly IsHandCuffed: any;
-    readonly IsHoldingProp: any;
-    readonly IsHolsteringWeapon: any;
-    readonly IsInCluster: any;
-    readonly IsInCustody: any;
-    readonly IsInjured: any;
-    readonly IsInjured2: any;
-    readonly IsInTheAir: any;
-    readonly IsNotRagdollAndNotPlayingAnim: any;
-    readonly IsOnGround: any;
-    readonly IsOnStairs: any;
-    readonly IsScuba: any;
-    readonly IsShooting: any;
-    readonly IsSitting: any;
-    readonly IsSkiing: any;
-    readonly IsSniperScopeActive: any;
-    readonly IsSwimming: any;
-    readonly IsSwitchingHelmetVisor: any;
-    readonly IsSwitchingWeapon: any;
-    readonly JustGetsPulledOutWhenElectrocuted: any;
-    readonly KeepRelationshipGroupAfterCleanUp: any;
-    readonly KeepTargetLossResponseOnCleanup: any;
-    readonly KeepWeaponHolsteredUnlessFired: any;
-    readonly KilledByStealth: any;
-    readonly KilledByTakedown: any;
-    readonly KillWhenTrapped: any;
-    readonly Knockedout: any;
-    readonly LawPedsCanFleeFromNonWantedPlayer: any;
-    readonly LawWillOnlyAttackIfPlayerIsWanted: any;
-    readonly ListensToSoundEvents: any;
-    readonly LowerPriorityOfWarpSeats: any;
-    readonly MeleeCombat: any;
-    readonly MutableForcedAim: any;
-    readonly NeverLeavesGroup: any;
-    readonly NeverLeaveTrain: any;
-    readonly NeverReactToPedOnRoof: any;
-    readonly NmMessage466: any;
-    readonly NoCollision: any;
-    readonly NoCriticalHits: any;
-    readonly NoPedMelee: any;
-    readonly NotAllowedToJackAnyPlayers: any;
-    readonly NoWrithe: any;
-    readonly OnlyAttackLawIfPlayerIsWanted: any;
-    readonly OnlyRequireOnePressToExitVehicle: any;
-    readonly OnlyUpdateTargetWantedIfSeen: any;
-    readonly OnlyUseForcedSeatWhenEnteringHeliInGroup: any;
-    readonly OnlyWritheFromWeaponDamage: any;
-    readonly OnMount: any;
-    readonly OnStairSlope: any;
-    readonly PedIgnoresAnimInterruptEvents: any;
-    readonly PedsJackingMeDontGetIn: any;
-    readonly PhoneDisableCameraAnimations: any;
-    readonly PhoneDisableTalkingAnimations: any;
-    readonly PhoneDisableTextingAnimations: any;
-    readonly PlayerCanJackFriendlyPlayers: any;
-    readonly PlayerIsWeird: any;
-    readonly PlayerPreferFrontSeatMP: any;
-    readonly PlayersDontDragMeOutOfCar: any;
-    readonly PreventAllMeleeTaunts: any;
-    readonly PreventAutoShuffleToDriversSeat: any;
-    readonly PreventAutoShuffleToTurretSeat: any;
-    readonly PreventDraggedOutOfCarThreatResponse: any;
-    readonly PreventPedFromReactingToBeingJacked: any;
-    readonly PreventReactingToSilencedCloneBullets: any;
-    readonly PreventUsingLowerPrioritySeats: any;
-    readonly PreventVehExitDueToInvalidWeapon: any;
-    readonly PutOnMotorcycleHelmet: any;
-    readonly RagdollingOnBoat: any;
-    readonly RemoveDeadExtraFarAway: any;
-    readonly RidingTrain: any;
-    readonly RunFromFiresAndExplosions: any;
-    readonly ShootingAnimFlag: any;
-    readonly ShouldChargeNow: any;
-    readonly ShouldFixIfNoCollision: any;
-    readonly ShoutToGroupOnPlayerMelee: any;
-    readonly Shrink: any;
-    readonly SlopeDetected: any;
-    readonly StairsDetected: any;
-    readonly StayInDefensiveAreaWhenInVehicle: any;
-    readonly SuperDead: any;
-    readonly SwatHeliSpawnWithinLastSpottedLocation: any;
-    readonly TeleportToLeaderVehicle: any;
-    readonly ThisPedIsATargetPriorityForAI: any;
-    readonly TreatAsPlayerDuringTargeting: any;
-    readonly TreatDislikeAsHateWhenInCombat: any;
-    readonly TreatNonFriendlyAsHateWhenInCombat: any;
-    readonly UpperBodyDamageAnimsOnly: any;
-    readonly UseGoToPointForScenarioNavigation: any;
-    readonly UseKinematicModeWhenStationary: any;
-    readonly UseLockpickVehicleEntryAnimations: any;
-    readonly UseNormalExplosionDamageWhenBlownUpInVehicle: any;
-    readonly UseReserveParachute: any;
-    readonly UseSloMoBloodVfx: any;
-    readonly UseTargetPerceptionForCreatingAimedAtEvents: any;
-    readonly UsingCoverPoint: any;
-    readonly UsingScenario: any;
-    readonly VaultFromCover: any;
-    readonly VisibleOnScreen: any;
-    readonly WaitForDirectEntryPointToBeFreeWhenExiting: any;
-    readonly WaitingForPlayerControlInterrupt: any;
-    readonly WasOnGround: any;
-    readonly WasShooting: any;
-    readonly WasSwimming: any;
-    readonly WillArrestRatherThanJack: any;
-    readonly WillCommandeerRatherThanJack: any;
-    readonly WillJackAnyPlayer: any;
-    readonly WillJackWantedPlayersRatherThanStealCar: any;
-    readonly WillNotHotwireLawEnforcementVehicle: any;
-    readonly WillTakeDamageWhenVehicleCrashes: any;
+    readonly "100": "IsDrunk";
+    readonly "101": "ForcedAim";
+    readonly "104": "IsNotRagdollAndNotPlayingAnim";
+    readonly "105": "ForceReload";
+    readonly "106": "DontActivateRagdollFromVehicleImpact";
+    readonly "107": "DontActivateRagdollFromBulletImpact";
+    readonly "108": "DontActivateRagdollFromExplosions";
+    readonly "109": "DontActivateRagdollFromFire";
+    readonly "110": "DontActivateRagdollFromElectrocution";
+    readonly "113": "KeepWeaponHolsteredUnlessFired";
+    readonly "116": "GetOutBurningVehicle";
+    readonly "117": "BumpedByPlayer";
+    readonly "118": "RunFromFiresAndExplosions";
+    readonly "119": "TreatAsPlayerDuringTargeting";
+    readonly "120": "IsHandCuffed";
+    readonly "121": "IsAnkleCuffed";
+    readonly "122": "DisableMelee";
+    readonly "123": "DisableUnarmedDrivebys";
+    readonly "124": "JustGetsPulledOutWhenElectrocuted";
+    readonly "125": "NmMessage466";
+    readonly "126": "WillNotHotwireLawEnforcementVehicle";
+    readonly "127": "WillCommandeerRatherThanJack";
+    readonly "128": "CanBeAgitated";
+    readonly "129": "ForcePedToFaceLeftInCover";
+    readonly "13": "NeverLeavesGroup";
+    readonly "130": "ForcePedToFaceRightInCover";
+    readonly "131": "BlockPedFromTurningInCover";
+    readonly "132": "KeepRelationshipGroupAfterCleanUp";
+    readonly "133": "ForcePedToBeDragged";
+    readonly "134": "PreventPedFromReactingToBeingJacked";
+    readonly "135": "IsScuba";
+    readonly "136": "WillArrestRatherThanJack";
+    readonly "137": "RemoveDeadExtraFarAway";
+    readonly "138": "RidingTrain";
+    readonly "139": "ArrestResult";
+    readonly "140": "CanAttackFriendly";
+    readonly "141": "WillJackAnyPlayer";
+    readonly "144": "WillJackWantedPlayersRatherThanStealCar";
+    readonly "145": "ShootingAnimFlag";
+    readonly "146": "DisableLadderClimbing";
+    readonly "147": "StairsDetected";
+    readonly "148": "SlopeDetected";
+    readonly "150": "CowerInsteadOfFlee";
+    readonly "151": "CanActivateRagdollWhenVehicleUpsideDown";
+    readonly "152": "AlwaysRespondToCriesForHelp";
+    readonly "153": "DisableBloodPoolCreation";
+    readonly "154": "ShouldFixIfNoCollision";
+    readonly "155": "CanPerformArrest";
+    readonly "156": "CanPerformUncuff";
+    readonly "157": "CanBeArrested";
+    readonly "159": "PlayerPreferFrontSeatMP";
+    readonly "166": "IsInjured";
+    readonly "167": "DontEnterVehiclesInPlayersGroup";
+    readonly "169": "PreventAllMeleeTaunts";
+    readonly "17": "BlockNonTemporaryEvents";
+    readonly "170": "IsInjured2";
+    readonly "171": "AlwaysSeeApproachingVehicles";
+    readonly "172": "CanDiveAwayFromApproachingVehicles";
+    readonly "173": "AllowPlayerToInterruptVehicleEntryExit";
+    readonly "174": "OnlyAttackLawIfPlayerIsWanted";
+    readonly "177": "PedsJackingMeDontGetIn";
+    readonly "179": "PedIgnoresAnimInterruptEvents";
+    readonly "18": "CanPunch";
+    readonly "180": "IsInCustody";
+    readonly "181": "ForceStandardBumpReactionThresholds";
+    readonly "182": "LawWillOnlyAttackIfPlayerIsWanted";
+    readonly "183": "IsAgitated";
+    readonly "184": "PreventAutoShuffleToDriversSeat";
+    readonly "185": "UseKinematicModeWhenStationary";
+    readonly "186": "EnableWeaponBlocking";
+    readonly "187": "HasHurtStarted";
+    readonly "188": "DisableHurt";
+    readonly "189": "PlayerIsWeird";
+    readonly "193": "DoNothingWhenOnFootByDefault";
+    readonly "194": "UsingScenario";
+    readonly "195": "VisibleOnScreen";
+    readonly "199": "DontActivateRagdollOnVehicleCollisionWhenDead";
+    readonly "2": "NoCriticalHits";
+    readonly "200": "HasBeenInArmedCombat";
+    readonly "202": "AvoidanceIgnoreAll";
+    readonly "203": "AvoidanceIgnoredByAll";
+    readonly "204": "AvoidanceIgnoreGroup1";
+    readonly "205": "AvoidanceMemberOfGroup1";
+    readonly "206": "ForcedToUseSpecificGroupSeatIndex";
+    readonly "208": "DisableExplosionReactions";
+    readonly "209": "DodgedPlayer";
+    readonly "210": "WaitingForPlayerControlInterrupt";
+    readonly "211": "ForcedToStayInCover";
+    readonly "212": "GeneratesSoundEvents";
+    readonly "213": "ListensToSoundEvents";
+    readonly "214": "AllowToBeTargetedInAVehicle";
+    readonly "215": "WaitForDirectEntryPointToBeFreeWhenExiting";
+    readonly "216": "OnlyRequireOnePressToExitVehicle";
+    readonly "217": "ForceExitToSkyDive";
+    readonly "220": "DontEnterLeadersVehicle";
+    readonly "221": "DisableExitToSkyDive";
+    readonly "223": "Shrink";
+    readonly "224": "MeleeCombat";
+    readonly "225": "DisablePotentialToBeWalkedIntoResponse";
+    readonly "226": "DisablePedAvoidance";
+    readonly "227": "ForceRagdollUponDeath";
+    readonly "229": "DisablePanicInVehicle";
+    readonly "230": "AllowedToDetachTrailer";
+    readonly "236": "IsHoldingProp";
+    readonly "237": "BlocksPathingWhenDead";
+    readonly "24": "IgnoreSeenMelee";
+    readonly "240": "ForceSkinCharacterCloth";
+    readonly "241": "DisableStoppingVehicleEngine";
+    readonly "242": "PhoneDisableTextingAnimations";
+    readonly "243": "PhoneDisableTalkingAnimations";
+    readonly "244": "PhoneDisableCameraAnimations";
+    readonly "245": "DisableBlindFiringInShotReactions";
+    readonly "246": "AllowNearbyCoverUsage";
+    readonly "248": "CanPlayInCarIdles";
+    readonly "249": "CanAttackNonWantedPlayerAsLaw";
+    readonly "250": "WillTakeDamageWhenVehicleCrashes";
+    readonly "251": "AICanDrivePlayerAsRearPassenger";
+    readonly "252": "PlayerCanJackFriendlyPlayers";
+    readonly "253": "IsOnStairs";
+    readonly "255": "AIDriverAllowFriendlyPassengerSeatEntry";
+    readonly "257": "AllowMissionPedToUseInjuredMovement";
+    readonly "261": "PreventUsingLowerPrioritySeats";
+    readonly "264": "DisableClosingVehicleDoor";
+    readonly "268": "TeleportToLeaderVehicle";
+    readonly "269": "AvoidanceIgnoreWeirdPedBuffer";
+    readonly "270": "OnStairSlope";
+    readonly "272": "DontBlipCop";
+    readonly "273": "ClimbedShiftedFence";
+    readonly "275": "KillWhenTrapped";
+    readonly "276": "EdgeDetected";
+    readonly "279": "AvoidTearGas";
+    readonly "281": "NoWrithe";
+    readonly "282": "OnlyUseForcedSeatWhenEnteringHeliInGroup";
+    readonly "285": "DisableWeirdPedEvents";
+    readonly "286": "ShouldChargeNow";
+    readonly "287": "RagdollingOnBoat";
+    readonly "288": "HasBrandishedWeapon";
+    readonly "29": "GetOutUndriveableVehicle";
+    readonly "292": "FreezePosition";
+    readonly "294": "DisableShockingEvents";
+    readonly "296": "NeverReactToPedOnRoof";
+    readonly "299": "DisableShockingDrivingOnPavementEvents";
+    readonly "3": "DrownsInWater";
+    readonly "301": "DisablePedConstraints";
+    readonly "302": "ForceInitialPeekInCover";
+    readonly "305": "DisableJumpingFromVehiclesAfterLeader";
+    readonly "310": "IsInCluster";
+    readonly "311": "ShoutToGroupOnPlayerMelee";
+    readonly "312": "IgnoredByAutoOpenDoors";
+    readonly "314": "NoPedMelee";
+    readonly "315": "CheckLoSForSoundEvents";
+    readonly "317": "CanSayFollowedByPlayerAudio";
+    readonly "318": "ActivateRagdollFromMinorPlayerContact";
+    readonly "32": "CanFlyThruWindscreen";
+    readonly "320": "ForcePoseCharacterCloth";
+    readonly "321": "HasClothCollisionBounds";
+    readonly "322": "HasHighHeels";
+    readonly "324": "DontBehaveLikeLaw";
+    readonly "326": "DisablePoliceInvestigatingBody";
+    readonly "327": "DisableWritheShootFromGround";
+    readonly "328": "LowerPriorityOfWarpSeats";
+    readonly "329": "DisableTalkTo";
+    readonly "33": "DiesWhenRagdoll";
+    readonly "330": "DontBlip";
+    readonly "331": "IsSwitchingWeapon";
+    readonly "332": "IgnoreLegIkRestrictions";
+    readonly "339": "AllowTaskDoNothingTimeslicing";
+    readonly "34": "HasHelmet";
+    readonly "342": "NotAllowedToJackAnyPlayers";
+    readonly "345": "AlwaysLeaveTrainUponArrival";
+    readonly "347": "OnlyWritheFromWeaponDamage";
+    readonly "348": "UseSloMoBloodVfx";
+    readonly "349": "EquipJetpack";
+    readonly "35": "PutOnMotorcycleHelmet";
+    readonly "350": "PreventDraggedOutOfCarThreatResponse";
+    readonly "356": "ForceDeepSurfaceCheck";
+    readonly "357": "DisableDeepSurfaceAnims";
+    readonly "358": "DontBlipNotSynced";
+    readonly "359": "IsDuckingInVehicle";
+    readonly "36": "DontTakeOffHelmet";
+    readonly "360": "PreventAutoShuffleToTurretSeat";
+    readonly "361": "DisableEventInteriorStatusCheck";
+    readonly "362": "HasReserveParachute";
+    readonly "363": "UseReserveParachute";
+    readonly "364": "TreatDislikeAsHateWhenInCombat";
+    readonly "365": "OnlyUpdateTargetWantedIfSeen";
+    readonly "366": "AllowAutoShuffleToDriversSeat";
+    readonly "372": "PreventReactingToSilencedCloneBullets";
+    readonly "373": "DisableInjuredCryForHelpEvents";
+    readonly "374": "NeverLeaveTrain";
+    readonly "375": "DontDropJetpackOnDeath";
+    readonly "380": "DisableAutoEquipHelmetsInBikes";
+    readonly "388": "IsClimbingLadder";
+    readonly "389": "HasBareFeet";
+    readonly "39": "DisableEvasiveDives";
+    readonly "391": "GoOnWithoutVehicleIfItIsUnableToGetBackToRoad";
+    readonly "392": "BlockDroppingHealthSnacksOnDeath";
+    readonly "394": "ForceThreatResponseToNonFriendToFriendMeleeActions";
+    readonly "395": "DontRespondToRandomPedsDamage";
+    readonly "396": "AllowContinuousThreatResponseWantedLevelUpdates";
+    readonly "397": "KeepTargetLossResponseOnCleanup";
+    readonly "398": "PlayersDontDragMeOutOfCar";
+    readonly "399": "BroadcastRepondedToThreatWhenGoingToPointShooting";
+    readonly "4": "DisableReticuleFixedLockon";
+    readonly "400": "IgnorePedTypeForIsFriendlyWith";
+    readonly "401": "TreatNonFriendlyAsHateWhenInCombat";
+    readonly "402": "DontLeaveVehicleIfLeaderNotInVehicle";
+    readonly "404": "AllowMeleeReactionIfMeleeProofIsOn";
+    readonly "407": "UseNormalExplosionDamageWhenBlownUpInVehicle";
+    readonly "408": "DisableHomingMissileLockForVehiclePedInside";
+    readonly "409": "DisableTakeOffScubaGear";
+    readonly "410": "Alpha";
+    readonly "411": "LawPedsCanFleeFromNonWantedPlayer";
+    readonly "412": "ForceBlipSecurityPedsIfPlayerIsWanted";
+    readonly "413": "IsHolsteringWeapon";
+    readonly "414": "UseGoToPointForScenarioNavigation";
+    readonly "415": "DontClearLocalPassengersWantedLevel";
+    readonly "416": "BlockAutoSwapOnWeaponPickups";
+    readonly "417": "ThisPedIsATargetPriorityForAI";
+    readonly "418": "IsSwitchingHelmetVisor";
+    readonly "419": "ForceHelmetVisorSwitch";
+    readonly "42": "DontInfluenceWantedLevel";
+    readonly "421": "FlamingFootprints";
+    readonly "422": "DisableVehicleCombat";
+    readonly "423": "DisablePropKnockOff";
+    readonly "424": "FallsLikeAircraft";
+    readonly "426": "UseLockpickVehicleEntryAnimations";
+    readonly "427": "IgnoreInteriorCheckForSprinting";
+    readonly "428": "SwatHeliSpawnWithinLastSpottedLocation";
+    readonly "429": "DisableStartingVehicleEngine";
+    readonly "43": "DisablePlayerLockon";
+    readonly "430": "IgnoreBeingOnFire";
+    readonly "431": "DisableTurretOrRearSeatPreference";
+    readonly "432": "DisableWantedHelicopterSpawning";
+    readonly "433": "UseTargetPerceptionForCreatingAimedAtEvents";
+    readonly "434": "DisableHomingMissileLockon";
+    readonly "435": "ForceIgnoreMaxMeleeActiveSupportCombatants";
+    readonly "436": "StayInDefensiveAreaWhenInVehicle";
+    readonly "437": "DontShoutTargetPosition";
+    readonly "438": "DisableHelmetArmor";
+    readonly "44": "DisableLockonToRandomPeds";
+    readonly "441": "PreventVehExitDueToInvalidWeapon";
+    readonly "442": "IgnoreNetSessionFriendlyFireCheckForAllowDamage";
+    readonly "443": "DontLeaveCombatIfTargetPlayerIsAttackedByPolice";
+    readonly "444": "CheckLockedBeforeWarp";
+    readonly "445": "DontShuffleInVehicleToMakeRoom";
+    readonly "446": "GiveWeaponOnGetup";
+    readonly "447": "DontHitVehicleWithProjectiles";
+    readonly "448": "DisableForcedEntryForOpenVehiclesFromTryLockedDoor";
+    readonly "449": "FiresDummyRockets";
+    readonly "45": "AllowLockonToFriendlyPlayers";
+    readonly "450": "IsArresting";
+    readonly "451": "IsDecoyPed";
+    readonly "452": "HasEstablishedDecoy";
+    readonly "453": "BlockDispatchedHelicoptersFromLanding";
+    readonly "454": "DontCryForHelpOnStun";
+    readonly "456": "CanBeIncapacitated";
+    readonly "457": "MutableForcedAim";
+    readonly "458": "DontChangeTargetFromMelee";
+    readonly "47": "BeingDeleted";
+    readonly "48": "BlockWeaponSwitching";
+    readonly "52": "NoCollision";
+    readonly "58": "IsShooting";
+    readonly "59": "WasShooting";
+    readonly "60": "IsOnGround";
+    readonly "61": "WasOnGround";
+    readonly "62": "InVehicle";
+    readonly "63": "OnMount";
+    readonly "64": "AttachedToVehicle";
+    readonly "65": "IsSwimming";
+    readonly "66": "WasSwimming";
+    readonly "67": "IsSkiing";
+    readonly "68": "IsSitting";
+    readonly "69": "KilledByStealth";
+    readonly "7": "UpperBodyDamageAnimsOnly";
+    readonly "70": "KilledByTakedown";
+    readonly "71": "Knockedout";
+    readonly "72": "IsSniperScopeActive";
+    readonly "73": "SuperDead";
+    readonly "75": "UsingCoverPoint";
+    readonly "76": "IsInTheAir";
+    readonly "78": "IsAimingGun";
+    readonly "93": "ForcePedLoadCover";
+    readonly "97": "VaultFromCover";
+    readonly ActivateRagdollFromMinorPlayerContact: 318;
+    readonly AICanDrivePlayerAsRearPassenger: 251;
+    readonly AIDriverAllowFriendlyPassengerSeatEntry: 255;
+    readonly AllowAutoShuffleToDriversSeat: 366;
+    readonly AllowContinuousThreatResponseWantedLevelUpdates: 396;
+    readonly AllowedToDetachTrailer: 230;
+    readonly AllowLockonToFriendlyPlayers: 45;
+    readonly AllowMeleeReactionIfMeleeProofIsOn: 404;
+    readonly AllowMissionPedToUseInjuredMovement: 257;
+    readonly AllowNearbyCoverUsage: 246;
+    readonly AllowPlayerToInterruptVehicleEntryExit: 173;
+    readonly AllowTaskDoNothingTimeslicing: 339;
+    readonly AllowToBeTargetedInAVehicle: 214;
+    readonly Alpha: 410;
+    readonly AlwaysLeaveTrainUponArrival: 345;
+    readonly AlwaysRespondToCriesForHelp: 152;
+    readonly AlwaysSeeApproachingVehicles: 171;
+    readonly ArrestResult: 139;
+    readonly AttachedToVehicle: 64;
+    readonly AvoidanceIgnoreAll: 202;
+    readonly AvoidanceIgnoredByAll: 203;
+    readonly AvoidanceIgnoreGroup1: 204;
+    readonly AvoidanceIgnoreWeirdPedBuffer: 269;
+    readonly AvoidanceMemberOfGroup1: 205;
+    readonly AvoidTearGas: 279;
+    readonly BeingDeleted: 47;
+    readonly BlockAutoSwapOnWeaponPickups: 416;
+    readonly BlockDispatchedHelicoptersFromLanding: 453;
+    readonly BlockDroppingHealthSnacksOnDeath: 392;
+    readonly BlockNonTemporaryEvents: 17;
+    readonly BlockPedFromTurningInCover: 131;
+    readonly BlocksPathingWhenDead: 237;
+    readonly BlockWeaponSwitching: 48;
+    readonly BroadcastRepondedToThreatWhenGoingToPointShooting: 399;
+    readonly BumpedByPlayer: 117;
+    readonly CanActivateRagdollWhenVehicleUpsideDown: 151;
+    readonly CanAttackFriendly: 140;
+    readonly CanAttackNonWantedPlayerAsLaw: 249;
+    readonly CanBeAgitated: 128;
+    readonly CanBeArrested: 157;
+    readonly CanBeIncapacitated: 456;
+    readonly CanDiveAwayFromApproachingVehicles: 172;
+    readonly CanFlyThruWindscreen: 32;
+    readonly CanPerformArrest: 155;
+    readonly CanPerformUncuff: 156;
+    readonly CanPlayInCarIdles: 248;
+    readonly CanPunch: 18;
+    readonly CanSayFollowedByPlayerAudio: 317;
+    readonly CheckLockedBeforeWarp: 444;
+    readonly CheckLoSForSoundEvents: 315;
+    readonly ClimbedShiftedFence: 273;
+    readonly CowerInsteadOfFlee: 150;
+    readonly DiesWhenRagdoll: 33;
+    readonly DisableAutoEquipHelmetsInBikes: 380;
+    readonly DisableBlindFiringInShotReactions: 245;
+    readonly DisableBloodPoolCreation: 153;
+    readonly DisableClosingVehicleDoor: 264;
+    readonly DisableDeepSurfaceAnims: 357;
+    readonly DisableEvasiveDives: 39;
+    readonly DisableEventInteriorStatusCheck: 361;
+    readonly DisableExitToSkyDive: 221;
+    readonly DisableExplosionReactions: 208;
+    readonly DisableForcedEntryForOpenVehiclesFromTryLockedDoor: 448;
+    readonly DisableHelmetArmor: 438;
+    readonly DisableHomingMissileLockForVehiclePedInside: 408;
+    readonly DisableHomingMissileLockon: 434;
+    readonly DisableHurt: 188;
+    readonly DisableInjuredCryForHelpEvents: 373;
+    readonly DisableJumpingFromVehiclesAfterLeader: 305;
+    readonly DisableLadderClimbing: 146;
+    readonly DisableLockonToRandomPeds: 44;
+    readonly DisableMelee: 122;
+    readonly DisablePanicInVehicle: 229;
+    readonly DisablePedAvoidance: 226;
+    readonly DisablePedConstraints: 301;
+    readonly DisablePlayerLockon: 43;
+    readonly DisablePoliceInvestigatingBody: 326;
+    readonly DisablePotentialToBeWalkedIntoResponse: 225;
+    readonly DisablePropKnockOff: 423;
+    readonly DisableReticuleFixedLockon: 4;
+    readonly DisableShockingDrivingOnPavementEvents: 299;
+    readonly DisableShockingEvents: 294;
+    readonly DisableStartingVehicleEngine: 429;
+    readonly DisableStoppingVehicleEngine: 241;
+    readonly DisableTakeOffScubaGear: 409;
+    readonly DisableTalkTo: 329;
+    readonly DisableTurretOrRearSeatPreference: 431;
+    readonly DisableUnarmedDrivebys: 123;
+    readonly DisableVehicleCombat: 422;
+    readonly DisableWantedHelicopterSpawning: 432;
+    readonly DisableWeirdPedEvents: 285;
+    readonly DisableWritheShootFromGround: 327;
+    readonly DodgedPlayer: 209;
+    readonly DoNothingWhenOnFootByDefault: 193;
+    readonly DontActivateRagdollFromBulletImpact: 107;
+    readonly DontActivateRagdollFromElectrocution: 110;
+    readonly DontActivateRagdollFromExplosions: 108;
+    readonly DontActivateRagdollFromFire: 109;
+    readonly DontActivateRagdollFromVehicleImpact: 106;
+    readonly DontActivateRagdollOnVehicleCollisionWhenDead: 199;
+    readonly DontBehaveLikeLaw: 324;
+    readonly DontBlip: 330;
+    readonly DontBlipCop: 272;
+    readonly DontBlipNotSynced: 358;
+    readonly DontChangeTargetFromMelee: 458;
+    readonly DontClearLocalPassengersWantedLevel: 415;
+    readonly DontCryForHelpOnStun: 454;
+    readonly DontDropJetpackOnDeath: 375;
+    readonly DontEnterLeadersVehicle: 220;
+    readonly DontEnterVehiclesInPlayersGroup: 167;
+    readonly DontHitVehicleWithProjectiles: 447;
+    readonly DontInfluenceWantedLevel: 42;
+    readonly DontLeaveCombatIfTargetPlayerIsAttackedByPolice: 443;
+    readonly DontLeaveVehicleIfLeaderNotInVehicle: 402;
+    readonly DontRespondToRandomPedsDamage: 395;
+    readonly DontShoutTargetPosition: 437;
+    readonly DontShuffleInVehicleToMakeRoom: 445;
+    readonly DontTakeOffHelmet: 36;
+    readonly DrownsInWater: 3;
+    readonly EdgeDetected: 276;
+    readonly EnableWeaponBlocking: 186;
+    readonly EquipJetpack: 349;
+    readonly FallsLikeAircraft: 424;
+    readonly FiresDummyRockets: 449;
+    readonly FlamingFootprints: 421;
+    readonly ForceBlipSecurityPedsIfPlayerIsWanted: 412;
+    readonly ForcedAim: 101;
+    readonly ForceDeepSurfaceCheck: 356;
+    readonly ForcedToStayInCover: 211;
+    readonly ForcedToUseSpecificGroupSeatIndex: 206;
+    readonly ForceExitToSkyDive: 217;
+    readonly ForceHelmetVisorSwitch: 419;
+    readonly ForceIgnoreMaxMeleeActiveSupportCombatants: 435;
+    readonly ForceInitialPeekInCover: 302;
+    readonly ForcePedLoadCover: 93;
+    readonly ForcePedToBeDragged: 133;
+    readonly ForcePedToFaceLeftInCover: 129;
+    readonly ForcePedToFaceRightInCover: 130;
+    readonly ForcePoseCharacterCloth: 320;
+    readonly ForceRagdollUponDeath: 227;
+    readonly ForceReload: 105;
+    readonly ForceSkinCharacterCloth: 240;
+    readonly ForceStandardBumpReactionThresholds: 181;
+    readonly ForceThreatResponseToNonFriendToFriendMeleeActions: 394;
+    readonly FreezePosition: 292;
+    readonly GeneratesSoundEvents: 212;
+    readonly GetOutBurningVehicle: 116;
+    readonly GetOutUndriveableVehicle: 29;
+    readonly GiveWeaponOnGetup: 446;
+    readonly GoOnWithoutVehicleIfItIsUnableToGetBackToRoad: 391;
+    readonly HasBareFeet: 389;
+    readonly HasBeenInArmedCombat: 200;
+    readonly HasBrandishedWeapon: 288;
+    readonly HasClothCollisionBounds: 321;
+    readonly HasEstablishedDecoy: 452;
+    readonly HasHelmet: 34;
+    readonly HasHighHeels: 322;
+    readonly HasHurtStarted: 187;
+    readonly HasReserveParachute: 362;
+    readonly IgnoreBeingOnFire: 430;
+    readonly IgnoredByAutoOpenDoors: 312;
+    readonly IgnoreInteriorCheckForSprinting: 427;
+    readonly IgnoreLegIkRestrictions: 332;
+    readonly IgnoreNetSessionFriendlyFireCheckForAllowDamage: 442;
+    readonly IgnorePedTypeForIsFriendlyWith: 400;
+    readonly IgnoreSeenMelee: 24;
+    readonly InVehicle: 62;
+    readonly IsAgitated: 183;
+    readonly IsAimingGun: 78;
+    readonly IsAnkleCuffed: 121;
+    readonly IsArresting: 450;
+    readonly IsClimbingLadder: 388;
+    readonly IsDecoyPed: 451;
+    readonly IsDrunk: 100;
+    readonly IsDuckingInVehicle: 359;
+    readonly IsHandCuffed: 120;
+    readonly IsHoldingProp: 236;
+    readonly IsHolsteringWeapon: 413;
+    readonly IsInCluster: 310;
+    readonly IsInCustody: 180;
+    readonly IsInjured: 166;
+    readonly IsInjured2: 170;
+    readonly IsInTheAir: 76;
+    readonly IsNotRagdollAndNotPlayingAnim: 104;
+    readonly IsOnGround: 60;
+    readonly IsOnStairs: 253;
+    readonly IsScuba: 135;
+    readonly IsShooting: 58;
+    readonly IsSitting: 68;
+    readonly IsSkiing: 67;
+    readonly IsSniperScopeActive: 72;
+    readonly IsSwimming: 65;
+    readonly IsSwitchingHelmetVisor: 418;
+    readonly IsSwitchingWeapon: 331;
+    readonly JustGetsPulledOutWhenElectrocuted: 124;
+    readonly KeepRelationshipGroupAfterCleanUp: 132;
+    readonly KeepTargetLossResponseOnCleanup: 397;
+    readonly KeepWeaponHolsteredUnlessFired: 113;
+    readonly KilledByStealth: 69;
+    readonly KilledByTakedown: 70;
+    readonly KillWhenTrapped: 275;
+    readonly Knockedout: 71;
+    readonly LawPedsCanFleeFromNonWantedPlayer: 411;
+    readonly LawWillOnlyAttackIfPlayerIsWanted: 182;
+    readonly ListensToSoundEvents: 213;
+    readonly LowerPriorityOfWarpSeats: 328;
+    readonly MeleeCombat: 224;
+    readonly MutableForcedAim: 457;
+    readonly NeverLeavesGroup: 13;
+    readonly NeverLeaveTrain: 374;
+    readonly NeverReactToPedOnRoof: 296;
+    readonly NmMessage466: 125;
+    readonly NoCollision: 52;
+    readonly NoCriticalHits: 2;
+    readonly NoPedMelee: 314;
+    readonly NotAllowedToJackAnyPlayers: 342;
+    readonly NoWrithe: 281;
+    readonly OnlyAttackLawIfPlayerIsWanted: 174;
+    readonly OnlyRequireOnePressToExitVehicle: 216;
+    readonly OnlyUpdateTargetWantedIfSeen: 365;
+    readonly OnlyUseForcedSeatWhenEnteringHeliInGroup: 282;
+    readonly OnlyWritheFromWeaponDamage: 347;
+    readonly OnMount: 63;
+    readonly OnStairSlope: 270;
+    readonly PedIgnoresAnimInterruptEvents: 179;
+    readonly PedsJackingMeDontGetIn: 177;
+    readonly PhoneDisableCameraAnimations: 244;
+    readonly PhoneDisableTalkingAnimations: 243;
+    readonly PhoneDisableTextingAnimations: 242;
+    readonly PlayerCanJackFriendlyPlayers: 252;
+    readonly PlayerIsWeird: 189;
+    readonly PlayerPreferFrontSeatMP: 159;
+    readonly PlayersDontDragMeOutOfCar: 398;
+    readonly PreventAllMeleeTaunts: 169;
+    readonly PreventAutoShuffleToDriversSeat: 184;
+    readonly PreventAutoShuffleToTurretSeat: 360;
+    readonly PreventDraggedOutOfCarThreatResponse: 350;
+    readonly PreventPedFromReactingToBeingJacked: 134;
+    readonly PreventReactingToSilencedCloneBullets: 372;
+    readonly PreventUsingLowerPrioritySeats: 261;
+    readonly PreventVehExitDueToInvalidWeapon: 441;
+    readonly PutOnMotorcycleHelmet: 35;
+    readonly RagdollingOnBoat: 287;
+    readonly RemoveDeadExtraFarAway: 137;
+    readonly RidingTrain: 138;
+    readonly RunFromFiresAndExplosions: 118;
+    readonly ShootingAnimFlag: 145;
+    readonly ShouldChargeNow: 286;
+    readonly ShouldFixIfNoCollision: 154;
+    readonly ShoutToGroupOnPlayerMelee: 311;
+    readonly Shrink: 223;
+    readonly SlopeDetected: 148;
+    readonly StairsDetected: 147;
+    readonly StayInDefensiveAreaWhenInVehicle: 436;
+    readonly SuperDead: 73;
+    readonly SwatHeliSpawnWithinLastSpottedLocation: 428;
+    readonly TeleportToLeaderVehicle: 268;
+    readonly ThisPedIsATargetPriorityForAI: 417;
+    readonly TreatAsPlayerDuringTargeting: 119;
+    readonly TreatDislikeAsHateWhenInCombat: 364;
+    readonly TreatNonFriendlyAsHateWhenInCombat: 401;
+    readonly UpperBodyDamageAnimsOnly: 7;
+    readonly UseGoToPointForScenarioNavigation: 414;
+    readonly UseKinematicModeWhenStationary: 185;
+    readonly UseLockpickVehicleEntryAnimations: 426;
+    readonly UseNormalExplosionDamageWhenBlownUpInVehicle: 407;
+    readonly UseReserveParachute: 363;
+    readonly UseSloMoBloodVfx: 348;
+    readonly UseTargetPerceptionForCreatingAimedAtEvents: 433;
+    readonly UsingCoverPoint: 75;
+    readonly UsingScenario: 194;
+    readonly VaultFromCover: 97;
+    readonly VisibleOnScreen: 195;
+    readonly WaitForDirectEntryPointToBeFreeWhenExiting: 215;
+    readonly WaitingForPlayerControlInterrupt: 210;
+    readonly WasOnGround: 61;
+    readonly WasShooting: 59;
+    readonly WasSwimming: 66;
+    readonly WillArrestRatherThanJack: 136;
+    readonly WillCommandeerRatherThanJack: 127;
+    readonly WillJackAnyPlayer: 141;
+    readonly WillJackWantedPlayersRatherThanStealCar: 144;
+    readonly WillNotHotwireLawEnforcementVehicle: 126;
+    readonly WillTakeDamageWhenVehicleCrashes: 250;
 };
 
 export const PedModelInfo: {
@@ -5601,18 +5683,18 @@ export const PedModelInfo: {
 };
 
 export const Permission: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly All: any;
-    readonly CLIPBOARD_ACCESS: any;
-    readonly EXTENDED_VOICE_API: any;
-    readonly NONE: any;
-    readonly SCREEN_CAPTURE: any;
-    readonly WEBRTC: any;
+    readonly "0": "NONE";
+    readonly "1": "SCREEN_CAPTURE";
+    readonly "2": "WEBRTC";
+    readonly "3": "CLIPBOARD_ACCESS";
+    readonly "4": "EXTENDED_VOICE_API";
+    readonly "5": "All";
+    readonly All: 5;
+    readonly CLIPBOARD_ACCESS: 3;
+    readonly EXTENDED_VOICE_API: 4;
+    readonly NONE: 0;
+    readonly SCREEN_CAPTURE: 1;
+    readonly WEBRTC: 2;
 };
 
 export class Player {
@@ -5644,7 +5726,7 @@ export class Player {
     readonly attached: boolean;
     /** What attachTo attached him to, while he is attached: null before an attach, after detach() and once that parent is gone (the server then detaches him itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
+    /** Use degrees with an optional offset in metres. The seven-argument form uses radians, inverted fixed rotation, ownBone 0 and entityBone 0 for players or peds. Invalid targets, bone names and native vehicle or ped parents throw. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** The token the client got from the server's early-auth page (useEarlyAuth); empty without one. */
@@ -5762,11 +5844,11 @@ export class Player {
     /** A copy of what this host set for head overlay 0–12 (index 255: none); null for another overlay. */
     getHeadOverlay(overlayID: number): IHeadOverlay | null;
     /** A value of his local metadata as this host set it; undefined when unset. */
-    getLocalMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerLocalMeta, K, any>;
+    getLocalMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerLocalMeta, K>;
     /** The keys of his local metadata. */
     getLocalMetaKeys(): string[];
     /** A value of his own metadata (setMeta); undefined when unset. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerMeta, K>;
     /** Another name for getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys of his own metadata. */
@@ -5774,17 +5856,17 @@ export class Player {
     /** A copy of what this host set for prop slot 0–9 (drawable -1: none); null for another slot. */
     getProp(component: number): (IProp & { dlc?: number; collection?: string; attach?: boolean }) | null;
     /** A value of his stream-synced metadata as this host set it; undefined when unset. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>;
     /** Another name for getStreamSyncedMeta. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>;
     /** Another name for getStreamSyncedMetaKeys. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys of his stream-synced metadata. */
     getStreamSyncedMetaKeys(): string[];
     /** A value of his synced metadata as this host set it; undefined when unset. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomPlayerSyncedMeta, K>;
     /** Another name for getSyncedMeta. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPlayerSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomPlayerSyncedMeta, K>;
     /** Another name for getSyncedMetaKeys. */
     getSyncedMetaDataKeys(): string[];
     /** The keys of his synced metadata. */
@@ -5897,7 +5979,7 @@ export class Player {
     readonly moveSpeed: number;
     /** The name the player's client sent when it connected; it does not change while the player is connected. */
     readonly name: string;
-    /** True: the server never makes this player the network owner of a vehicle, ped or object, on either path: the hand-overs pass it by, what it owns goes to a player that sees it and can take it (a native entity nobody else can take stays with it: a GTA network object always has an owner), and a car another player's GTA passes it (taking the wheel) is refused. A script's setNetOwner(player) still gives it one, and an owner pinned with disableMigration stays. A driver that may not own the car cannot drive it. */
+    /** Excludes this player from automatic ownership and may prevent driving. Existing entities migrate if possible. Explicit `setNetOwner` assignments and pinned owners still work. Native entities can stay with this player if no other owner is available. */
     netOwnershipDisabled: boolean;
     /** The acceptance-run id of this server process (VARION_P0_RUN_ID), the same for every player; empty on a server that runs no acceptance profile. */
     readonly p0RunID: string;
@@ -5920,7 +6002,7 @@ export class Player {
     removeDecoration(collection: number | string, overlay: number | string): void;
     /** Sets face feature 0–19 back to 0; false for another index. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     removeFaceFeature(index: number): boolean;
-    /** Asks the player's client to leave the vehicle. A Vehicle: playerLeftVehicle, player.vehicle and the other players follow when the player is really out; without the player's confirmation the server releases the seat after 4 s. A NativeVehicle: TASK_LEAVE_ANY_VEHICLE on the player's own client: the RPC native goes to the ped's owner; the others see the exit through his ped's sync. A passenger of a car another player's client controls gets out without the exit animation (CLEAR_PED_TASKS_IMMEDIATELY, Varion's own): GTA's exit waits for the owner's door grant (VEHICLE_COMPONENT_CONTROL_EVENT), which Varion does not relay yet. */
+    /** Requests an exit. For ordinary vehicles the seat is released on confirmation or after 4 s. Native vehicle exits use player synchronization. A passenger in a vehicle controlled by another client may exit without animation. */
     removeFromVehicle(): void;
     /** Sets every head blend id and mix to 0 (setHeadBlendData with zeros); getHeadBlendData then reads those zeros, not null. GTA has no native that takes a head blend away. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     removeHeadBlendData(): void;
@@ -5990,31 +6072,31 @@ export class Player {
     /** Waits for a native vehicle to stream to this player and confirms the requested seat. Defaults to 3000 ms. */
     setIntoVehicleWhenReady(vehicle: NativeVehicle, seat?: number, timeoutMs?: number): Promise<NativeVehicleCommandOutcome | "timeout" | "player-left" | "dimension-changed" | "resource-stopped">;
     /** Data only this player's client gets (getLocalMeta there); localMetaChange fires here on a change. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent and for a player who left; before playerReady it waits and is sent then, in call order. */
-    setLocalMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerLocalMeta, K, any>): void;
-    setLocalMeta(values: CustomMetaValues<ICustomPlayerLocalMeta, any>): void;
+    setLocalMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerLocalMeta, K>): void;
+    setLocalMeta(values: CustomMetaValues<ICustomPlayerLocalMeta>): void;
     /** This host's own data on the player: no client sees it; metaChange fires on a change (not for the same value). A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomPlayerMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomPlayerMeta>): void;
     /** No effect and nothing is sent: GTA keeps a player's ped with his own client, and the server gives only vehicles, peds and objects to an owner. Throws for a player who left and a TypeError for an invalid player argument. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
-    /** What the cabinet's players tab shows for this player while server.toml sets panelAgent = true: the role and the key (as your resource names them; up to 32 and 64 bytes) and up to 8 actions. Each action is a button there; pressing it runs its command as a console line, exactly as if typed in the server window, so the cabinet and the game do the same thing (e.g. { id: 'role-admin', label: 'Make admin', command: 'access allow <key> admin' }). The cabinet only names the action; the command stays on the server. Call again whenever the role or the actions change; throws on text over the limits or with control characters. */
+    /** Sets the cabinet role (32 bytes), key (64 bytes) and up to eight console actions when `panelAgent` is enabled. Commands stay on the server. Call again after changes. Control characters or oversized text throw. */
     setPanelInfo(info: { role?: string; key?: string; actions?: Array<{ id: string; label: string; command: string }> }): void;
     /** Sets prop slot 0–9 (hat, glasses...) to a drawable and texture, integers 0–65534, for him and the players who see him; returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setProp(component: number, drawable: number, texture?: number): boolean;
     /** As setProp, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); attach true by default. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setPropByCollection(component: number, collection: string, drawable: number, texture?: number, attach?: boolean): boolean;
     /** The player and clients streaming the player receive the value. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta>): void;
     /** Another name for setStreamSyncedMeta. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomPlayerSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomPlayerSyncedMeta>): void;
     /** Another name for setSyncedMeta. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomPlayerSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomPlayerSyncedMeta>): void;
     /** Sets the ammo of the weapon's ammo type, shared by every weapon of that type: truncated, clamped to 0–2147483647; nothing for a weapon he lacks. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     setWeaponAmmo(weapon: number | string, ammo: number): void;
     /** Sets the tint of a weapon he has, truncated and clamped to 0–255; nothing for a weapon he lacks. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
@@ -6074,7 +6156,7 @@ export class PointBlip {
     asMissionCreator: boolean;
     /** Clients with the entity follow it. Other clients see the attachment position. Set `null` to detach. Once the entity is gone, this reads `null`. A native vehicle or ped needs a positive `netId`. Invalid entities and `VirtualEntity` throw `TypeError`. */
     attachedTo: Player | Vehicle | Ped | Object | NativeVehicle | NativePed | null;
-    /** GTA's blip type, as BlipType: Vehicle (1), Ped (2) or Object (3) by what it is attached to, else Destination (4). Assigning Radius (7) or Area (11) makes it that kind where it is and the object a RadiusBlip or AreaBlip (100 m where it has no size); Destination detaches it. Any other type throws a RangeError unless the blip already has it. Its size follows the new kind: scale for a point or radius blip, width and height for an area. */
+    /** An attached point reflects its target type. Set Destination to detach it or Radius or Area to convert it in place (default size 100 m). Other changes throw `RangeError`. Area uses width and height, while point and radius use scale. */
     blipType: number;
     /** SET_BLIP_BRIGHT; false by default. */
     bright: boolean;
@@ -6107,13 +6189,13 @@ export class PointBlip {
     /** SHOW_FRIEND_INDICATOR_ON_BLIP; false by default. */
     friendIndicatorVisible: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** GXT label of the name (SET_BLIP_NAME_FROM_TEXT_FILE), used while name is empty; '' by default. Assigning converts to text, null gives ''. */
@@ -6131,7 +6213,7 @@ export class PointBlip {
     set height(value: number);
     /** SET_BLIP_HIGH_DETAIL; false by default. */
     highDetail: boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** Whether attachedTo names an entity: false once that entity is gone. */
     readonly isAttached: boolean;
@@ -6171,11 +6253,11 @@ export class PointBlip {
     get secondaryColor(): RGBA;
     set secondaryColor(value: RGBALike | number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBlipMeta, any>): void;
-    /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBlipMeta>): void;
+    /** Sends each key to blip recipients, including later viewers. Hidden blips receive pending data when shown. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
@@ -6269,46 +6351,46 @@ export class RGBA {
 }
 
 export const RadioStation: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "18": any;
-    readonly "2": any;
-    readonly "255": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly BlaineCountyRadio: any;
-    readonly ChannelX: any;
-    readonly EastLosFm: any;
-    readonly FlyloFm: any;
-    readonly LosSantosRockRadio: any;
-    readonly NonStopPopFm: any;
-    readonly RadioLosSantos: any;
-    readonly RadioMirrorPark: any;
-    readonly RadioOff: any;
-    readonly RebelRadio: any;
-    readonly SelfRadio: any;
-    readonly SoulwaxFm: any;
-    readonly Space: any;
-    readonly TheBlueArk: any;
-    readonly TheLab: any;
-    readonly TheLowdown: any;
-    readonly VinewoodBoulevardRadio: any;
-    readonly WestCoastClassics: any;
-    readonly WestCoastTalkRadio: any;
-    readonly WorldWideFm: any;
+    readonly "0": "LosSantosRockRadio";
+    readonly "1": "NonStopPopFm";
+    readonly "10": "TheBlueArk";
+    readonly "11": "WorldWideFm";
+    readonly "12": "FlyloFm";
+    readonly "13": "TheLowdown";
+    readonly "14": "RadioMirrorPark";
+    readonly "15": "Space";
+    readonly "16": "VinewoodBoulevardRadio";
+    readonly "17": "SelfRadio";
+    readonly "18": "TheLab";
+    readonly "2": "RadioLosSantos";
+    readonly "255": "RadioOff";
+    readonly "3": "ChannelX";
+    readonly "4": "WestCoastTalkRadio";
+    readonly "5": "RebelRadio";
+    readonly "6": "SoulwaxFm";
+    readonly "7": "EastLosFm";
+    readonly "8": "WestCoastClassics";
+    readonly "9": "BlaineCountyRadio";
+    readonly BlaineCountyRadio: 9;
+    readonly ChannelX: 3;
+    readonly EastLosFm: 7;
+    readonly FlyloFm: 12;
+    readonly LosSantosRockRadio: 0;
+    readonly NonStopPopFm: 1;
+    readonly RadioLosSantos: 2;
+    readonly RadioMirrorPark: 14;
+    readonly RadioOff: 255;
+    readonly RebelRadio: 5;
+    readonly SelfRadio: 17;
+    readonly SoulwaxFm: 6;
+    readonly Space: 15;
+    readonly TheBlueArk: 10;
+    readonly TheLab: 18;
+    readonly TheLowdown: 13;
+    readonly VinewoodBoulevardRadio: 16;
+    readonly WestCoastClassics: 8;
+    readonly WestCoastTalkRadio: 4;
+    readonly WorldWideFm: 11;
 };
 
 export class RadiusBlip {
@@ -6361,13 +6443,13 @@ export class RadiusBlip {
     /** SHOW_FRIEND_INDICATOR_ON_BLIP; false by default. */
     friendIndicatorVisible: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBlipMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** GXT label of the name (SET_BLIP_NAME_FROM_TEXT_FILE), used while name is empty; '' by default. Assigning converts to text, null gives ''. */
@@ -6385,7 +6467,7 @@ export class RadiusBlip {
     set height(value: number);
     /** SET_BLIP_HIGH_DETAIL; false by default. */
     highDetail: boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** Whether attachedTo names an entity: false once that entity is gone. Clients do not attach a radius blip. */
     readonly isAttached: boolean;
@@ -6425,11 +6507,11 @@ export class RadiusBlip {
     get secondaryColor(): RGBA;
     set secondaryColor(value: RGBALike | number);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBlipMeta, any>): void;
-    /** Metadata the server sends to every player who gets the blip (everyone, or only its targets when it is not global), later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Clients lose it when the blip changes later (they make it anew and the server does not send it again) and keep none for a blip they do not show (another dimension). Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBlipMeta>): void;
+    /** Sends each key to blip recipients, including later viewers. Hidden blips receive pending data when shown. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Short-range blip (SET_BLIP_AS_SHORT_RANGE); false by default. */
     shortRange: boolean;
     /** A cone in the blip's colour (SET_BLIP_SHOW_CONE); false by default. */
@@ -6495,19 +6577,19 @@ export class Resource {
 }
 
 export const Seat: {
-    readonly "1": any;
+    readonly "1": "Driver";
     readonly Driver: 1;
 };
 
 export const SortOrderEnum: {
-    readonly Ascending: any;
-    readonly Descending: any;
-    readonly NoSorting: any;
+    readonly Ascending: 1;
+    readonly Descending: 2;
+    readonly NoSorting: 0;
 };
 
 export class TextLabel {
     /** Creates a text label: `new TextLabel(options)` is `varion.createTextLabel(options)` (`text`, `pos`, `scale`, `font`, `color`, `outline`, `dimension`), and both make a `TextLabel`. A non-object argument throws a `TypeError`. Players see it by its dimension (0 by default), as every world object. */
-    constructor(options?: { text?: string; pos?: Vector3Like; x?: number; y?: number; z?: number; scale?: number; font?: number; color?: RGBALike; outline?: boolean; dimension?: number; [option: string]: any });
+    constructor(options?: TextLabelOptions);
     /** Every valid text label of every resource, from new TextLabel and createTextLabel alike; a new array on each read. */
     static readonly all: TextLabel[];
     /** How many text labels TextLabel.all holds now. */
@@ -6528,20 +6610,20 @@ export class TextLabel {
     /** GTA font index, 0 by default; truncated to an integer. */
     font: number;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script gave it; undefined for none. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key. */
     hasSyncedMeta(key: string): boolean;
-    /** Its id: blips, markers, checkpoints, colshapes and text labels take their ids from one counter, so none of them share one while the host runs. Read-only: assigning changes nothing (a TypeError in strict mode). */
+    /** Read-only ID from a shared counter for blips, markers, checkpoints, colshapes and text labels. */
     readonly id: number;
     /** Whether it is in every dimension (-2147483648), where every player sees it. Assigning true sets that dimension, false sets dimension 0. */
     isGlobal: boolean;
@@ -6555,11 +6637,11 @@ export class TextLabel {
     /** Text size: clients draw it at 0.35 × scale, kept within 0.1..2.0; 1 by default. The size does not change with distance. */
     scale: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
-    /** Metadata the server sends to every connected player, later ones included (getSyncedMeta and syncedMetaChange there); syncedMetaChange fires here and an object sets each of its keys. Throws a RangeError for a key outside 1..1024 UTF-8 bytes or a value over 512 KiB as JSON, a TypeError for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
+    /** Sends each key to all players, including late joiners. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** The text drawn at pos; an empty or missing value becomes ' '. Quotes, backslashes and line breaks reach the clients as they are. */
     text: string;
     /** BaseObjectType.TextLabel (23). */
@@ -6571,14 +6653,14 @@ export class TextLabel {
 export const Timers: {
     /** A new array of active handles created with `varion.Timers` in this resource. Numeric timers from `varion.setTimeout` and similar functions are excluded. */
     readonly all: VarionTimer[];
-    everyTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
+    everyTick<A extends unknown[]>(callback: (this: VarionTimer, ...args: A) => void, ...args: A): VarionTimer;
     /** Finds a live `varion.Timers` handle in this resource. Returns `null` for other IDs, including those from `varion.setTimeout`. Cancel a handle with `handle.destroy()` or a numeric timeout with `varion.clearTimeout(id)`. */
     getByID(id: number): VarionTimer | null;
     /** Checks a handle or its ID against the active `varion.Timers` handles in this resource. */
     isValid(timer: VarionTimer | number): boolean;
-    nextTick(callback: (...args: any[]) => void, ...args: any[]): VarionTimer;
-    setInterval(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
-    setTimeout(callback: (...args: any[]) => void, delay: number, ...args: any[]): VarionTimer;
+    nextTick<A extends unknown[]>(callback: (this: VarionTimer, ...args: A) => void, ...args: A): VarionTimer;
+    setInterval<A extends unknown[]>(callback: (this: VarionTimer, ...args: A) => void, delay: number, ...args: A): VarionTimer;
+    setTimeout<A extends unknown[]>(callback: (this: VarionTimer, ...args: A) => void, delay: number, ...args: A): VarionTimer;
 };
 
 export const Utils: {
@@ -6591,7 +6673,7 @@ export const Utils: {
     /** The vehicle (either path) nearest to pos (0, 0, 0 when missing) within range metres (0 or missing: any distance), in any dimension; null for none. */
     getClosestVehicle(options?: { pos?: Vector3Like; range?: number }): Vehicle | NativeVehicle | null;
     /** A readable text of any value: Node's util.inspect. */
-    inspect(value: any, options?: IInspectOptions): string;
+    inspect(value: unknown, options?: IInspectOptions): string;
     readonly Interval: typeof UtilsInterval;
     readonly NextTick: typeof UtilsNextTick;
     readonly Timeout: typeof UtilsTimeout;
@@ -6599,7 +6681,7 @@ export const Utils: {
     /** Resolves after the milliseconds (negative or not a number: 0). */
     wait(milliseconds: number): Promise<void>;
     /** Checks the condition now and every 10 ms; resolves once it returns a truthy value, rejects with Error("waitFor timed out") after timeout ms (2000 by default) or with what it throws. A non-function rejects with TypeError. */
-    waitFor(condition: () => any, timeout?: number): Promise<void>;
+    waitFor(condition: () => unknown, timeout?: number): Promise<void>;
 };
 
 /** Runtime path: `varion.Utils.ConsoleCommand` */
@@ -6852,7 +6934,7 @@ export class Vehicle {
     readonly attached: Vehicle | null;
     /** The parent attachTo attached it to, of any kind (a player, vehicle, ped or object), while it is attached: null before an attach, after detach() and once that parent is gone (the server then detaches it itself). */
     readonly attachedTo: Player | Vehicle | Ped | Object | null;
-    /** If the third argument is omitted or is an offset in metres, use a bone index and rotation in degrees. A numeric third argument selects the seven-argument form with rotation in radians and `noFixedRotation` inverted. Use `ownBone = 0` and, for a player or ped parent in this form, `entityBone = 0`. Bone names, invalid entities and native vehicle or ped parents throw immediately. Server refusal rejects the promise. */
+    /** Use degrees with an optional offset in metres. The seven-argument form uses radians, inverted fixed rotation, ownBone 0 and entityBone 0 for players or peds. Invalid targets, bone names and native vehicle or ped parents throw. Server refusal rejects the promise. */
     attachTo(parent: Entity, boneIndex?: number, offset?: Vector3Like, rotation?: Vector3Like, useSoftPinning?: boolean, collision?: boolean, fixedRotation?: boolean): Promise<boolean>;
     attachTo(parent: Entity, entityBone: number, ownBone: number, pos: Vector3Like, rot: Vector3Like, enableCollisions: boolean, noFixedRotation: boolean): Promise<boolean>;
     /** Whether its boat anchor is down, by the server's record (false by default); assigning sends it to the clients that have it (SET_BOAT_ANCHOR). Only scripts change it: an owner's sync keeps it. */
@@ -6883,11 +6965,11 @@ export class Vehicle {
     daylightOn: boolean;
     /** Removes the key from this host's own metadata: true, and metaChange fires with the value undefined; false when the key was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `streamSyncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name of deleteStreamSyncedMeta: the same function. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `syncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name of deleteSyncedMeta: the same function. */
     deleteSyncedMetaData(key: string): boolean;
@@ -6938,7 +7020,7 @@ export class Vehicle {
     /** Engine, petrol tank and body health, wheel health and the tyre, detached and on-fire wheel masks by the server's record, as base64 of Varion's own JSON (not GTA's format); setHealthDataBase64 takes it back. */
     getHealthDataBase64(): string;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
@@ -6954,17 +7036,17 @@ export class Vehicle {
     /** Manual engine control, drift mode, boat anchor, script max speed, countermeasures, weapon capacities and the hybrid and rocket values by the server's record, as base64 of Varion's own JSON (not GTA's format); setScriptDataBase64 takes it back. */
     getScriptDataBase64(): string;
     /** The value setStreamSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMeta: the same function. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
     /** Another name of getStreamSyncedMetaKeys: the same function. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored, as this host keeps them. */
     getStreamSyncedMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K>;
     /** Another name of getSyncedMeta: the same function. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVehicleSyncedMeta, K>;
     /** Another name of getSyncedMetaKeys: the same function. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored, as this host keeps them. */
@@ -7147,11 +7229,11 @@ export class Vehicle {
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Index must be an integer from 0 to 7. */
     setLightDamaged(index: number, state: boolean): void;
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomVehicleMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomVehicleMeta>): void;
     /** Sets the part of slot 0..49 on every client that has it: 0 is stock and n is GTA's mod n - 1; 0..255, clamped and truncated. A slot outside 0..49 throws a RangeError, a non-finite value a TypeError. */
     setMod(slot: number, value: number): void;
-    /** Asks the server to make the player its owner; with disableMigration it then stays with that player. Returns nothing: netOwner and netOwnershipDisabled change when the server hands it over (netOwnerChange), at once for the player who owns it already, and not at all when the server passes the player over (out of range, another dimension, not spawned, dead). Throws for a removed entity or an invalid player. */
+    /** Requests ownership, optionally blocking migration. Watch `netOwnerChange` for confirmation. The server may skip distant, unspawned or dead players and those in another dimension. A removed entity or invalid player throws. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Index must be an integer from 0 to 5. Finite values are clamped to 0..255 and truncated. */
     setPartBulletHoles(index: number, value: number): void;
@@ -7166,17 +7248,17 @@ export class Vehicle {
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Index must be an integer from 0 to 7. */
     setSpecialLightDamaged(index: number, state: boolean): void;
     /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta>): void;
     /** Another name of setStreamSyncedMeta: the same function. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVehicleStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomVehicleSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomVehicleSyncedMeta>): void;
     /** Another name of setSyncedMeta: the same function. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomVehicleSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVehicleSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomVehicleSyncedMeta>): void;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Enabling requires a valid player. Finite time is clamped to 0..4294967295 and truncated. Applying the configured delay in GTA remains partial. */
     setTimedExplosion(state: boolean, culprit?: Player | null, time?: number): void;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Names its train's engine in the server's record: a valid old-path vehicle (else a TypeError; a native one too) or null. Takes a vehicle despite the name; no client applies it, as GTA links carriages only when it creates a train. */
@@ -7286,175 +7368,175 @@ export class Vehicle {
 }
 
 export const VehicleBumper: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly Front: any;
-    readonly Rear: any;
+    readonly "0": "Front";
+    readonly "1": "Rear";
+    readonly Front: 0;
+    readonly Rear: 1;
 };
 
 export const VehicleBumperDamage: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly Damaged: any;
-    readonly None: any;
-    readonly NotDamaged: any;
+    readonly "0": "NotDamaged";
+    readonly "1": "Damaged";
+    readonly "2": "None";
+    readonly Damaged: 1;
+    readonly None: 2;
+    readonly NotDamaged: 0;
 };
 
 export const VehicleDoor: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly DriverFront: any;
-    readonly DriverRear: any;
-    readonly Hood: any;
-    readonly PassengerFront: any;
-    readonly PassengerRear: any;
-    readonly Trunk: any;
+    readonly "0": "DriverFront";
+    readonly "1": "PassengerFront";
+    readonly "2": "DriverRear";
+    readonly "3": "PassengerRear";
+    readonly "4": "Hood";
+    readonly "5": "Trunk";
+    readonly DriverFront: 0;
+    readonly DriverRear: 2;
+    readonly Hood: 4;
+    readonly PassengerFront: 1;
+    readonly PassengerRear: 3;
+    readonly Trunk: 5;
 };
 
 export const VehicleDoorState: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "255": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly Closed: any;
-    readonly OpenedLevel1: any;
-    readonly OpenedLevel2: any;
-    readonly OpenedLevel3: any;
-    readonly OpenedLevel4: any;
-    readonly OpenedLevel5: any;
-    readonly OpenedLevel6: any;
-    readonly OpenedLevel7: any;
-    readonly Unknown: any;
+    readonly "0": "Closed";
+    readonly "1": "OpenedLevel1";
+    readonly "2": "OpenedLevel2";
+    readonly "255": "Unknown";
+    readonly "3": "OpenedLevel3";
+    readonly "4": "OpenedLevel4";
+    readonly "5": "OpenedLevel5";
+    readonly "6": "OpenedLevel6";
+    readonly "7": "OpenedLevel7";
+    readonly Closed: 0;
+    readonly OpenedLevel1: 1;
+    readonly OpenedLevel2: 2;
+    readonly OpenedLevel3: 3;
+    readonly OpenedLevel4: 4;
+    readonly OpenedLevel5: 5;
+    readonly OpenedLevel6: 6;
+    readonly OpenedLevel7: 7;
+    readonly Unknown: 255;
 };
 
 export const VehicleLockState: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly ForceDoorsShut: any;
-    readonly InitiallyLocked: any;
-    readonly Locked: any;
-    readonly LockedCanBeDamaged: any;
-    readonly LockoutPlayerOnly: any;
-    readonly LockPlayerInside: any;
-    readonly None: any;
-    readonly Unlocked: any;
+    readonly "0": "None";
+    readonly "1": "Unlocked";
+    readonly "2": "Locked";
+    readonly "3": "LockoutPlayerOnly";
+    readonly "4": "LockPlayerInside";
+    readonly "5": "InitiallyLocked";
+    readonly "6": "ForceDoorsShut";
+    readonly "7": "LockedCanBeDamaged";
+    readonly ForceDoorsShut: 6;
+    readonly InitiallyLocked: 5;
+    readonly Locked: 2;
+    readonly LockedCanBeDamaged: 7;
+    readonly LockoutPlayerOnly: 3;
+    readonly LockPlayerInside: 4;
+    readonly None: 0;
+    readonly Unlocked: 1;
 };
 
 export const VehicleModType: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "15": any;
-    readonly "16": any;
-    readonly "17": any;
-    readonly "18": any;
-    readonly "19": any;
-    readonly "2": any;
-    readonly "20": any;
-    readonly "21": any;
-    readonly "22": any;
-    readonly "23": any;
-    readonly "24": any;
-    readonly "25": any;
-    readonly "26": any;
-    readonly "27": any;
-    readonly "28": any;
-    readonly "29": any;
-    readonly "3": any;
-    readonly "30": any;
-    readonly "31": any;
-    readonly "32": any;
-    readonly "33": any;
-    readonly "34": any;
-    readonly "35": any;
-    readonly "36": any;
-    readonly "37": any;
-    readonly "38": any;
-    readonly "39": any;
-    readonly "4": any;
-    readonly "40": any;
-    readonly "41": any;
-    readonly "42": any;
-    readonly "43": any;
-    readonly "44": any;
-    readonly "45": any;
-    readonly "46": any;
-    readonly "47": any;
-    readonly "48": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly Aerials: any;
-    readonly AirFilter: any;
-    readonly ArchCover: any;
-    readonly Armor: any;
-    readonly BackWheels: any;
-    readonly Brakes: any;
-    readonly ColumnShifterLeavers: any;
-    readonly Dashboard: any;
-    readonly Dial: any;
-    readonly DoorSpeaker: any;
-    readonly Engine: any;
-    readonly EngineBlock: any;
-    readonly Exhaust: any;
-    readonly Fender: any;
-    readonly Frame: any;
-    readonly FrontBumper: any;
-    readonly FrontWheels: any;
-    readonly Grille: any;
-    readonly Hood: any;
-    readonly Horn: any;
-    readonly Hydraulics: any;
-    readonly Livery: any;
-    readonly Ornaments: any;
-    readonly Plaques: any;
-    readonly Plateholder: any;
-    readonly RearBumper: any;
-    readonly RightFender: any;
-    readonly Roof: any;
-    readonly Seats: any;
-    readonly SideSkirt: any;
-    readonly Speakers: any;
-    readonly Spoiler: any;
-    readonly SteeringWheel: any;
-    readonly Struts: any;
-    readonly Suspension: any;
-    readonly Tank: any;
-    readonly TireSmoke: any;
-    readonly Transmission: any;
-    readonly Trim: any;
-    readonly TrimDesign: any;
-    readonly Trunk: any;
-    readonly Turbo: any;
-    readonly Unk1: any;
-    readonly Unk2: any;
-    readonly Unk3: any;
-    readonly Unk4: any;
-    readonly VanityPlates: any;
-    readonly Windows: any;
-    readonly XenonLights: any;
+    readonly "0": "Spoiler";
+    readonly "1": "FrontBumper";
+    readonly "10": "Roof";
+    readonly "11": "Engine";
+    readonly "12": "Brakes";
+    readonly "13": "Transmission";
+    readonly "14": "Horn";
+    readonly "15": "Suspension";
+    readonly "16": "Armor";
+    readonly "17": "Unk1";
+    readonly "18": "Turbo";
+    readonly "19": "Unk2";
+    readonly "2": "RearBumper";
+    readonly "20": "TireSmoke";
+    readonly "21": "Unk3";
+    readonly "22": "XenonLights";
+    readonly "23": "FrontWheels";
+    readonly "24": "BackWheels";
+    readonly "25": "Plateholder";
+    readonly "26": "VanityPlates";
+    readonly "27": "TrimDesign";
+    readonly "28": "Ornaments";
+    readonly "29": "Dashboard";
+    readonly "3": "SideSkirt";
+    readonly "30": "Dial";
+    readonly "31": "DoorSpeaker";
+    readonly "32": "Seats";
+    readonly "33": "SteeringWheel";
+    readonly "34": "ColumnShifterLeavers";
+    readonly "35": "Plaques";
+    readonly "36": "Speakers";
+    readonly "37": "Trunk";
+    readonly "38": "Hydraulics";
+    readonly "39": "EngineBlock";
+    readonly "4": "Exhaust";
+    readonly "40": "AirFilter";
+    readonly "41": "Struts";
+    readonly "42": "ArchCover";
+    readonly "43": "Aerials";
+    readonly "44": "Trim";
+    readonly "45": "Tank";
+    readonly "46": "Windows";
+    readonly "47": "Unk4";
+    readonly "48": "Livery";
+    readonly "5": "Frame";
+    readonly "6": "Grille";
+    readonly "7": "Hood";
+    readonly "8": "Fender";
+    readonly "9": "RightFender";
+    readonly Aerials: 43;
+    readonly AirFilter: 40;
+    readonly ArchCover: 42;
+    readonly Armor: 16;
+    readonly BackWheels: 24;
+    readonly Brakes: 12;
+    readonly ColumnShifterLeavers: 34;
+    readonly Dashboard: 29;
+    readonly Dial: 30;
+    readonly DoorSpeaker: 31;
+    readonly Engine: 11;
+    readonly EngineBlock: 39;
+    readonly Exhaust: 4;
+    readonly Fender: 8;
+    readonly Frame: 5;
+    readonly FrontBumper: 1;
+    readonly FrontWheels: 23;
+    readonly Grille: 6;
+    readonly Hood: 7;
+    readonly Horn: 14;
+    readonly Hydraulics: 38;
+    readonly Livery: 48;
+    readonly Ornaments: 28;
+    readonly Plaques: 35;
+    readonly Plateholder: 25;
+    readonly RearBumper: 2;
+    readonly RightFender: 9;
+    readonly Roof: 10;
+    readonly Seats: 32;
+    readonly SideSkirt: 3;
+    readonly Speakers: 36;
+    readonly Spoiler: 0;
+    readonly SteeringWheel: 33;
+    readonly Struts: 41;
+    readonly Suspension: 15;
+    readonly Tank: 45;
+    readonly TireSmoke: 20;
+    readonly Transmission: 13;
+    readonly Trim: 44;
+    readonly TrimDesign: 27;
+    readonly Trunk: 37;
+    readonly Turbo: 18;
+    readonly Unk1: 17;
+    readonly Unk2: 19;
+    readonly Unk3: 21;
+    readonly Unk4: 47;
+    readonly VanityPlates: 26;
+    readonly Windows: 46;
+    readonly XenonLights: 22;
 };
 
 export const VehicleModelInfo: {
@@ -7465,29 +7547,29 @@ export const VehicleModelInfo: {
 };
 
 export const VehiclePart: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly FrontLeft: any;
-    readonly FrontRight: any;
-    readonly MiddleLeft: any;
-    readonly MiddleRight: any;
-    readonly RearLeft: any;
-    readonly RearRight: any;
+    readonly "0": "FrontLeft";
+    readonly "1": "FrontRight";
+    readonly "2": "MiddleLeft";
+    readonly "3": "MiddleRight";
+    readonly "4": "RearLeft";
+    readonly "5": "RearRight";
+    readonly FrontLeft: 0;
+    readonly FrontRight: 1;
+    readonly MiddleLeft: 2;
+    readonly MiddleRight: 3;
+    readonly RearLeft: 4;
+    readonly RearRight: 5;
 };
 
 export const VehiclePartDamage: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly DamagedLevel1: any;
-    readonly DamagedLevel2: any;
-    readonly DamagedLevel3: any;
-    readonly NotDamaged: any;
+    readonly "0": "NotDamaged";
+    readonly "1": "DamagedLevel1";
+    readonly "2": "DamagedLevel2";
+    readonly "3": "DamagedLevel3";
+    readonly DamagedLevel1: 1;
+    readonly DamagedLevel2: 2;
+    readonly DamagedLevel3: 3;
+    readonly NotDamaged: 0;
 };
 
 export class VirtualEntity {
@@ -7510,11 +7592,11 @@ export class VirtualEntity {
     collision: boolean;
     /** Removes the key: true, and metaChange fires with the value undefined; false when it was not there. */
     deleteMeta(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `streamSyncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `streamSyncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteStreamSyncedMeta(key: string): boolean;
     /** Another name for `deleteStreamSyncedMeta`. */
     deleteStreamSyncedMetaData(key: string): boolean;
-    /** Removes the key here and on receiving clients. Fires `syncedMetaChange` with `undefined` and returns `true`, or `false` if absent. Save needed values before `destroy()`. While removal is pending, check `valid`. After removal only `id` and `valid` remain readable. Other accesses throw `Invalid base object`. */
+    /** Removes the key on server and receiving clients. Fires `syncedMetaChange` with `undefined`. Returns false if absent. Check `valid` first. Only `id` and `valid` remain readable after removal. */
     deleteSyncedMeta(key: string): boolean;
     /** Another name for `deleteSyncedMeta`. */
     deleteSyncedMetaData(key: string): boolean;
@@ -7527,23 +7609,23 @@ export class VirtualEntity {
     /** Kept on the server only, false by default: a virtual entity has nothing to freeze and clients do not use it. A destroyed entity throws. */
     frozen: boolean;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** Returns the local value or `undefined` for a missing key. A matching server reply keeps the local representation. An update from another source can replace it with a decoded value. */
-    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K>;
     /** Another name for `getStreamSyncedMeta`. */
-    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>;
+    getStreamSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K>;
     /** The keys setStreamSyncedMeta stored. The same function as getStreamSyncedMetaKeys. */
     getStreamSyncedMetaDataKeys(): string[];
     /** The keys setStreamSyncedMeta stored. */
     getStreamSyncedMetaKeys(): string[];
     /** Returns the local value or `undefined` for a missing key. A matching server reply keeps the local representation. An update from another source can replace it with a decoded value. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** Another name for `getSyncedMeta`. */
-    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMetaData<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. The same function as getSyncedMetaKeys. */
     getSyncedMetaDataKeys(): string[];
     /** The keys setSyncedMeta stored. */
@@ -7583,22 +7665,22 @@ export class VirtualEntity {
     get rotation(): Vector3;
     set rotation(value: Vector3Like);
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
     /** Changes nothing and sends nothing: the server gives a virtual entity no owner. Throws an Error for a destroyed entity and a TypeError for a player who is not connected. */
     setNetOwner(player: Player, disableMigration?: boolean): void;
     /** Clients receive the value when they stream in the entity. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMeta(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMeta(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta>): void;
     /** Another name for `setStreamSyncedMeta`. */
-    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K, any>): void;
-    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta, any>): void;
+    setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomVirtualEntityStreamSyncedMeta, K>): void;
+    setStreamSyncedMetaData(values: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta>): void;
     /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `valid` before writing. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Another name for `setSyncedMeta`. */
-    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMetaData(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMetaData(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Always true for a virtual entity: it does not tell whether any player has it streamed in. */
     readonly streamed: boolean;
     /** Its streaming distance in metres as created: 1 up to its group's maxStreamingDistance, 1 when not given. A player whose dimension sees it streams it within that 3D distance, up to the group's per-player limit. */
@@ -7629,13 +7711,13 @@ export class VirtualEntityGroup {
     /** Await the result. Concurrent calls share a promise. `true` confirms removal of the group and all its members. On refusal, the result is `false` and the group becomes valid again, so you can retry. An already removed group returns `false`. */
     destroy(): Promise<boolean>;
     /** The value setMeta stored under the key; undefined for none. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys setMeta stored, as getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys setMeta stored, as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** Returns the server value for the key or `undefined` if absent. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored. */
     getSyncedMetaKeys(): string[];
     /** Whether setMeta stored a value under the key. */
@@ -7651,11 +7733,11 @@ export class VirtualEntityGroup {
     /** The largest streaming distance of its entities in metres: 1..20000, truncated, 20000 by default; createVirtualEntity caps an entity's distance by it. */
     readonly maxStreamingDistance: number;
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
     /** Sends each changed key to all connected clients and fires `syncedMetaChange`. Clients joining later receive current values. Use `setMeta` for server-only data. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.VirtualEntityGroup (21). */
     readonly type: number;
     /** False for the group and its members while `destroy()` is pending. A refusal restores them. After removal the flag stays false. */
@@ -7683,13 +7765,13 @@ export class VoiceChannel {
     get filter(): number;
     set filter(value: number | string);
     /** A value of its own metadata; undefined when unset. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVoiceChannelMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomVoiceChannelMeta, K>;
     /** Another name for getMetaKeys. */
     getMetaDataKeys(): string[];
     /** The keys of its own metadata. */
     getMetaKeys(): string[];
     /** A value set by setSyncedMeta; undefined when unset. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta set. */
     getSyncedMetaKeys(): string[];
     /** Whether its own metadata has the key. */
@@ -7723,11 +7805,11 @@ export class VoiceChannel {
     /** The same as assigning filter. */
     setFilter(filter: number | string): void;
     /** This host's own data on the channel; metaChange fires on a change (not for the same value). */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVoiceChannelMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomVoiceChannelMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomVoiceChannelMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomVoiceChannelMeta>): void;
     /** Kept on this host only: no client receives it (a voice channel has no metadata path to clients); syncedMetaChange fires here and an object sets each of its keys. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** BaseObjectType.VoiceChannel (6). */
     readonly type: number;
     /** Restores a member’s voice in this channel. Has no effect for non-members. Check `channel.valid` first. A destroyed channel throws `Invalid base object`. */
@@ -7737,9 +7819,9 @@ export class VoiceChannel {
 }
 
 export const VoiceConnectionState: {
-    readonly Connected: any;
-    readonly Connecting: any;
-    readonly Disconnected: any;
+    readonly Connected: 2;
+    readonly Connecting: 1;
+    readonly Disconnected: 0;
 };
 
 export const WeaponModelInfo: {
@@ -7748,53 +7830,53 @@ export const WeaponModelInfo: {
 };
 
 export const WeatherType: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "10": any;
-    readonly "11": any;
-    readonly "12": any;
-    readonly "13": any;
-    readonly "14": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly "7": any;
-    readonly "8": any;
-    readonly "9": any;
-    readonly Blizzard: any;
-    readonly Clear: any;
-    readonly Clearing: any;
-    readonly Clouds: any;
-    readonly ExtraSunny: any;
-    readonly Foggy: any;
-    readonly Halloween: any;
-    readonly Neutral: any;
-    readonly Overcast: any;
-    readonly Rain: any;
-    readonly Smog: any;
-    readonly Snow: any;
-    readonly Snowlight: any;
-    readonly Thunder: any;
-    readonly Xmas: any;
+    readonly "0": "ExtraSunny";
+    readonly "1": "Clear";
+    readonly "10": "Snow";
+    readonly "11": "Blizzard";
+    readonly "12": "Snowlight";
+    readonly "13": "Xmas";
+    readonly "14": "Halloween";
+    readonly "2": "Clouds";
+    readonly "3": "Smog";
+    readonly "4": "Foggy";
+    readonly "5": "Overcast";
+    readonly "6": "Rain";
+    readonly "7": "Thunder";
+    readonly "8": "Clearing";
+    readonly "9": "Neutral";
+    readonly Blizzard: 11;
+    readonly Clear: 1;
+    readonly Clearing: 8;
+    readonly Clouds: 2;
+    readonly ExtraSunny: 0;
+    readonly Foggy: 4;
+    readonly Halloween: 14;
+    readonly Neutral: 9;
+    readonly Overcast: 5;
+    readonly Rain: 6;
+    readonly Smog: 3;
+    readonly Snow: 10;
+    readonly Snowlight: 12;
+    readonly Thunder: 7;
+    readonly Xmas: 13;
 };
 
 export const WindowTint: {
-    readonly "0": any;
-    readonly "1": any;
-    readonly "2": any;
-    readonly "3": any;
-    readonly "4": any;
-    readonly "5": any;
-    readonly "6": any;
-    readonly DarkSmoke: any;
-    readonly Green: any;
-    readonly LightSmoke: any;
-    readonly Limo: any;
-    readonly None: any;
-    readonly PureBlack: any;
-    readonly Stock: any;
+    readonly "0": "None";
+    readonly "1": "PureBlack";
+    readonly "2": "DarkSmoke";
+    readonly "3": "LightSmoke";
+    readonly "4": "Stock";
+    readonly "5": "Limo";
+    readonly "6": "Green";
+    readonly DarkSmoke: 2;
+    readonly Green: 6;
+    readonly LightSmoke: 3;
+    readonly Limo: 5;
+    readonly None: 0;
+    readonly PureBlack: 1;
+    readonly Stock: 4;
 };
 
 export class WorldObject {
@@ -7814,32 +7896,32 @@ export class WorldObject {
     /** The dimension it is in (0 by default); assigning moves it there. Old-path entities take a 32-bit integer (else a RangeError; the fraction is dropped) and lose their owner, a vehicle its occupants too; native ones go through setDimension; blips, markers and colshapes truncate the value. */
     dimension: number;
     /** The value setMeta stored under the key, undefined for none: this host's own metadata, which no client sees. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectMeta, K>;
     /** The keys of this host's own metadata (setMeta); getMetaKeys returns the same. */
     getMetaDataKeys(): string[];
     /** The keys of this host's own metadata (setMeta), as getMetaDataKeys. */
     getMetaKeys(): string[];
     /** The value setSyncedMeta stored under the key, as the script set it (an entity stays that entity); undefined for none. On a player or old-path entity a change a C# resource made arrives through the server, its entity references turned into this host's objects. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomBaseObjectSyncedMeta, K>;
     /** The keys setSyncedMeta stored, as this host keeps them. */
     getSyncedMetaKeys(): string[];
     /** Whether this host's own metadata (setMeta) holds the key. */
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key, as this host keeps them. */
     hasSyncedMeta(key: string): boolean;
-    /** Its id within its kind: the network id of a player or old-path entity (a removed one's id is reused), the script id of a native vehicle or NPC (from 65536); blips, markers, colshapes, checkpoints and text labels share one counter, voice channels have their own. Ids of different kinds can be equal. */
+    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
-    /** Its position. Assigning moves it: a player or old-path entity throws a TypeError for a non-finite component and a RangeError for one beyond 100000 m; a native vehicle is teleported through its owner; a blip, marker or colshape moves at once (non-finite components become 0). A native NPC's cannot be assigned. */
+    /** Moves native entities through their owner. Players and legacy entities reject non-finite values (`TypeError`) and coordinates beyond ±100000 m (`RangeError`). Blips, markers and colshapes move immediately and treat non-finite values as zero. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K, any>): void;
-    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta, any>): void;
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectMeta, K>): void;
+    setMeta(values: CustomMetaValues<ICustomBaseObjectMeta>): void;
     /** Sends changes to clients that receive this object and fires `syncedMetaChange`. Use `setMeta` for server-only data. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K, any>): void;
-    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBaseObjectSyncedMeta, K>): void;
+    setSyncedMeta(values: CustomMetaValues<ICustomBaseObjectSyncedMeta>): void;
     /** Its BaseObjectType: Player 0, Vehicle 1, Ped 2, Object 3, Blip 4, VoiceChannel 6, Colshape 7, Checkpoint 8, VirtualEntity 20, VirtualEntityGroup 21, Marker 22, TextLabel 23; -1 while the server has not named an entity's kind. */
     readonly type: number;
     /** Check this flag before using an object. Removal sets it to `false`. For asynchronous removal, wait for `destroy()` to finish. A refusal can make the object valid again. */
@@ -7847,14 +7929,14 @@ export class WorldObject {
 }
 
 export const WorldPropState: {
-    readonly Deleted: any;
+    readonly Deleted: 2;
 };
 
 export const WorldStateKind: {
-    readonly BrokenGlass: any;
-    readonly Door: any;
-    readonly Glass: any;
-    readonly Prop: any;
+    readonly BrokenGlass: 2;
+    readonly Door: 1;
+    readonly Glass: 2;
+    readonly Prop: 3;
 };
 
 export const console: {
@@ -8151,9 +8233,9 @@ declare const varion: {
     /** A blip of the calling resource, removed when it stops: kind "radius" makes a RadiusBlip, "area" an AreaBlip, anything else a PointBlip. By default sprite 1, colour 0, scale 1, shortRange false and in dimension 0 (-2147483648: every dimension), and every player sees it; with global false only its targets do. */
     createBlip(options: BlipOptions): PointBlip | RadiusBlip | AreaBlip;
     /** A checkpoint: by default CheckpointType 0, radius 2 m, height 1 m, colour 255, 200, 0, 180, visible, dimension 0. It is also a colshape: entering and leaving it fire entityEnterColshape and entityLeaveColshape. */
-    createCheckpoint(options: { pos?: Vector3Like; x?: number; y?: number; z?: number; type?: number; radius?: number; height?: number; color?: RGBALike; streamingDistance?: number; visible?: boolean; dimension?: number; playersOnly?: boolean; [option: string]: any }): Checkpoint;
+    createCheckpoint(options: CheckpointOptions): Checkpoint;
     /** A colshape of that kind, matched without regard to case and handed to the server in lower case (a sphere by default and for an unknown kind): radius 2, half sizes 1, height 2, minZ 0, maxZ 2, dimension 0 unless given. It reports every entity kind unless playersOnly is true. */
-    createColshape(options: { kind?: "sphere" | "box" | "cylinder" | "circle" | "rectangle" | "polygon"; pos?: Vector3Like; x?: number; y?: number; z?: number; radius?: number; halfX?: number; halfY?: number; halfZ?: number; height?: number; minZ?: number; maxZ?: number; points?: ({ x: number; y: number } | number)[]; playersOnly?: boolean; dimension?: number; [option: string]: any }): ColshapeSphere | ColshapeBox | ColshapeCylinder | ColshapeCircle | ColshapeRectangle | ColshapePolygon;
+    createColshape(options: ColshapeOptions): ColshapeSphere | ColshapeBox | ColshapeCylinder | ColshapeCircle | ColshapeRectangle | ColshapePolygon;
     /** A box centred on the point with half sizes along x, y and z in metres (1 for a missing one); dimension 0 by default. */
     createColshapeBox(x: number, y: number, z: number, halfX: number, halfY: number, halfZ: number, dimension?: number): ColshapeBox;
     /** A circle on the map: any height counts as inside. Radius in metres (2 when missing); dimension 0 by default. */
@@ -8170,9 +8252,9 @@ declare const varion: {
     createMarker(options: MarkerOptions): Marker;
     /** An NPC on the native path: the nearest player in range that can own one creates it as its own and runs its tasks; until then it waits without an owner. When its last owner leaves with nobody in range, it waits where it was left and the next player near gets it with its health, armour, clothes and weapons, on foot and without a task: a new netId (fetch()) means a new lifetime, give it its task again. Resolves to its NativePed, null when refused. Destroyed when the resource stops. */
     createNativePed(model: number | string, pos: Vector3Like, heading?: number, dimension?: number): Promise<NativePed | null>;
-    /** A train on the native path (a client makes it, CREATE_MISSION_TRAIN): the nearest player in range of pos, in that dimension, that can own native vehicles makes the engine and every carriage of GTA's train config `variation` (trains.xml: 0..28 in the base game; 0 a freight engine with two cars, 28 the metro) on the nearest train track node, and owns it; the train changes owner as one. Resolves to the engine's NativeVehicle (its carriages: engine.train.carriages); null when no such player is in range now, or its GTA could not make the train. Destroyed when the resource stops. */
+    /** The nearest eligible player creates the train on the nearest track using `variation` from trains.xml (base game 0–28). The train changes owner as a unit. Resolves to the engine (`engine.train.carriages` lists its cars) or `null` if creation fails or nobody is in range. Resource stop removes it. */
     createNativeTrain(variation: number, pos: Vector3Like, direction?: boolean, dimension?: number): Promise<NativeVehicle | null>;
-    /** A car on the native path: the nearest player in range that can own it creates it as its own; until then it waits without an owner. When its last owner leaves with nobody in range, it waits where it was left and the next player near gets it as that owner left it: engine, locks, colours, plate, mods, damage and health (a new netId: a new lifetime of the same vehicle). Resolves to its NativeVehicle, which also reads as its id number; null when refused. Destroyed when the resource stops. A trailer of the game is told by its model; for a trailer model of your own (an add-on) pass "trailer" as kind. */
+    /** Creates a native vehicle through the nearest eligible player. Without an owner it waits in place, retaining state but getting a new `netId` when re-created. Pass `trailer` for custom trailers. Resolves to a NativeVehicle or `null` on refusal. Resource stop removes it. */
     createNativeVehicle(model: number | string, pos: Vector3Like, heading?: number, dimension?: number, kind?: 'trailer'): Promise<NativeVehicle | null>;
     /** An object of the old path, created without an owner in dimension 0; rot in radians, a non-finite coordinate counts as 0. A bad model throws at once; when the server creates none (its entity pool is full) the promise rejects with Error. It is removed when the resource stops. */
     createObject(model: number | string, pos: Vector3Like, rot?: Vector3Like): Promise<Object>;
@@ -8181,11 +8263,11 @@ declare const varion: {
     /** A radius blip of radius metres (50 when missing) around the point; color is a BlipColor, dimension 0 by default. Removed when the resource stops. */
     createRadiusBlip(x: number, y: number, z: number, radius: number, color?: number, dimension?: number): RadiusBlip;
     /** A 3D text label at the point: by default scale 1, font 0, white, no outline, dimension 0; empty text becomes a space. Removed when the resource stops. */
-    createTextLabel(options: { text?: string; pos?: Vector3Like; x?: number; y?: number; z?: number; scale?: number; font?: number; color?: RGBALike; outline?: boolean; dimension?: number; [option: string]: any }): TextLabel;
+    createTextLabel(options: TextLabelOptions): TextLabel;
     /** The model is a name (hashed as varion.hash) or a hash; an int32 hash is its uint32, a hash written as text ("0x705E61F2", "1885233650") that hash. 0, an empty name or another type throws. rot is in radians. Rejects when the server does not create it (its entity pool is full). */
     createVehicle(model: number | string, pos: Vector3Like, rot?: Vector3Like): Promise<Vehicle>;
-    /** A virtual entity of the group in dimension 0: streamingDistance is truncated and clamped to 1..group.maxStreamingDistance, data becomes its stream-synced metadata with the creation, so no player gets the entity without it, and fires no streamSyncedMetaChange; data that cannot be sent rejects the call. Rejects with TypeError for an invalid group, and with Error when the server creates none (its entity pool is full, or it no longer has the group). Removed when the resource stops. */
-    createVirtualEntity(group: VirtualEntityGroup, pos: Vector3Like, streamingDistance: number, data?: { [key: string]: any }): Promise<VirtualEntity>;
+    /** Creates an entity in dimension 0. Distance is truncated and clamped to 1–group.maxStreamingDistance. Clients get initial data on stream-in without a change event. Rejects invalid groups, unsupported data or failed creation. Removed on resource stop. */
+    createVirtualEntity(group: VirtualEntityGroup, pos: Vector3Like, streamingDistance: number, data?: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta>): Promise<VirtualEntity>;
     /** A group of virtual entities: a player streams at most maxEntitiesInStream of them (truncated, 1–512, the server's cap per group; 0 or missing: 1) within maxStreamingDistance metres (truncated, 1–20000, 20000 by default), and at most 1024 virtual entities over all groups. Rejects with Error when the server creates none. Destroyed with its entities when the resource stops. */
     createVirtualEntityGroup(maxEntitiesInStream: number, maxStreamingDistance?: number): Promise<VirtualEntityGroup>;
     /** Creates a channel for this resource. A spatial channel uses 50 m for missing, non-finite or ≤ 0.01 m ranges and clamps other values to 1–10000 m. Non-spatial channels have unlimited range (`maxDistance = 0`). Add members with `addPlayer`. Stopping the resource removes the channel. */
@@ -8248,9 +8330,9 @@ declare const varion: {
     /** The entity lockdown of the server, or of one dimension (its own, else the server's): which cars, NPCs and objects a client may create; server.toml entityLockdown. */
     getEntityLockdown(dimension?: number): EntityLockdownMode;
     /** The handlers of a server event this resource registered (null or none: the generic ones of on(handler)); outside a resource's code, every resource's. */
-    getEventListeners(eventName?: string | null): ((...args: any[]) => any)[];
+    getEventListeners<E extends string | null = null>(eventName?: E): Array<E extends string ? VarionEventHandler<E> : (name: string, ...args: any[]) => any>;
     /** Another name for getSyncedMeta. */
-    getGlobalMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalMeta, K, any>;
+    getGlobalMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalMeta, K>;
     /** Another name for getSyncedMetaKeys. */
     getGlobalMetaKeys(): string[];
     /** Not what the server loaded: the model hashes of every vehicle in the built-in catalog of GTA's own vehicles, sorted ascending; a new array on each call. Add-on vehicles of server packs are not in it. */
@@ -8264,10 +8346,10 @@ declare const varion: {
     /** The most vehicles of the old path one player streams at once (server.toml maxStreamingVehicles, 512 by default). */
     getMaxStreamingVehicles(): number;
     /** A value of the server's own global metadata (setMeta); undefined when unset. No client sees it. A copy is stored and a copy read back: arrays and plain objects are copied, a Vector3 or RGBA made anew, an entity or function the same object. */
-    getMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalMeta, K, any>;
+    getMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalMeta, K>;
     /** The keys of the server's own global metadata. */
     getMetaKeys(): string[];
-    /** The legacy path's migration distance (server.toml migrationDistance, 150 m by default): a legacy vehicle's network owner moves to a nearer player when it is farther than this. Native vehicles and NPCs do not use it: they change owner when the owner no longer sees them (their streaming distance and the stream-out margin) or changes dimension; setNetOwner chooses one. */
+    /** The migration radius for legacy vehicles and NPCs in metres. The default is 150 and a configured radius of 1 means one metre. Native entities use streaming visibility and dimension for automatic owner changes. */
     getMigrationDistance(): number;
     /** The threads that hand entities to new owners: 1, the server’s tick. */
     getMigrationThreadCount(): number;
@@ -8294,11 +8376,11 @@ declare const varion: {
     /** The connected players whose dimension equals it exactly (truncated to a 32-bit integer); globalDimension finds only players in that very dimension. */
     getPlayersInDimension(dimension: number): Player[];
     /** The handlers of a client event (onClient) this resource registered; null or none: the generic ones. Outside a resource's code, every resource's. */
-    getRemoteEventListeners(eventName?: string | null): ((...args: any[]) => any)[];
+    getRemoteEventListeners<E extends string | null = null>(eventName?: E): Array<E extends string ? (player: Player, ...args: CustomEventArgs<ICustomClientServerEvent, E>) => any : (name: string, player: Player, ...args: any[]) => any>;
     /** The [config] table of resource.toml (a copy); {} for an unknown resource. */
     getResourceConfig(resourceName?: string): Record<string, any>;
     /** A copy of the running server configuration. */
-    getServerConfig(): Record<string, any>;
+    getServerConfig(): ServerConfig;
     /** The threads that decide what each player sees: 1, the server’s tick. */
     getStreamerThreadCount(): number;
     /** The server's streaming distance in metres (server.toml streamingDistance, 300 by default). */
@@ -8306,7 +8388,7 @@ declare const varion: {
     /** Milliseconds between the server's streaming passes, which decide who sees what (server.toml streamingTickRate, 50 by default). */
     getStreamingTickRate(): number;
     /** A value of the global synced metadata, as this host set it; undefined when unset. */
-    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalSyncedMeta, K, any>;
+    getSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomGlobalSyncedMeta, K>;
     /** The keys of the global synced metadata. */
     getSyncedMetaKeys(): string[];
     /** The threads that receive the sync: 1, the server’s network thread (the uploads are then decoded on the sync pool). */
@@ -8349,20 +8431,20 @@ declare const varion: {
     /** In a resource bought on the platform: the terms it runs under. null in every other resource. */
     license: ResourceLicense | null;
     /** Writes one line to the server console at info level: a string as it is, anything else as util.inspect shows it ({ a: 1 }), joined by spaces; a line over 8192 bytes is cut. */
-    log(...args: any[]): void;
+    log(...args: unknown[]): void;
     /** Writes a debug line, a string as it is and anything else as util.inspect shows it, only while debug is true: server.toml's debug, or this resource's [config] debug = true. */
-    logDebug(...args: any[]): void;
+    logDebug(...args: unknown[]): void;
     /** As log, at error level. */
-    logError(...args: any[]): void;
+    logError(...args: unknown[]): void;
     /** As log, at warning level. */
-    logWarning(...args: any[]): void;
+    logWarning(...args: unknown[]): void;
     Marker: typeof Marker;
     MarkerType: typeof MarkerType;
     ModelType: typeof ModelType;
     NativePed: typeof NativePed;
     NativeVehicle: typeof NativeVehicle;
     /** Runs the handler once on the next turn of the host's loop, in the calling resource's context (a throw is logged), unless a clear function or the resource's stop comes first. Returns its number, one sequence for every kind of timer. */
-    nextTick(handler: (...args: any[]) => void, ...args: any[]): number;
+    nextTick<A extends unknown[]>(handler: (...args: A) => void, ...args: A): number;
     NumberPlateStyle: typeof NumberPlateStyle;
     Object: typeof Object;
     /** Removes this resource's registrations of the handler for the event, once() ones included; off(handler) removes one that on(handler) registered for every event. Without a handler nothing is removed. Another resource's handlers are never touched. */
@@ -8430,25 +8512,25 @@ declare const varion: {
     /** Breaks (true, the default) or mends (false) the glass of a Rayfire target that registerRayfireTarget made under the same exact name, position and dimension, for the players of the dimension; the server ignores a target it does not have. A bad name, position or dimension, or a non-boolean broken throws. */
     setGlassState(exactName: string, position: Vector3Like, broken?: boolean, dimension?: number): void;
     /** Another name for setSyncedMeta: every client reads the value. Key 1–1024 UTF-8 bytes, value up to 512 KiB as JSON; throws for a value that cannot be sent. */
-    setGlobalMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalMeta, K, any>): void;
-    setGlobalMeta(values: CustomMetaValues<ICustomGlobalMeta, any>): void;
+    setGlobalMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalMeta, K>): void;
+    setGlobalMeta(values: CustomMetaValues<ICustomGlobalMeta>): void;
     /** GTA's gravity preset for every player (SET_GRAVITY_LEVEL), 0–3, truncated to an integer; another value is ignored. */
     setGravity(level: number): void;
     /** Runs the handler every delay ms with the extra arguments, in the calling resource's context (a throw is logged), unless a clear function or the resource's stop comes first. Returns its number, one sequence for every kind of timer. */
-    setInterval(handler: (...args: any[]) => void, delay?: number, ...args: any[]): number;
+    setInterval<A extends unknown[]>(handler: (...args: A) => void, delay?: number, ...args: A): number;
     /** Marks a static map object of that model within radius metres (0.05–50, 1 by default) of the position as destroyed, or restores it with destroyed false, for every player, later ones too. A bad call (model 0, radius or coordinates out of range, over 4096 objects) is logged and ignored. */
     setMapObjectDestroyed(model: number | string, position: Vector3Like, radius?: number, destroyed?: boolean): void;
     /** Sets how many objects of the old path one player streams at most: truncated and clamped to 0–512; a value that is not a finite number keeps the current one. */
     setMaxStreamingObjects(limit: number): void;
     /** Sets how many NPCs of the old path one player streams at most: truncated and clamped to 0–512; a value that is not a finite number keeps the current one. */
     setMaxStreamingPeds(limit: number): void;
-    /** Sets the server player streaming limit. The value is truncated and clamped to 0–128. Non-finite values leave it unchanged. A stored value of 0 is returned as 0 by getMaxStreamingPlayers. */
+    /** Sets the player streaming limit to a whole number from 1 to 128. Values below 1 or non-finite values leave the limit unchanged. Other values are truncated and capped at 128. */
     setMaxStreamingPlayers(limit: number): void;
     /** Sets how many vehicles of the old path one player streams at most: truncated and clamped to 0–512; a value that is not a finite number keeps the current one. */
     setMaxStreamingVehicles(limit: number): void;
     /** The server's own global metadata: no client sees it; globalMetaChange fires on a change. */
-    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalMeta, K, any>): void;
-    /** Sets the legacy path's migration distance (1..20000 m); native vehicles and NPCs do not use it (getMigrationDistance). */
+    setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalMeta, K>): void;
+    /** Sets the migration radius for legacy vehicles and NPCs from 1 to 20000 metres. See getMigrationDistance. */
     setMigrationDistance(distance: number): void;
     /** Changes nothing and says so in the log: they are fixed while the server runs (server.toml syncThreads sets the sync pool at the start). */
     setMigrationThreadCount(count: number): void;
@@ -8467,7 +8549,7 @@ declare const varion: {
     /** Sets the milliseconds between the server's streaming passes, which decide who sees what: truncated and clamped to 1–60000; a value that is not a finite number keeps the current one. */
     setStreamingTickRate(rate: number): void;
     /** Global synced metadata: every client reads it (getSyncedMeta there); globalSyncedMetaChange fires on a change. Throws for a value that cannot be sent. */
-    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalSyncedMeta, K, any>): void;
+    setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomGlobalSyncedMeta, K>): void;
     /** Changes nothing and says so in the log: they are fixed while the server runs (server.toml syncThreads sets the sync pool at the start). */
     setSyncReceiveThreadCount(count: number): void;
     /** Changes nothing and says so in the log: they are fixed while the server runs (server.toml syncThreads sets the sync pool at the start). */
@@ -8475,7 +8557,7 @@ declare const varion: {
     /** Sets the world clock for every player: hour 0–23, minute and second 0–59, each truncated to an integer; a call with a value out of range is ignored. */
     setTime(hour: number, minute: number, second?: number): void;
     /** Runs the handler once after delay ms with the extra arguments, in the calling resource's context (a throw is logged), unless a clear function or the resource's stop comes first. Returns its number, one sequence for every kind of timer. */
-    setTimeout(handler: (...args: any[]) => void, delay?: number, ...args: any[]): number;
+    setTimeout<A extends unknown[]>(handler: (...args: A) => void, delay?: number, ...args: A): number;
     /** The game speed for every player, 0.05–1 (1 is normal); another value is ignored. */
     setTimeScale(scale: number): void;
     /** The server's traffic-light cycle, restarted now: green 1000–120000 ms, yellow 500–30000 ms, truncated; out of range is ignored. Clients follow it while setTrafficLightsAuthoritative(true). */
