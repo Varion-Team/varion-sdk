@@ -4743,8 +4743,8 @@ export class LocalPed {
     readonly scriptID: number;
     /** Stores alpha for spawning and applies it locally with the `skin` flag. Alpha is an integer from 0 to 255, with non-numeric input treated as zero. Resolves false if the entity is missing or GTA rejects the change. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Stores collision for spawning and applies it to the current GTA entity. `keepPhysics` defaults to true. Resolves false if the entity is missing or GTA rejects the change. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Stores a copy of the value under the key on it and fires metaChange; an object given alone sets each of its entries. Its own data on this client, kept until destroy(). */
@@ -5572,8 +5572,8 @@ export class Ped {
     readonly scriptID: number;
     /** Sets the alpha of its GTA entity on this client (SET_ENTITY_ALPHA): alpha is clamped to 0–255 and made whole (a non-number counts as 0) and skin is passed on as the native's skin flag. Resolves false when it has no GTA entity here or GTA refused. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Turns collision of its GTA entity on or off on this client (SET_ENTITY_COLLISION); keepPhysics defaults to true. Resolves false when it has no GTA entity here or GTA refused. The collision property does not change. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Stores the value under the key on this client and fires metaChange; an object given alone sets each of its entries. The data never leaves the client; an entity's is cleared when the server streams it out of this client and when the session ends. */
@@ -6396,8 +6396,8 @@ export class Player {
     readonly seat: number;
     /** Sets the alpha of the player's ped in this client's GTA (SET_ENTITY_ALPHA, clamped to 0–255 and made whole); resolves true once the call ran, false without a ped or when it failed. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Turns collision of the player's ped in this client's GTA on or off (SET_ENTITY_COLLISION, keepPhysics true by default); resolves true once the call ran, false without a ped or when it failed. collision does not change: it is the server's flag. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Sets client-local data by key or object and fires `metaChange`. Remote player data lasts while that player remains in the snapshot. Local player data lasts for the session. Values are copied except entity and function references. */
@@ -6626,8 +6626,8 @@ export class PlayerLocal {
     /** Position (GET_ENTITY_COORDS), updated every 50 ms while in the game; {0, 0, 0} before the first snapshot, and that read warns once. Assigning a vector of finite x, y and z (else a TypeError) moves the local ped there (SET_ENTITY_COORDS, as setPos), and the next read returns it. */
     get pos(): Vector3Like;
     set pos(value: Vector3Like);
-    /** Previews height (0.1–10), width, depth and optional shape (0.85–1.15) locally. Omitting shape previews the default shape (1). Overrides server changes until cleared, the resource stops or the session ends. */
-    previewBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Previews height (0.1–10), width, depth and optional shape (0.85–1.15) locally. Omitting shape previews the default shape (1). parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. Overrides server changes until cleared, the resource stops or the session ends. */
+    previewBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** The same as id. */
     readonly remoteId: number;
     /** The same as id. */
@@ -6645,8 +6645,8 @@ export class PlayerLocal {
     readonly seat: number;
     /** Sets the alpha of the local player's ped (SET_ENTITY_ALPHA, clamped to 0–255 and made whole); resolves true once the call ran, false without a ped or when it failed. */
     setAlpha(alpha: number, skin?: boolean): Promise<boolean>;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Only affects this client. Wait for the ped to spawn. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Turns collision of the local player's ped on or off (SET_ENTITY_COLLISION, keepPhysics true by default); resolves true once the call ran, false without a ped or when it failed. collision does not change: it is the server's flag. */
     setCollision(enabled: boolean, keepPhysics?: boolean): Promise<boolean>;
     /** Sets a key of this client's own metadata of the local player, or each key of an object, and fires metaChange (Player.local, key, value, old value). Not synced. Kept until the session ends. */

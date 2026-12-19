@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "engineVersion": "1.0.112",
+  "engineVersion": "1.0.114",
   "channel": "rc",
   "protocol": 26,
   "gtaBuild": 3889,
   "files": {
-    "varion-server.d.ts": "8c983e9e8d2fba59e8b540bea610903f011f9ad5f25763ea3863e488c5899d53",
-    "varion-client.d.ts": "b59350d7c4442c28ff5df01ea2ceefc0427fb0b42ecf1324727d706ef33fb29f",
+    "varion-server.d.ts": "11181c2495b1e1482f2684bcdf7a313890b2e97d07b339a66c1563a986dadb98",
+    "varion-client.d.ts": "e87ac1dc374d374343543d98cf7292251ceec52f0bef6ca86f56576ab425a3bf",
     "varion-natives.d.ts": "4fa19f8f6f49dc9f80c516019820ecdabe1a7be36011dd399841fd7f84fbe4d1"
   }
 }

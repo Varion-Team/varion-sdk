@@ -4375,8 +4375,8 @@ export class NativePed {
     resetNetOwner(disableMigration?: boolean): Promise<NativeEntityControlOutcome>;
     /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
     scale: number;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Updates visibility and transfers ownership when possible. A server-created entity whose owner loses visibility waits in the new dimension with its state and a new `netId`. Client-created vehicles keep their owner until another eligible client receives them. */
     setDimension(dimension: number): Promise<NativeEntityControlOutcome>;
     /** SET_PED_INTO_VEHICLE on its owner, into a native vehicle (or the one of that network id); seat -1 is the driver's, -2 any free one. */
@@ -5073,8 +5073,8 @@ export class Ped {
     set rotation(value: Vector3Like);
     /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
     scale: number;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Stores a value under the key in this host's own metadata, which no client sees; an object alone sets each of its keys. metaChange fires unless the value is the same (Object.is); the key is turned into a string. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomEntityMeta, K>): void;
     setMeta(values: CustomMetaValues<ICustomEntityMeta>): void;
@@ -6037,8 +6037,8 @@ export class Player {
     setAmmoMax50(ammoHash: string | number, amount: number): void;
     /** Sets GTA's special type of that ammo type (0..6, clamped and truncated) in this player's game until they disconnect; getAmmoSpecialType reads it back. Throws for an ammo hash of 0 or a player who left. */
     setAmmoSpecialType(ammoHash: string | number, specialType: number): void;
-    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
-    setBodyScale(size: { height: number; width: number; depth: number; shape?: number }): void;
+    /** Sets height (0.1–10), width, depth and optional shape (0.85–1.15) together. Omitting shape resets it to 1. parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. An out-of-range value throws RangeError before any change. Collision stays unchanged. Clients see the change when they stream this entity. */
+    setBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
     /** Sets clothing component 0–11 (drawable and texture integers 0–65534, palette 0–255, 2 by default) for him and the players who see him; returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setClothes(component: number, drawable: number, texture?: number, palette?: number): boolean;
     /** As setClothes, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); returns true. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
