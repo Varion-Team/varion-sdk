@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import readline from 'node:readline';
 import { t } from '../../i18n/index.mjs';
 import { errorMessage } from '../../shared/errors.mjs';
 import { isLoopbackHost } from '../../shared/http.mjs';
-import { killTree } from '../../shared/process.mjs';
+import { killTree, windowsTool } from '../../shared/process.mjs';
 import { parseArgs } from '../args.mjs';
 import { createBuilder } from '../build.mjs';
 import { serverSettings } from '../config.mjs';
@@ -39,6 +39,11 @@ const OPTIONS = {
   json: 'boolean',
   cwd: 'string',
 };
+
+// longer than the 35 s the server itself gives its resources to stop
+const STOP_TIMEOUT_MS = 45_000;
+// npm run passes a Ctrl+C on, so one press may arrive twice
+const SAME_PRESS_MS = 1000;
 
 export async function run(argv, { output: root, cliDir }) {
   const { options } = parseArgs(argv, {
@@ -88,9 +93,12 @@ export async function run(argv, { output: root, cliDir }) {
         yes: Boolean(options.yes),
         interactive: Boolean(process.stdin.isTTY) && !output.json,
       });
-      builder.setResourceTransform(uiLive.declare, { undo: uiLive.undeclare });
+      if (uiLive) builder.setResourceTransform(uiLive.declare, { undo: uiLive.undeclare });
     }
-    await writeServerFolder(project, output, { settings, envValues: dotenv.values });
+    const resources = await writeServerFolder(project, output, {
+      settings,
+      envValues: dotenv.values,
+    });
     const server = launchServer(project, output, {
       engine,
       env: dotenv.values,
@@ -98,6 +106,7 @@ export async function run(argv, { output: root, cliDir }) {
     });
     result = await runDevSession(server, output, {
       undeclareUi,
+      resources,
       onReady() {
         typed = serverConsole(server);
         const url = `varion://${connectHost(settings)}:${settings.port}`;
@@ -129,14 +138,58 @@ export async function run(argv, { output: root, cliDir }) {
   return exitCode;
 }
 
+// Windows has no signal for the server. Since 1.0.124 it takes a taskkill without /F as one.
+function closeWindowsServer(pid) {
+  const asked = spawnSync(windowsTool('taskkill.exe'), ['/PID', String(pid)], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  return asked.status === 0;
+}
+
+// Before that, its resources are stopped through its console, the last one first, so that their
+// resourceStop runs. Resolves once each has given its answer.
+function stopResources(server, resources) {
+  const { promise, resolve } = Promise.withResolvers();
+  const left = [...resources];
+  let said = '';
+  const next = () => (left.length ? server.send(`stop ${left.at(-1)}`) : resolve());
+  const listen = (chunk) => {
+    said += chunk;
+    if (said.includes("[console] 'stop' ignored: ")) resolve();
+    else if (left.length && said.includes(`[host] stop ${left.at(-1)} (console): `)) {
+      left.pop();
+      next();
+    }
+  };
+  server.child.stdout.on('data', listen);
+  server.child.stderr.on('data', listen);
+  next();
+  return promise;
+}
+
 // Keep signal handlers scoped to this server, including failed starts.
-export async function runDevSession(server, output, { onReady, undeclareUi }) {
-  let stopping = false;
+export async function runDevSession(
+  server,
+  output,
+  { onReady, undeclareUi, resources = [], platform = process.platform },
+) {
+  let ready = false;
+  let stopping = 0;
   const stop = () => {
-    if (stopping) return;
-    stopping = true;
-    output.info(t('stopping the server'));
-    void server.stop(10000);
+    if (stopping) {
+      if (Date.now() - stopping > SAME_PRESS_MS) void server.stop();
+      return;
+    }
+    stopping = Date.now();
+    output.info(t('stopping the server; press Ctrl+C again to end it at once'));
+    void server.stop(STOP_TIMEOUT_MS);
+    if (platform !== 'win32') {
+      // a Ctrl+C in the terminal reaches the server too, and the second signal changes nothing
+      server.child.kill('SIGTERM');
+    } else if (!closeWindowsServer(server.pid)) {
+      void stopResources(server, ready ? resources : []).then(() => server.stop());
+    }
   };
   const running = () => server.child.exitCode === null && server.child.signalCode === null;
   const onExit = () => {
@@ -148,6 +201,7 @@ export async function runDevSession(server, output, { onReady, undeclareUi }) {
   process.on('exit', onExit);
   try {
     await server.ready;
+    ready = true;
     onReady();
     const code = await server.exited;
     return { code, exitCode: stopping ? 0 : (code ?? 1) };
@@ -206,6 +260,7 @@ async function writeServerFolder(project, output, { settings, envValues }) {
       count: resources.length,
     })}`,
   );
+  return resources;
 }
 
 function launchServer(project, output, { engine, env, brief }) {
@@ -294,11 +349,17 @@ function openGame(url, output) {
   output.info(t('opening the game'));
 }
 
+// Since 1.0.98 the js host is several files, and its console commands are in one of the others.
 export function engineKnowsPartRestart(engine) {
+  const host = path.join(engine.dir, 'host');
   try {
     return fs
-      .readFileSync(path.join(engine.dir, 'host', 'varion-host.cjs'), 'utf8')
-      .includes('restart-client');
+      .readdirSync(host)
+      .some(
+        (name) =>
+          name.endsWith('.cjs') &&
+          fs.readFileSync(path.join(host, name), 'utf8').includes('restart-client'),
+      );
   } catch {
     return false;
   }

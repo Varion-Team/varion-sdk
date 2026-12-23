@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../../i18n/index.mjs';
+import { writeFileAtomic } from '../../shared/fs.mjs';
 import { serverIndexClient } from '../../shared/server-index.mjs';
 import { parseArgs } from '../args.mjs';
 import { CliError } from '../output.mjs';
@@ -16,6 +17,7 @@ import {
 import { newerThan, projectSdkSpec } from '../sdk-dependency.mjs';
 import { projectPackageManager, runPackageManager } from '../tools.mjs';
 import { run as check } from './check.mjs';
+import { onlyCSharp } from './types.mjs';
 
 export { newerThan };
 
@@ -50,7 +52,14 @@ async function updateSdk(root, argv, output) {
     cwd: root,
     stdio: 'pipe',
   });
-  if (installed.code !== 0) {
+  if (installed.code !== 0 && installed.output.includes('ERR_PNPM_IGNORED_BUILDS')) {
+    // the packages are installed by then: only their install scripts were not run
+    output.warn(
+      t(
+        'pnpm did not run the install scripts of some packages and will report it as an error until you choose with: pnpm approve-builds',
+      ),
+    );
+  } else if (installed.code !== 0) {
     throw new CliError(
       t('{pm} could not update the SDK: {reason}', {
         pm,
@@ -70,10 +79,22 @@ async function updateSdk(root, argv, output) {
   return result.status ?? 1;
 }
 
+function writeConfig(root, before, after) {
+  const file = path.join(root, 'varion.toml');
+  if (fs.readFileSync(file, 'utf8') !== before) {
+    throw new CliError(t('varion.toml changed during the download; try again'));
+  }
+  writeFileAtomic(file, after);
+}
+
+// What was done to the typings: null when there are none for the engine, and nothing to report
+// ("written" left out) for a mode that has no use for them.
 async function refreshEngine(project, cliDir, output, serverIndex, before) {
   const { engine } = project.config;
+  const typed = !onlyCSharp(project);
   if (engine.path) {
     output.info(t('the engine is your own build ([engine] path): its version is left alone'));
+    if (!typed) return {};
     const types = await resolveDeclarations({ engine });
     return types && writeProjectTypes(project.root, types, { before });
   }
@@ -82,11 +103,14 @@ async function refreshEngine(project, cliDir, output, serverIndex, before) {
     latest?.version ??
     (engine.channel === DEFAULT_ENGINE.channel ? DEFAULT_ENGINE.version : engine.version);
   const newest = newerThan(candidate, engine.version) ? candidate : engine.version;
-  const index =
-    latest?.version === newest ? latest : await serverIndex.index(engine.channel, newest);
-  const target = { ...engine, version: newest };
-  const types = await resolveDeclarations({ engine: target, index, serverIndex, cliDir });
-  if (!types) return null;
+  let types;
+  if (typed) {
+    const index =
+      latest?.version === newest ? latest : await serverIndex.index(engine.channel, newest);
+    const target = { ...engine, version: newest };
+    types = await resolveDeclarations({ engine: target, index, serverIndex, cliDir });
+    if (!types) return null;
+  }
   const moving = newest !== engine.version;
   let text;
   if (moving) {
@@ -97,7 +121,9 @@ async function refreshEngine(project, cliDir, output, serverIndex, before) {
       });
     }
   }
-  const result = writeProjectTypes(project.root, types, { before, after: text });
+  let result = {};
+  if (typed) result = writeProjectTypes(project.root, types, { before, after: text });
+  else if (moving) writeConfig(project.root, before, text);
   output.event(
     'engine-version',
     { from: engine.version, to: newest },
@@ -133,7 +159,7 @@ export async function run(argv, context) {
     output.warn(error.message, { code: error.code });
     return 0;
   }
-  reportTypes(output, result);
+  if (result.written) reportTypes(output, result);
   if (options.noCheck || project.config.build.kind !== 'standard') return 0;
   const passing = options.cwd ? ['--cwd', options.cwd] : [];
   const code = await check(options.json ? [...passing, '--json'] : passing, context);

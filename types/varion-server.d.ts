@@ -135,9 +135,9 @@ export interface TextLabelOptions extends ColoredWorldObjectOptions {
  *
  * Server response
  *
- * - `queued` means the server is waiting for an owner or will retry a property update.
+ * - `queued` means the server is waiting for an owner, for earlier changes to finish, or will retry a property update.
  * - `no-answer` means no reply within 3 seconds. GTA may still apply the change.
- * - `full` means 64 changes are already queued or in flight for this vehicle.
+ * - `full` means 64 one-off actions are already queued or in flight for this vehicle. A property update is never `full`: while it waits, a newer value of the same property replaces it.
  * - Other results are `gone`, `invalid`, `owner-left`, `not-sent` and `sent`.
  *
  * For property updates the server returns `queued` instead of `not-found`, `not-owner`, `busy`, `no-answer`, `owner-left` and `not-sent`. One-off actions such as `setPosition` and NPC tasks return the original result. The server does not retry them.
@@ -2791,7 +2791,7 @@ export class Checkpoint {
     /** Stores the value under the key in this host's own metadata, which no client sees; an object sets each of its keys. metaChange fires when a value changes. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointMeta, K>): void;
     setMeta(values: CustomMetaValues<ICustomCheckpointMeta>): void;
-    /** A spawned player receives this data while the server shows the checkpoint in their dimension and streaming range. Leaving clears the data and returning restores current values. A change fires `streamSyncedMetaChange`. Keys outside 1–256 UTF-8 bytes and unsupported values throw `TypeError`. */
+    /** A spawned player receives this data while the server shows the checkpoint in their dimension and streaming range. Leaving clears the data and returning restores current values. A change fires `streamSyncedMetaChange`. Keys outside 1–256 UTF-8 bytes and unsupported values throw `TypeError`, JSON values over 512 KiB `RangeError`. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomCheckpointStreamSyncedMeta, K>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomCheckpointStreamSyncedMeta>): void;
     /** Sends each key to all players, including late joiners. Fires `syncedMetaChange`. Keys require 1–1024 UTF-8 bytes and JSON values up to 512 KiB. Invalid sizes throw `RangeError`, unsupported values `TypeError`. */
@@ -5787,15 +5787,15 @@ export class Player {
     despawn(): void;
     /** Detaches him from what attachTo attached him to; false when he is not attached or has left. Rejects after 5 s without an answer. */
     detach(): Promise<boolean>;
-    /** The dimension the player is in; assigning moves the player there. */
+    /** The dimension the player is in; assigning a 32-bit integer (else a RangeError; the fraction is dropped) moves the player there. */
     dimension: number;
     /** Always "0": the client's join request carries no Discord id, so the server has none to give. */
     readonly discordID: string;
-    /** Sends an event to this player's client (onServer there), reliably; a Player, Vehicle, Ped or Object among the arguments arrives as the client's own object of that id (null where it has none). A value that cannot be sent throws, as does a player who left; an event over server.toml maxServerScriptEventSize is dropped with a warning. */
+    /** Sends an event to this player's client (onServer there), reliably; a Player, Vehicle, Ped or Object among the arguments arrives as the client's own object of that id (null where it has none). A value that cannot be sent throws, as does a player who left; an event over server.toml maxServerScriptEventSize, or with more than 65,536 values (arrays, objects and their elements all count), is dropped with a warning. */
     emit<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
-    /** As emit, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle or nesting past 32 levels throws here. */
+    /** As emit, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle, or more than 15 objects, arrays or Sets inside one another (10 Maps), throws here. */
     emitRaw<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
-    /** Calls an RPC his client registered and resolves to its answer. Rejects with the text of the client's error (a string); with an Error after 10 s, when he leaves, or for arguments that cannot be sent. Throws at once for a player who left. */
+    /** Calls an RPC his client registered and resolves to its answer. Rejects with the text of the client's error (a string); with an Error after 10 s, when he leaves, or for arguments that cannot be sent. Throws at once for a player who left; before playerReady it waits and is sent then, in call order, and the 10 s start there. */
     emitRpc<K extends string>(rpcName: K, ...args: CustomEventArgs<ICustomServerClientRpc, K>): Promise<CustomRpcResult<ICustomServerClientRpc, K>>;
     /** As emit, but over the unreliable channel: the event may be lost or arrive out of order. Arguments that cannot be sent, or a player who left, throw; before playerReady it waits and is sent then, in call order. */
     emitUnreliable<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
@@ -5991,7 +5991,7 @@ export class Player {
     playAnimation(dict: string, name: string, blendIn?: number, blendOut?: number, duration?: number, flag?: number, playbackRate?: number, lockX?: boolean, lockY?: boolean, lockZ?: boolean): void;
     /** Starts a GTA scenario (under 64 bytes) on his ped, for him and the players who see him; it replaces an animation of playAnimation. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     playScenario(name: string): void;
-    /** Where the server last accepted the player. Assigning teleports the player's ped there (SET_ENTITY_COORDS on their client, heading kept; a driver of an old-path vehicle takes it along): a component that is not a finite number throws a TypeError, and a point beyond 100000 m a RangeError, and nothing moves; a player who left throws. */
+    /** Where the server last accepted the player. Assigning teleports the player's ped there (SET_ENTITY_COORDS on their client, heading kept; a driver of an old-path vehicle takes it along): a component that is not a finite number throws a TypeError, and a point beyond 100000 m a RangeError, and nothing moves; a player who left throws. The server refuses a point below z = -200 with a line in its log: GTA would lift the ped back to the ground. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
     /** A 32-character hex token the server minted for this authenticated session; a reconnect gets a new one. */
@@ -6010,13 +6010,13 @@ export class Player {
     removeHeadBlendPaletteColor(): void;
     /** Removes the style of head overlay 0–12 (index 255, opacity 0); false for another overlay. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     removeHeadOverlay(overlayID: number): boolean;
-    /** Takes a weapon away, given by name (hashed) or hash; if he held it, he gets fists. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
+    /** Takes a weapon away, given by name (hashed) or hash; if he held it, he gets fists. An empty name or 0 takes nothing and is logged. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     removeWeapon(weapon: number | string): void;
     /** Removes a component this host gave the weapon; nothing when the record has no such component. Throws for a player who left; before playerReady it waits and is sent then, in call order. */
     removeWeaponComponent(weapon: number | string, component: number | string): void;
     /** No effect and nothing is sent: GTA keeps a player's ped with his own client. Does nothing after he left either. */
     resetNetOwner(disableMigration?: boolean): void;
-    /** Radians (heading gives z in degrees). Assigning turns a player on foot to z (x and y are not used) by the correction player.pos uses: the player's client puts the ped where the server last accepted it, facing z. A player in a vehicle is not turned (logged). The next spawn faces it, also when set before the spawn. */
+    /** Radians (heading gives z in degrees). Assigning turns a player on foot to z (x and y are not used) by the correction player.pos uses: the player's client puts the ped where the server last accepted it, or where a pos assigned just before sends it, facing z. A player in a vehicle is not turned (logged). The next spawn faces it, also when set before the spawn. */
     get rot(): Vector3;
     set rot(value: Vector3Like);
     /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. Clients see this setting when they stream the entity. */
@@ -6085,13 +6085,13 @@ export class Player {
     setProp(component: number, drawable: number, texture?: number): boolean;
     /** As setProp, with the drawable counted inside the named collection (ASCII letters, digits and _, else TypeError; under 128 bytes); attach true by default. Throws RangeError for a value out of range and Error for a player who left; before playerReady it waits and is sent then, in call order. */
     setPropByCollection(component: number, collection: string, drawable: number, texture?: number, attach?: boolean): boolean;
-    /** The player and clients streaming the player receive the value. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
+    /** The player and clients streaming the player receive the value. Fires `streamSyncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB; a player’s synced and stream-synced data hold up to 4 MiB together, and the server logs and skips a value past that. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>): void;
     setStreamSyncedMeta(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta>): void;
     /** Another name for setStreamSyncedMeta. */
     setStreamSyncedMetaData<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, K>): void;
     setStreamSyncedMetaData(values: CustomMetaValues<ICustomPlayerStreamSyncedMeta>): void;
-    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
+    /** Sends the value to all connected clients. Fires `syncedMetaChange` when the value changes. Use a key of 1–1024 UTF-8 bytes and a JSON value up to 512 KiB; a player’s synced and stream-synced data hold up to 4 MiB together, and the server logs and skips a value past that. Invalid sizes throw `RangeError` and unsupported values throw `TypeError`. Check `player.valid` before writing. */
     setSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerSyncedMeta, K>): void;
     setSyncedMeta(values: CustomMetaValues<ICustomPlayerSyncedMeta>): void;
     /** Another name for setSyncedMeta. */
@@ -6501,7 +6501,7 @@ export class RadiusBlip {
     /** Colour of its route: clients take the HUD colour nearest to r, g, b (black, the default: the blip's colour; alpha is not used). Assigning takes an RGBA or a number 0xRRGGBB; components are clamped to 0..255. */
     get routeColor(): RGBA;
     set routeColor(value: RGBALike | number);
-    /** SET_BLIP_SCALE, 1 by default; NaN is 0. Assigning sets size too (clients apply SET_BLIP_SCALE_2D after it), so the blip is drawn at the new scale. */
+    /** SET_BLIP_SCALE; NaN is 0. 1, the default, draws the blip at its radius; any other value is the radius it is drawn at, in metres. Assigning sets size too (clients apply SET_BLIP_SCALE_2D after it). */
     scale: number;
     /** SET_BLIP_SECONDARY_COLOUR with r, g, b (alpha is not used); black by default. Assigning takes an RGBA or a number 0xRRGGBB; components are clamped to 0..255. */
     get secondaryColor(): RGBA;
@@ -6947,7 +6947,7 @@ export class Vehicle {
     readonly brakeLevel: number;
     /** Whether it collides, by the server's record (true by default). Assigning sends it to the clients that have it; for one that is gone it throws. */
     collision: boolean;
-    /** Requires a finite value, clamped to 0..255 and truncated to an integer. */
+    /** Requires a finite value, clamped to 0..255 and truncated to an integer. The vehicle gets a new number once: flares fired since are not taken off here, and the number it already holds does not refill them. */
     counterMeasureCount: number;
     /** Its custom primary colour as an RGBA: (0, 0, 0, 255) while none is set (isPrimaryColorRGB tells). Assigning {r, g, b} sets it; null clears it. */
     get customPrimaryColor(): RGBA;
@@ -7131,7 +7131,7 @@ export class Vehicle {
     isWindowOpened(window: number): boolean;
     /** Always "vehicle", a native vehicle's too. */
     readonly kind: "vehicle";
-    /** Landing gear state 0..4 as its owner reports it (GET_LANDING_GEAR_STATE); 0 for a vehicle without landing gear or until reported. */
+    /** Landing gear state 0..5 as its owner reports it (GET_LANDING_GEAR_STATE), 5 is broken; 0 for a vehicle without landing gear or until reported. */
     readonly landingGearState: number;
     /** Requires a finite value, clamped to 0..100 with float32 precision. */
     lightsMultiplier: number;
@@ -7190,7 +7190,7 @@ export class Vehicle {
     resetNetOwner(disableMigration?: boolean): void;
     /** Requires a finite value, clamped to 0..10000 with float32 precision. */
     rocketRefuelSpeed: number;
-    /** Whether its convertible roof is up, by the server's record (false by default); assigning raises or lowers it on the clients that have it. Only scripts change it: an owner's sync keeps it. */
+    /** Whether its convertible roof is up, by the server's record (true by default); assigning raises or lowers it on the clients that have it. Only scripts change it: an owner's sync keeps it. */
     roofClosed: boolean;
     /** Roof livery index, -1 for none (the default); assigning sends it to the clients that have it (a negative value is none, the server caps others at 255). It reads back as the server keeps it: -1 for a negative value, others capped at 254. */
     roofLivery: number;
@@ -7267,7 +7267,7 @@ export class Vehicle {
     setTrainLinkedToBackwardId(vehicle: Vehicle | null): void;
     /** Partially implemented in VARION; some behavior is not applied or reported by the runtime. Names the carriage in front of it in the server's record: a valid old-path vehicle (else a TypeError; a native one too) or null. Takes a vehicle despite the name; no client applies it, as GTA links carriages only when it creates a train. */
     setTrainLinkedToForwardId(vehicle: Vehicle | null): void;
-    /** Index must be an integer from 0 to 7. A value below 0 is -1, no limit; others are clamped to 0..65534 and truncated. */
+    /** Index must be an integer from 0 to 7. A value below 0 is -1, no limit; others are clamped to 0..65534 and truncated. The vehicle gets a new number once: shots fired since are not taken off here, and the number it already holds does not refill it. */
     setWeaponCapacity(index: number, value: number): void;
     /** Bursts the tyre of wheel 0..7 to the rim (SET_VEHICLE_TYRE_BURST) on every client that has it, or with burst false fixes it; burst defaults to true. A wheel outside 0..7 throws a RangeError. */
     setWheelBurst(wheel: number, burst?: boolean): void;
@@ -8070,7 +8070,7 @@ export interface VarionEvents {
     entityStreamIn(playerId: number, entityId: number, entityType: number): void;
     /** An entity leaves the stream of playerId. The handler receives the observer ID, the entity ID and its type (0 player, 1 vehicle, 2 ped, 3 object). Moving out of streaming range or changing dimension does not currently call the server handler for Vehicle, Ped or Object. */
     entityStreamOut(playerId: number, entityId: number, entityType: number): void;
-    /** A client reports an explosion. type is the GTA explosion type. pos is the world position, or an offset in the entity's local coordinates when GTA attaches the explosion to it. target is the attached entity if available to scripts, otherwise null. fx is the hash reported by GTA, which can be the weapon hash. Return false synchronously to stop forwarding the explosion to other players. */
+    /** A client reports an explosion. type is the GTA explosion type. pos is the world position, or an offset in the entity's local coordinates when GTA attaches the explosion to it. target is the attached entity if available to scripts, otherwise null. fx is the hash reported by GTA, which can be the weapon hash. Return false synchronously to stop forwarding the explosion to other players. With no verdict within 1 s it goes through. */
     explosion(source: Player, type: number, pos: Vector3, fx: number, target: BaseObject | NativeVehicle | NativePed | null): boolean | void;
     /** A client gives a task to an NPC another client simulates. Return false (synchronously) to refuse. */
     givePedScriptedTask(source: Player, target: Ped | NativePed, taskType: number): boolean | void;
@@ -8152,7 +8152,7 @@ export interface VarionEvents {
     resourceStop(): void;
     /** Fires after the configured server-side JavaScript resources have been given a chance to start and again after recovery of the JavaScript host. Client-only and asset resources can start later. */
     serverStarted(): void;
-    /** A client reports fires. Each entry has pos and weapon. weapon is 0 when GTA supplies no weapon hash, for example for a script fire. Return false synchronously to stop forwarding the fires to other players. */
+    /** A client reports fires. Each entry has pos and weapon. weapon is 0 when GTA supplies no weapon hash, for example for a script fire. Return false synchronously to stop forwarding the fires to other players. With no verdict within 1 s they go through. */
     startFire(source: Player, fires: IFireInfo[]): boolean | void;
     /** A client fired a projectile, such as a rocket or grenade, for delivery to other players. The server calls this handler only when the projectile has at least one eligible recipient. Return false synchronously to stop forwarding it. */
     startProjectile(player: Player, pos: Vector3, dir: Vector3, ammoHash: number, weaponHash: number): boolean | void;
@@ -8180,7 +8180,7 @@ export interface VarionEvents {
     vehicleSiren(vehicle: Vehicle | NativeVehicle, state: boolean): void;
     /** When the JavaScript resource host is ready, the server emits VoiceConnectionState.Connected (2). On graceful shutdown after that, it emits VoiceConnectionState.Disconnected (0) before resourceStop. Close connections and files in resourceStop. */
     voiceConnection(state: number): void;
-    /** The server received a weapon hit. Return false synchronously to cancel it or a number to set its damage. source and sourceEntity are the same Player. target can be null for a reported hit on an entity scripts do not know. A hit applied locally in GTA can occur without this event. shot contains the measured distance to the target and whether GTA reported a bullet. If so, it also contains the bullet age and distances from shooter to bullet start and target to bullet path. */
+    /** The server received a weapon hit. Return false synchronously to cancel it or a number to set its damage. With no verdict within 1 s a hit on a player, a native vehicle or a native NPC goes through and a hit on a Ped from createPed is cancelled. source and sourceEntity are the same Player. target can be null for a reported hit on an entity scripts do not know. A hit applied locally in GTA can occur without this event. shot contains the measured distance to the target and whether GTA reported a bullet. If so, it also contains the bullet age and distances from shooter to bullet start and target to bullet path. */
     weaponDamage(source: Player, target: Player | Ped | NativeVehicle | NativePed | null, weaponHash: number, damage: number, offset: Vector3, bodyPart: number, sourceEntity: Player, shot: WeaponDamageShot | null): number | boolean | void;
 }
 
@@ -8290,13 +8290,13 @@ declare const varion: {
     emit<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomEmitEvent, K>): void;
     /** A Player, Vehicle, Ped or Object among the arguments (or inside them) reaches each client as its own object of that id, null where it has none; a value that cannot be sent (a cycle, a BigInt beyond 2^53, binary data, a Map or Set, nesting past 32 levels) throws here. */
     emitAllClients<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
-    /** As emitAllClients, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle or nesting past 32 levels throws here. */
+    /** As emitAllClients, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle, or more than 15 objects, arrays or Sets inside one another (10 Maps), throws here. */
     emitAllClientsRaw<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** As emitAllClients, but over the unreliable channel: an event may be lost or arrive out of order. One larger than server.toml maxServerScriptEventSize is not sent (logged). */
     emitAllClientsUnreliable<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** Sends an event to one player or to each player of a list. A Player that is no longer valid throws 'Invalid base object' alone and is skipped in a list, so the event never reaches whoever took its number. To reach every player use emitAllClients: a null target sends to nobody. */
     emitClient<K extends string>(target: Player | Player[], eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
-    /** As emitClient, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle or nesting past 32 levels throws here. */
+    /** As emitClient, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle, or more than 15 objects, arrays or Sets inside one another (10 Maps), throws here. */
     emitClientRaw<K extends string>(target: Player | Player[], eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
     /** Sends a reliable event to players within a positive radius and in the selected dimension. */
     emitClientsInRange<K extends string>(position: Vector3Like, range: number, dimension: number, eventName: K, ...args: CustomEventArgs<ICustomServerClientEvent, K>): void;
@@ -8485,7 +8485,7 @@ declare const varion: {
     Resource: typeof Resource;
     /** The name of the resource whose code is running. */
     readonly resourceName: string;
-    /** Queues a stop followed by a start. Check the resource name in `anyResourceStart` to confirm the new instance started. */
+    /** Queues a stop followed by a start. Check the resource name in `anyResourceStart` to confirm the new instance started. While its resource.toml or client files cannot be used, the resource keeps running and the server console says why. */
     restartResource(resourceName: string): void;
     RGBA: typeof RGBA;
     /** The server's root folder (the folder of server.toml) when the core names it to the script host; otherwise the host's working directory (process.cwd()), which is the server's root on Linux and the bundled Node runtime's folder on Windows. */
@@ -8518,7 +8518,7 @@ declare const varion: {
     setGravity(level: number): void;
     /** Runs the handler every delay ms with the extra arguments, in the calling resource's context (a throw is logged), unless a clear function or the resource's stop comes first. Returns its number, one sequence for every kind of timer. */
     setInterval<A extends unknown[]>(handler: (...args: A) => void, delay?: number, ...args: A): number;
-    /** Marks a static map object of that model within radius metres (0.05–50, 1 by default) of the position as destroyed, or restores it with destroyed false, for every player, later ones too. A bad call (model 0, radius or coordinates out of range, over 4096 objects) is logged and ignored. */
+    /** Marks a static map object of that model within radius metres (0.05–50, 1 by default) of the position as destroyed, or restores it with destroyed false, for every player, later ones too. A bad call (model 0, radius or coordinates out of range, over 4096 objects) is logged and ignored; TypeError for a position without finite x, y and z. */
     setMapObjectDestroyed(model: number | string, position: Vector3Like, radius?: number, destroyed?: boolean): void;
     /** Sets how many objects of the old path one player streams at most: truncated and clamped to 0–512; a value that is not a finite number keeps the current one. */
     setMaxStreamingObjects(limit: number): void;

@@ -9,6 +9,7 @@ import {
   mirrorDir,
   removeTree,
   toPosix,
+  walkFiles,
 } from '../shared/fs.mjs';
 import { CliError } from './output.mjs';
 import { findViteConfig, loadEsbuild, loadVite } from './tools.mjs';
@@ -17,8 +18,20 @@ import { resourceDirOf, resourceTomlText } from './resource.mjs';
 import { resourceConfig } from './config.mjs';
 import { engineGarblesConfigText } from './engine.mjs';
 import { runShell } from './proc.mjs';
+import { buildCSharp, isCSharp } from './csharp.mjs';
 
 const UI_STATIC_SKIP = /(^|\/)(node_modules|dist)(\/|$)/;
+const CSHARP_SOURCE = /\.cs$|(^|\/)(bin|obj)(\/|$)/i;
+
+// What the build of a part makes in its folder of the resource. A Vite page has more files,
+// which are listed once it is built.
+const MADE = {
+  server: new Set(['index.js', 'index.js.map', 'package.json']),
+  client: new Set(['index.js']),
+  page: new Set(['index.html']),
+  csharpPage: new Set(['index.html', 'index.js']),
+};
+const foldName = (name) => (process.platform === 'win32' ? name.toLowerCase() : name);
 
 // the message comes on a line before its path:line:col
 export function parseBuildOutput(text, root) {
@@ -64,7 +77,7 @@ function relativeTo(root, file) {
   return toPosix(path.relative(root, full));
 }
 
-function esbuildErrors(error, root) {
+export function esbuildErrors(error, root) {
   if (!Array.isArray(error?.errors)) {
     return [{ file: null, line: 0, column: 0, text: error?.message || String(error) }];
   }
@@ -113,6 +126,13 @@ function findEntries(build, root, output) {
     const full = path.resolve(root, build[part]);
     if (fs.existsSync(full)) {
       entries[part] = full;
+    } else if (isCSharp(full)) {
+      throw new CliError(
+        t('[build] {part}: {file} does not exist, so this part is not built', {
+          part,
+          file: build[part],
+        }),
+      );
     } else if (part === 'server') {
       throw new CliError(
         t("[build] server: {file} does not exist (the entry point of the mode's server)", {
@@ -155,6 +175,8 @@ class Builder {
     this.contexts = new Map();
     this.esbuild = null;
     this.warnedConfig = false;
+    // the files of the page, once Vite has made them
+    this.pageFiles = null;
     // varion dev with the live UI adds the [dev-ui] table through this
     this.declare = null;
 
@@ -166,7 +188,7 @@ class Builder {
     this.sideDirs = {
       ...(server && { server: path.dirname(server) }),
       ...(client && { client: path.dirname(client) }),
-      ...(ui && { ui }),
+      ...(ui && { ui: isCSharp(ui) ? path.dirname(ui) : ui }),
     };
   }
 
@@ -183,6 +205,7 @@ class Builder {
   }
 
   tsconfigOf(part) {
+    if (isCSharp(this.entries[part])) return null;
     const from = part === 'ui' ? this.entries.ui : path.dirname(this.entries[part]);
     return findTsconfig(this.root, from);
   }
@@ -250,6 +273,7 @@ class Builder {
     const uiRoot = this.entries.ui;
     const configFile = findViteConfig(uiRoot);
     const release = this.mode === 'release';
+    const outDir = path.join(this.resourceDir, 'ui');
     const rolldown = Number(String(version).split('.')[0]) >= 8;
     // Rolldown (Vite 8+) keeps an iife in one chunk by itself
     const bundler = {
@@ -264,7 +288,7 @@ class Builder {
       mode: release ? 'production' : 'development',
       plugins: [classicScriptPlugin()],
       build: {
-        outDir: path.join(this.resourceDir, 'ui'),
+        outDir,
         emptyOutDir: true,
         modulePreload: false,
         sourcemap: release ? false : 'inline',
@@ -273,6 +297,7 @@ class Builder {
         ...(rolldown ? { rolldownOptions: bundler } : { rollupOptions: bundler }),
       },
     });
+    this.pageFiles = new Set(walkFiles(outDir).map(foldName));
   }
 
   writeResource() {
@@ -306,21 +331,69 @@ class Builder {
   }
 
   copyExtras() {
+    const { entries } = this;
+    const folders = Object.keys(entries).map((part) => path.join(this.resourceDir, part));
+    const page = entries.ui && path.join(this.resourceDir, 'ui');
+    const code = Object.values(entries)
+      .filter((entry) => isCSharp(entry))
+      .map((entry) => path.dirname(entry));
     for (const item of this.config.build.copy) {
       const from = path.resolve(this.root, item);
       const to = path.join(this.resourceDir, item);
+      // the C# code of a part does not go to the players
+      const skip = (relative) =>
+        UI_STATIC_SKIP.test(relative) ||
+        (CSHARP_SOURCE.test(relative) &&
+          code.some((dir) => isInside(dir, path.join(from, relative))));
       if (!fs.existsSync(from)) {
         this.output.warn(t('[build] copy: {item} does not exist', { item }));
-      } else if (fs.statSync(from).isDirectory()) {
-        mirrorDir(from, to, { skip: (relative) => UI_STATIC_SKIP.test(relative) });
+      } else if (!fs.statSync(from).isDirectory()) {
+        if (!this.isBundle(to)) copyIfChanged(from, to);
+      } else if (folders.some((dir) => isInside(to, dir)) || (page && isInside(page, to))) {
+        this.copyBesideBuild(from, to, skip);
       } else {
-        copyIfChanged(from, to);
+        mirrorDir(from, to, { skip });
       }
     }
   }
 
+  // mirrorDir for a folder that has files of the build in it: those stay as they are.
+  copyBesideBuild(from, to, skip) {
+    const wanted = new Set(walkFiles(from, { skip }));
+    for (const relative of wanted) {
+      const target = path.join(to, relative);
+      if (!this.isBundle(target)) copyIfChanged(path.join(from, relative), target);
+    }
+    for (const relative of walkFiles(to)) {
+      const target = path.join(to, relative);
+      if (!wanted.has(relative) && !this.isBuilt(target)) fs.rmSync(target, { force: true });
+    }
+  }
+
+  // Whether the build itself made this file of the resource.
+  isBundle(file) {
+    return Object.entries(this.entries).some(([part, entry]) => {
+      const page = isCSharp(entry) ? MADE.csharpPage : (this.pageFiles ?? MADE.page);
+      const relative = toPosix(path.relative(path.join(this.resourceDir, part), file));
+      return (part === 'ui' ? page : MADE[part]).has(foldName(relative));
+    });
+  }
+
+  // Whether [build] copy has to leave a file it does not know: the build may have made it.
+  isBuilt(file) {
+    const { ui } = this.entries;
+    const page = path.join(this.resourceDir, 'ui');
+    if (this.isBundle(file)) return true;
+    if (!ui || !isInside(page, file)) return false;
+    // a C# page is packed with the files that lie beside it; Vite's are not known before it runs
+    return isCSharp(ui)
+      ? fs.existsSync(path.join(path.dirname(ui), path.relative(page, file)))
+      : !this.pageFiles;
+  }
+
   // Type-checks the parts and returns the failures; an empty list means the build may go on.
   async typecheckParts(parts) {
+    if (parts.every((part) => isCSharp(this.entries[part]))) return [];
     const { output, failureNote } = this;
     const sides = parts
       .map((part) => ({ name: part, tsconfig: this.tsconfigOf(part) }))
@@ -345,12 +418,21 @@ class Builder {
   async bundlePart(part) {
     const started = Date.now();
     try {
-      if (part === 'ui') await this.vitePart();
+      if (isCSharp(this.entries[part])) {
+        await buildCSharp({
+          root: this.root,
+          entry: this.entries[part],
+          entries: this.entries,
+          part,
+          resourceDir: this.resourceDir,
+        });
+      } else if (part === 'ui') await this.vitePart();
       else await this.esbuildPart(part);
       return { part, ok: true, ms: Date.now() - started };
     } catch (error) {
       if (error instanceof VarionError) throw error;
-      const errors = part === 'ui' ? viteErrors(error, this.root) : esbuildErrors(error, this.root);
+      const compiled = part !== 'ui' || isCSharp(this.entries.ui);
+      const errors = (compiled ? esbuildErrors : viteErrors)(error, this.root);
       return { part, ok: false, ms: Date.now() - started, errors, stage: 'bundle' };
     }
   }
@@ -442,11 +524,14 @@ class Builder {
         .filter((step) => step.watch.some((dir) => isInside(path.resolve(root, dir), file)))
         .map((step) => step.name);
     }
-    for (const [part, dir] of Object.entries(this.sideDirs)) {
-      if (isInside(dir, file)) return [part];
-    }
-    if (build.copy.some((item) => isInside(path.resolve(root, item), file))) return ['copy'];
-    return this.parts;
+    // the innermost folder says whose file it is; parts that share it may both use the file
+    const around = Object.entries(this.sideDirs).filter(([, dir]) => isInside(dir, file));
+    const depth = Math.max(...around.map(([, dir]) => dir.length));
+    const parts = around.filter(([, dir]) => dir.length === depth).map(([part]) => part);
+    const copied = build.copy.some((item) => isInside(path.resolve(root, item), file));
+    // the client may load a copied file: with "copy" the whole resource restarts
+    if (copied && !parts.includes('client') && !parts.includes('ui')) return [...parts, 'copy'];
+    return parts.length ? parts : this.parts;
   }
 
   copyOnly() {

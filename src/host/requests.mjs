@@ -183,6 +183,14 @@ function instanceFor(host, request) {
 }
 
 async function activateRequest(host, deployId, request) {
+  for (;;) {
+    const outcome = await activateOnce(host, deployId, request);
+    // null: an expired preview was removed while this waited for its turn, so it starts anew
+    if (outcome) return outcome;
+  }
+}
+
+async function activateOnce(host, deployId, request) {
   const { name, instance: existing } = instanceFor(host, request);
   let instance = existing;
   let created = false;
@@ -226,6 +234,7 @@ async function activateRequest(host, deployId, request) {
 async function activateOn(host, instance, deployId, request) {
   const { name } = instance;
   return instance.exclusive(async () => {
+    if (host.instances.get(name) !== instance) return null;
     await obtainRelease(host, instance, request.releaseId, request.sha256, deployId);
     const release = instance.readRelease(request.releaseId);
     const engine = await host.engines.ensure(release.engine, { recheck: true });

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import { addDevDependency, newerThan, withEngineVersion } from '../../src/cli/commands/upgrade.mjs';
+import { main } from '../../src/cli/cli.mjs';
 import { SDK_REPOSITORY, projectSdkSpec, upgradeSpec } from '../../src/cli/sdk-dependency.mjs';
 import { parseToml } from '../../src/cli/toml.mjs';
 import { projectPackageManager, runPackageManager } from '../../src/cli/tools.mjs';
@@ -104,5 +105,62 @@ describe('the SDK version in package.json', () => {
       'github:org/fork#v1.0.0',
     ])
       assert.equal(upgradeSpec(spec, offline), spec);
+  });
+});
+
+describe('varion upgrade with pnpm', () => {
+  // A pnpm on PATH that prints a message and ends with an error, and an SDK it has "installed".
+  async function upgradeWith(ctx, message) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-upgrade-pnpm-'));
+    ctx.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const write = (name, text, mode) => {
+      const file = path.join(root, name);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, text, { mode });
+    };
+    write('bin/pnpm.js', `console.log(${JSON.stringify(message)}); process.exit(1);`);
+    write('bin/pnpm.cmd', `@"${process.execPath}" "%~dp0pnpm.js"\r\n`);
+    write('bin/pnpm', `#!/bin/sh\nexec "${process.execPath}" "$(dirname "$0")/pnpm.js"\n`, 0o755);
+    write('varion.toml', '[project]\nname = "city"\n\n[engine]\nversion = "1.0.1"\n');
+    write('pnpm-lock.yaml', '');
+    write(
+      'package.json',
+      JSON.stringify({ devDependencies: { '@varion/sdk': `${SDK_REPOSITORY}#custom` } }),
+    );
+    write(
+      'node_modules/@varion/sdk/bin/varion.mjs',
+      "import fs from 'node:fs'; fs.writeFileSync('ran.txt', process.argv.slice(2).join(' '));",
+    );
+    const before = process.env.PATH;
+    process.env.PATH = `${path.join(root, 'bin')}${path.delimiter}${before}`;
+    ctx.after(() => (process.env.PATH = before));
+    let stdout = '';
+    const sink = { write: (text) => (stdout += text) };
+    const cwd = process.cwd();
+    process.chdir(root);
+    try {
+      const code = await main(['upgrade', '--json'], { stdout: sink, stderr: sink });
+      const ran = path.join(root, 'ran.txt');
+      return { code, stdout, ran: fs.existsSync(ran) && fs.readFileSync(ran, 'utf8') };
+    } finally {
+      process.chdir(cwd);
+    }
+  }
+
+  it('goes on when pnpm only did not run install scripts, and says what to do', async (ctx) => {
+    const result = await upgradeWith(
+      ctx,
+      '[ERR_PNPM_IGNORED_BUILDS] Ignored build scripts: esbuild',
+    );
+    assert.equal(result.code, 0, result.stdout);
+    assert.equal(result.ran, 'upgrade --no-install --json');
+    assert.match(result.stdout, /pnpm approve-builds/);
+  });
+
+  it('stops at any other error of pnpm', async (ctx) => {
+    const result = await upgradeWith(ctx, 'ERR_PNPM_FETCH_404 not found');
+    assert.equal(result.code, 1);
+    assert.equal(result.ran, false);
+    assert.match(result.stdout, /pnpm could not update the SDK: ERR_PNPM_FETCH_404/);
   });
 });

@@ -57,6 +57,8 @@ export default {
   'the host stopped': 'хост остановлен',
   'the host is still running after {seconds} s (pid {pid})':
     'хост ещё работает через {seconds} с (pid {pid})',
+  'no access to the host folder {dir} ({reason}): run the command as the user the host runs as, or name another folder with --root or VARION_HOST_ROOT':
+    'нет доступа к папке хоста {dir} ({reason}): запусти команду от имени пользователя, под которым работает хост, или укажи другую папку через --root или VARION_HOST_ROOT',
 
   // ---- connecting by code, starting with Windows ----
   'connected to the server {name} ({serverId}); the host token is saved in {file}':
@@ -271,6 +273,8 @@ export default {
     'кабинет не принял статус {deployId} ({error})',
   'the status of {deployId} did not reach the cabinet ({error}); will send it later':
     'статус {deployId} не дошёл до кабинета ({error}) — отправлю позже',
+  '{file} could not be written ({error}); the host goes on and tries again':
+    '{file} не записать ({error}) — хост работает дальше и попробует снова',
   'instance name "{name}" is not valid': 'имя экземпляра «{name}» недопустимо',
   'instance name "{name}" is not valid: {reason}': 'имя экземпляра «{name}» недопустимо: {reason}',
 

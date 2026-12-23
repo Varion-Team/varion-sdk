@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { sha256, writeFileAtomic } from '../src/shared/fs.mjs';
 import { serverIndexClient } from '../src/shared/server-index.mjs';
 import { SDK_TYPE_FILES as TYPE_FILES } from '../src/shared/type-files.mjs';
+import { syncCSharpApi } from './generate-csharp-api.mjs';
 
 export { TYPE_FILES, sha256 };
 
@@ -114,6 +115,7 @@ async function main() {
   if (!check && !hasEngine) throw new Error('Pass --engine <engine-root> to sync SDK declarations');
   if (hasEngine) syncEngineTypes({ engineRoot, sdkRoot, check });
   const manifest = verifySnapshot(sdkRoot);
+  syncCSharpApi(sdkRoot, check);
   if (published) await verifyPublished(manifest);
   const target = [hasEngine ? 'engine sources' : 'bundled snapshot', published && 'signed index']
     .filter(Boolean)

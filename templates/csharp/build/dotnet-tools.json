@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "transpose.compiler": { "version": "26.10.7419", "commands": ["tps"] }
+  }
+}

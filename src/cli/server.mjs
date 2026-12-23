@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { t } from '../i18n/index.mjs';
-import { toPosix, utcStamp } from '../shared/fs.mjs';
+import { sleep, toPosix, utcStamp } from '../shared/fs.mjs';
 import { isAlive, killTree } from '../shared/process.mjs';
 import { CliError } from './output.mjs';
 import { leftoverProcess, writePidFile } from './proc.mjs';
@@ -78,6 +78,8 @@ export async function stopLeftoverServer(serverDir, output) {
   if (!pid) return false;
   output.warn(t('the server of an earlier run is still running (PID {pid}); stopping it', { pid }));
   killTree(pid);
+  // it holds its ports until it is gone, which on Linux is a moment after the signal
+  for (let waited = 0; isAlive(pid) && waited < 5000; waited += 50) await sleep(50);
   fs.rmSync(pidFile, { force: true });
   return true;
 }

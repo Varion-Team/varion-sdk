@@ -4,6 +4,13 @@ import path from 'node:path';
 import { injectFirstScripts, shimUrl } from './html.mjs';
 import { answerFromFallback, loopbackHttpUrl, shimHandler } from './serve.mjs';
 
+// The address the page asked for, inside Vite's base. Vite's own fallback has by now put
+// /index.html into req.url for nearly every file it does not have.
+function askedUrl(req, base) {
+  const url = req.originalUrl || req.url || '/';
+  return base !== '/' && url.startsWith(base) ? `/${url.slice(base.length)}` : url;
+}
+
 export function varionDevUi(options = {}) {
   const shims = [].concat(options.shims || []).map(String);
   const fallback = options.fallback
@@ -31,14 +38,22 @@ export function varionDevUi(options = {}) {
       // runs after Vite's own middlewares; pages stay with Vite's SPA fallback
       return () => {
         server.middlewares.use((req, res, next) => {
-          const pathname = (req.url || '/').split('?')[0];
-          const page =
-            /\.html?$|\/$/i.test(pathname) ||
-            /\btext\/html\b/i.test(String(req.headers.accept || ''));
+          const asked = askedUrl(req, server.config.base);
+          const isFile = /\.(?!html?$)[^./]+$/i.test(asked.split('?')[0]);
+          const url = isFile ? asked : req.url || '/';
+          const wantsPage = /\btext\/html\b/i.test(String(req.headers.accept || ''));
+          const page = /\.html?$|\/$/i.test(url.split('?')[0]) || (wantsPage && !isFile);
           if ((req.method !== 'GET' && req.method !== 'HEAD') || page) return next();
-          answerFromFallback(fallback, req, res, (error) => {
-            log(`${fallback.href}: ${error.code || error.message}`);
-            if (!res.headersSent) next();
+          answerFromFallback(fallback, {
+            req,
+            res,
+            url,
+            onError(error) {
+              log(`${fallback.href}: ${error.code || error.message}`);
+              if (!res.headersSent) next();
+            },
+            // a route of the page may have a dot in it
+            onMissing: wantsPage ? next : undefined,
           });
           return undefined;
         });

@@ -43,6 +43,8 @@ export default {
     'новый выпуск не запустился: {error}; прежний выпуск {previous} тоже: {again}',
   'the new release did not start: {error}; went back to {previous}':
     'новый выпуск не запустился: {error}; возвращён {previous}',
+  'the release could not be put into {dir} (a program may have it open): {reason}':
+    'выпуск не удалось положить в {dir} (возможно, папку держит другая программа): {reason}',
   'a resource could not be swapped while running: {error}': 'ресурс не подменить на ходу: {error}',
   '{name}: only resources changed ({changed}); restarting on the fly: {restart}':
     '{name}: изменились только ресурсы ({changed}), перезапуск на ходу: {restart}',
@@ -70,6 +72,7 @@ export default {
   'resources added: {resources}': 'добавлены ресурсы: {resources}',
   'resources removed: {resources}': 'убраны ресурсы: {resources}',
   'resource.toml changed: {resources}': 'изменился resource.toml: {resources}',
+  'C# resources changed: {resources}': 'изменились ресурсы на C#: {resources}',
 
   // release.json
   'not a JSON object': 'не объект JSON',

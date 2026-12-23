@@ -43,10 +43,18 @@ function initRepository(dir, output) {
   return { initialized: true, committed };
 }
 
+// Undefined when pnpm is not here to say it.
+async function pnpmMajorVersion(cwd) {
+  const { output } = await runPackageManager('pnpm', ['--version'], { cwd, stdio: 'pipe' });
+  const [major] = /^\d+(?=\.\d+\.\d+)/m.exec(output) ?? [];
+  return major && Number(major);
+}
+
 const OPTIONS = {
   dir: 'string',
   title: 'string',
   db: 'boolean',
+  csharp: 'boolean',
   port: 'number',
   'db-port': 'number',
   'engine-version': 'string',
@@ -72,6 +80,7 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
   const output = root.child('new');
   const name = positionals[0];
   if (!name) throw usageError(t('usage: varion new <name>, for example varion new my-mode'));
+  const csharp = Boolean(options.csharp);
 
   for (const [option, value] of [
     ['--engine-path', options.enginePath],
@@ -116,8 +125,8 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
         version: options.engineVersion || index?.version || DEFAULT_ENGINE.version,
         channel,
       };
-  const types = await resolveDeclarations({ engine, index, serverIndex, cliDir });
-  if (!types) throw missingDeclarations(engine);
+  const types = csharp ? null : await resolveDeclarations({ engine, index, serverIndex, cliDir });
+  if (!csharp && !types) throw missingDeclarations(engine);
   const pm = detectPackageManager(options.pm);
 
   const files = generateProject({
@@ -127,14 +136,17 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     engine,
     port,
     db: Boolean(options.db),
+    csharp,
     dbPort: options.dbPort ?? 3317,
     sdkDir: cliDir,
     spec: options.sdk || sdkSpec(cliDir),
     types,
+    pm,
+    pnpmMajor: pm === 'pnpm' ? await pnpmMajorVersion(base) : undefined,
   });
   output.event(
     'new',
-    { dir, name, files, engine, db: Boolean(options.db) },
+    { dir, name, files, engine, db: Boolean(options.db), ...(csharp && { csharp }) },
     output.paint(
       'green',
       `[new] ${t('created {name} in {dir} ({count} files)', { name, dir, count: files.length })}`,
@@ -154,7 +166,7 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     return dev.run(['--cwd', dir, ...(options.play ? ['--play'] : [])], { output: root, cliDir });
   }
 
-  output.line(nextSteps({ dir, pm, port, installLater: options.noInstall }));
+  output.line(nextSteps({ dir, pm, port, installLater: options.noInstall, csharp }));
   return 0;
 }
 
@@ -176,7 +188,7 @@ async function installDependencies(dir, pm, output) {
   }
 }
 
-function nextSteps({ dir, pm, port, installLater }) {
+function nextSteps({ dir, pm, port, installLater, csharp }) {
   const relative = path.relative(process.cwd(), dir) || '.';
   const runScript = pm === 'npm' ? 'npm run' : pm;
   return [
@@ -186,6 +198,8 @@ function nextSteps({ dir, pm, port, installLater }) {
     ...(installLater ? [`  ${pm} install`] : []),
     `  ${runScript} dev      # ${t('server on 127.0.0.1:{port}, restarts on save', { port })}`,
     '',
-    t('Events live in src/shared/events.ts, settings in varion.toml, details in README.md'),
+    csharp
+      ? t('Build with the .NET 10 SDK. Edit src/server/Main.cs and src/client/Main.cs.')
+      : t('Events live in src/shared/events.ts, settings in varion.toml, details in README.md'),
   ].join('\n');
 }

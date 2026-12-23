@@ -50,6 +50,23 @@ export async function reapPids(pids, ms, { mustInclude = '' } = {}) {
   return ended;
 }
 
+// The order to stop resources in: one that uses another goes before it, the rest go in the
+// reverse of the order they are listed in. `depsOf(name)` names what a resource uses.
+export function stopOrder(names, depsOf) {
+  const listed = [...new Set(names)].reverse();
+  const deps = new Map(listed.map((name) => [name, depsOf(name)]));
+  const order = [];
+  const seen = new Set();
+  const visit = (name) => {
+    if (seen.has(name)) return;
+    seen.add(name);
+    for (const other of listed) if (deps.get(other).includes(name)) visit(other);
+    order.push(name);
+  };
+  listed.forEach(visit);
+  return order;
+}
+
 export class ServerProcess extends EventEmitter {
   constructor({ command, args, cwd, env, logFile }) {
     super();
@@ -234,10 +251,14 @@ export class ServerProcess extends EventEmitter {
       `\\[host\\] ${op} ${escapeRegExp(resource)} \\(console\\): server part ([\\w-]+)`,
     );
     const ignored = new RegExp(`\\[console\\] '${op}' ignored: (.+)$`);
-    const wait = this.waitForLine([answered, ignored], timeoutMs);
+    // nothing was changed: the client files of the resource cannot be used as they are
+    const refused = new RegExp(
+      `\\[host\\] ${op} ${escapeRegExp(resource)} \\(console\\): refused.*? -- (.+)$`,
+    );
+    const wait = this.waitForLine([answered, ignored, refused], timeoutMs);
     this.send(`${op} ${resource}`);
     const { match, index } = await wait;
-    if (index === 1) {
+    if (index !== 0) {
       throw new HostError(
         t('the server console refused "{command}": {reason}', {
           command: `${op} ${resource}`,
@@ -264,7 +285,8 @@ export class ServerProcess extends EventEmitter {
     }
   }
 
-  async stop({ graceful = true, resources = [], timeoutMs = 30_000 } = {}) {
+  // timeoutMs: longer than the 35 s the server itself gives its resources to stop
+  async stop({ graceful = true, resources = [], depsOf = () => [], timeoutMs = 45_000 } = {}) {
     if (!this.child) return this.exitInfo;
     if (this.exited) {
       await reapPids(this.childPids, 8000, { mustInclude: this.childMarker });
@@ -278,16 +300,14 @@ export class ServerProcess extends EventEmitter {
       // no graceful signal on windows: stop the resources first so their resourceStop runs
       if (graceful && this.ready) {
         const deadline = Date.now() + timeoutMs;
-        for (const name of [...resources].reverse()) {
+        for (const name of stopOrder(resources, depsOf)) {
           if (this.exited || Date.now() >= deadline) break;
           try {
-            await this.consoleCommand(
-              'stop',
-              name,
-              Math.max(1000, Math.min(15_000, deadline - Date.now())),
-            );
-          } catch {
-            break;
+            // the server lets one resource save for 30 s
+            await this.consoleCommand('stop', name, Math.max(1000, deadline - Date.now()));
+          } catch (error) {
+            // a refusal (a C# resource) is an answer: the others still have to save
+            if (error.code !== 'console-ignored') break;
           }
         }
       }

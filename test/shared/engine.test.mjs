@@ -130,6 +130,19 @@ describe('EngineStore', () => {
     assert.equal(engines.calls.download, 0);
   });
 
+  it('says so when a version was never published', async () => {
+    for (const platform of ['win32', 'linux']) {
+      const engines = store(`missing-${platform}`, { platform, arch: 'x64' });
+      await assert.rejects(engines.ensure({ version: '9.9.9', channel: 'rc' }), (error) => {
+        assert.equal(error.code, 'engine-not-published');
+        assert.match(error.message, /engine 9\.9\.9 is not published in the rc channel/);
+        assert.match(error.message, /varion\.toml/);
+        return true;
+      });
+      assert.equal(engines.calls.download, 0);
+    }
+  });
+
   it('refuses a manifest not signed by the release key, before fetching the package', async () => {
     publish('1.0.80', buildEnginePackage({ version: '1.0.80', releaseKeys: generateKeyPair() }));
     const engines = store('badsig');

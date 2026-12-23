@@ -111,6 +111,7 @@ export interface RequestedDeploy {
 export interface WaitDeployOptions extends TargetOptions {
   deployId: string;
   intervalMs?: number;
+  /** 20 minutes by default, counted anew while uploadAsset sends a pack to this server. */
   timeoutMs?: number;
   /** Status notification; its return value is ignored. */
   onStatus?: (status: DeployStatus) => void;

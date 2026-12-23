@@ -10,7 +10,8 @@ export default {
   'server.toml: port {port} (HTTP {httpPort}), resources: {count}':
     'server.toml: порт {port} (HTTP {httpPort}), ресурсов: {count}',
   'server: PID {pid}, log {log}': 'сервер: PID {pid}, журнал {log}',
-  'stopping the server': 'останавливаю сервер',
+  'stopping the server; press Ctrl+C again to end it at once':
+    'останавливаю сервер; чтобы завершить его сразу, нажми Ctrl+C ещё раз',
   'server ready: {url}': 'сервер готов: {url}',
   'type server commands here; Ctrl+C stops the server':
     'команды серверу вводи здесь; Ctrl+C останавливает сервер',
@@ -74,6 +75,8 @@ export default {
     '[dev] uiRoot в varion.toml: папка ресурса, например «ui/», а не «{value}»',
   'live UI: {command} on 127.0.0.1:{port}, behind the proxy at {url}':
     'живой интерфейс: {command} на 127.0.0.1:{port}, перед ним прокси {url}',
+  'live UI does not apply to a C# page: it comes from the build':
+    'живой интерфейс не работает со страницей на C#: она берётся из сборки',
   'live UI: the project has no [build] ui and no [dev] uiCommand, nothing to start':
     'живой интерфейс: у проекта нет ни [build] ui, ни [dev] uiCommand — нечего запускать',
   'live UI: Vite at {url}, with hot reload of the page in the game':

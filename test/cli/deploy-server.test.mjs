@@ -60,6 +60,56 @@ describe('the server a deploy goes to', () => {
     );
   });
 
+  it('goes into the table however its header is written', () => {
+    const rest = 'cabinet = "https://c.test"\n\n[server]\nport = 1\n';
+    for (const header of [
+      '[deploy.test] # our test box',
+      '[ deploy.test ]',
+      '\t[deploy . test]#x',
+      '[deploy."test"]',
+      `['deploy'.'test']`,
+    ]) {
+      const text = withDeployServer(`[project]\nname = "m"\n\n${header}\n${rest}`, 'test', 'srv-1');
+      const written = parseToml(text);
+      assert.deepEqual(written.deploy.test, { server: 'srv-1', cabinet: 'https://c.test' }, header);
+      assert.equal(written.server.port, 1);
+      assert.ok(text.includes(`${header}\n`), 'the header stays as it was');
+    }
+    // a table of another environment is not taken for this one
+    const other = parseToml(withDeployServer(`[deploy.testing]\n${rest}`, 'test', 'srv-1'));
+    assert.equal(other.deploy.testing.server, undefined);
+    assert.equal(other.deploy.test.server, 'srv-1');
+  });
+
+  it('is only shown when varion.toml says it in a way that cannot be added to', async () => {
+    for (const deploy of [
+      '[deploy]\ntest = { cabinet = "https://c.test" }\n',
+      '[deploy]\ntest.cabinet = "https://c.test"\n',
+      'deploy = { test = { cabinet = "https://c.test" } }\n',
+    ]) {
+      const toml = `${deploy}[project]\nname = "mode"\n`;
+      parseToml(toml);
+      const project = projectWith(toml);
+      const say = output();
+      try {
+        const id = await findDeployServer({
+          project,
+          env: 'test',
+          login: { token: `varion_cli_${'a'.repeat(64)}` },
+          cabinetUrl: 'https://c.test',
+          output: say,
+          interactive: false,
+          account: async () => ({ servers: [one] }),
+        });
+        assert.equal(id, 'srv-1', 'the deploy goes on');
+        assert.equal(project.read(), toml);
+        assert.match(say.lines.join('\n'), /left as it is.*server = "srv-1"/);
+      } finally {
+        fs.rmSync(project.root, { recursive: true, force: true });
+      }
+    }
+  });
+
   it('the only one is taken and remembered; several are asked about once; none says what to do', async () => {
     const project = projectWith('[project]\nname = "mode"\n');
     try {

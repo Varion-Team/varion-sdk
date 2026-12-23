@@ -61,7 +61,11 @@ export class AssetCache {
     if (await this.cached(asset, blob)) return { file: blob, downloaded: false };
     const byHand = await this.brought(asset);
     if (byHand) {
-      linkOrCopy(byHand, blob);
+      // a copy: the owner may put the next version of the pack over this file
+      await this.store(asset, blob, async (partial) => {
+        await fs.promises.copyFile(byHand, partial, fs.constants.COPYFILE_FICLONE);
+        return sha256File(partial);
+      });
       this.log?.info(
         t('asset {name}: taken from {file}, where it was put by hand', {
           name: asset.name,
@@ -118,19 +122,29 @@ export class AssetCache {
       { asset: name, size },
       'asset-download',
     );
-    const partial = path.join(this.dir, `.partial-${asset.sha256.slice(0, 16)}-${randomTag()}`);
-    try {
-      const { sha256 } = url
-        ? await this.download(url, partial, {
+    await this.store(asset, blob, (partial) =>
+      url
+        ? this.download(url, partial, {
             maxBytes: size,
             expectedSize: size,
             what: t('asset {name}', { name }),
             stallMs: 120_000,
           })
-        : await this.relay(asset, partial, { releaseId });
+        : this.relay(asset, partial, { releaseId }),
+    );
+  }
+
+  // `write(partial)` writes the pack into a temporary file and resolves the SHA-256 of what is
+  // there now. Only the right one gets into the cache.
+  async store(asset, blob, write) {
+    const partial = path.join(this.dir, `.partial-${asset.sha256.slice(0, 16)}-${randomTag()}`);
+    try {
+      const { sha256 } = await write(partial);
       if (sha256 !== asset.sha256) {
         throw new HostError(
-          t('asset {name}: the SHA-256 of what came does not match release.json', { name }),
+          t('asset {name}: the SHA-256 of what came does not match release.json', {
+            name: asset.name,
+          }),
           'asset-hash',
         );
       }

@@ -187,6 +187,56 @@ test('a changed file names the parts to build again', () => {
   assert.deepEqual(builder.partsFor('src/shared/events.ts'), ['server', 'client', 'ui']);
 });
 
+// The parts a file belongs to, in a project with these entries.
+function partsIn(entries, copy = []) {
+  const table = Object.entries({ ...entries, copy })
+    .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
+    .join('\n');
+  const files = Object.fromEntries(
+    Object.values(entries).map((entry) => [
+      /\.\w+$/.test(entry) ? entry : `${entry}/index.html`,
+      '',
+    ]),
+  );
+  const loaded = project(files, TOML.replace(/copy = .*/, table));
+  const { builder } = builderFor(loaded);
+  return (file) => builder.partsFor(file);
+}
+
+test('the innermost folder says which part a file belongs to', () => {
+  const below = partsIn({ server: 'src/main.ts', client: 'src/client/main.ts', ui: 'src/ui' });
+  assert.deepEqual(below('src/jobs.ts'), ['server']);
+  assert.deepEqual(below('src/client/hud.ts'), ['client']);
+  assert.deepEqual(below('src/ui/app.css'), ['ui']);
+
+  const shared = partsIn({ server: 'src/server.ts', client: 'src/client.ts', ui: 'src/ui' });
+  assert.deepEqual(shared('src/events.ts'), ['server', 'client']);
+  assert.deepEqual(shared('src/ui/app.css'), ['ui']);
+
+  const inClient = partsIn({ server: 'server/main.ts', client: 'client/main.ts', ui: 'client/ui' });
+  assert.deepEqual(inClient('client/ui/app.css'), ['ui']);
+  assert.deepEqual(inClient('client/hud.ts'), ['client']);
+
+  const csharp = partsIn({
+    server: 'src/server/Main.cs',
+    client: 'src/client/Main.cs',
+    ui: 'src/client/ui/Page.cs',
+  });
+  assert.deepEqual(csharp('src/server/Jobs.cs'), ['server']);
+  assert.deepEqual(csharp('src/client/Hud.cs'), ['client']);
+  assert.deepEqual(csharp('src/client/ui/Page.cs'), ['ui']);
+  assert.deepEqual(csharp('src/client/ui/style.css'), ['ui']);
+});
+
+test('a copied file inside the folder of a part is copied again as well', () => {
+  const parts = partsIn({ server: 'src/main.ts', client: 'src/client/main.ts', ui: 'src/ui' }, [
+    'src/data',
+    'src/client/sounds',
+  ]);
+  assert.deepEqual(parts('src/data/spawns.json'), ['server', 'copy']);
+  assert.deepEqual(parts('src/client/sounds/horn.ogg'), ['client']);
+});
+
 test('the watched folders are the sources, the copied files and [dev] watch', () => {
   const loaded = project();
   const { builder } = builderFor(loaded);
@@ -205,6 +255,75 @@ test('copyOnly refreshes the copied files without a build', async () => {
   fs.writeFileSync(path.join(loaded.root, 'data', 'spawns.json'), '[1]\n');
   builder.copyOnly();
   assert.equal(read(builder.resourceDir, 'data', 'spawns.json'), '[1]\n');
+});
+
+test('[build] copy into the folder of a part leaves what was built there', async () => {
+  const loaded = project(
+    {
+      'ui/index.html': '<html>source</html>\n',
+      'ui/logo.svg': '<svg/>\n',
+      'ui/old.svg': '<svg/>\n',
+      'server/index.js': 'source',
+      'server/spawns.json': '[]\n',
+      'client/index.js': 'source',
+    },
+    TOML.replace(
+      /copy = .*/,
+      'server = "server/index.js"\nui = "ui"\ncopy = ["ui", "server", "client/index.js"]',
+    ),
+  );
+  const { builder } = builderFor(loaded);
+  assert.equal((await builder.build()).ok, true);
+  const { resourceDir } = builder;
+  const intact = () => {
+    assert.equal(read(resourceDir, 'ui', 'index.html'), '<!-- development -->');
+    assert.match(read(resourceDir, 'server', 'index.js'), /^\/\/ cjs node/);
+    assert.match(read(resourceDir, 'client', 'index.js'), /^\/\/ esm neutral/);
+    assert.ok(fs.existsSync(path.join(resourceDir, 'server', 'package.json')));
+    assert.equal(read(resourceDir, 'ui', 'logo.svg'), '<svg/>\n');
+    assert.equal(read(resourceDir, 'server', 'spawns.json'), '[]\n');
+  };
+  intact();
+
+  fs.rmSync(path.join(loaded.root, 'ui', 'old.svg'));
+  builder.copyOnly();
+  intact();
+  await builder.dispose();
+
+  // nothing is built in this run: what the page may need stays
+  writeFiles(resourceDir, { 'ui/assets/app.js': 'built' });
+  builderFor(loaded).builder.copyOnly();
+  intact();
+  assert.equal(read(resourceDir, 'ui', 'assets', 'app.js'), 'built');
+});
+
+test('[build] copy of a C# page keeps the compiled page and leaves its code out', () => {
+  const loaded = project(
+    {
+      'ui/Page.cs': 'class Page {}',
+      'ui/index.html': '<html>source</html>\n',
+      'ui/style.css': 'a{}',
+      'ui/note.txt': 'copied',
+      'ui/obj/cache.json': '{}',
+    },
+    TOML.replace(/copy = .*/, 'ui = "ui/Page.cs"\ncopy = ["ui"]'),
+  );
+  const { builder } = builderFor(loaded);
+  writeFiles(builder.resourceDir, {
+    'ui/index.html': '<html>built</html>',
+    'ui/index.js': 'compiled',
+    'ui/style.css': 'a{}',
+    'ui/gone.css': 'b{}',
+  });
+  builder.copyOnly();
+  assert.deepEqual(fs.readdirSync(path.join(builder.resourceDir, 'ui')).sort(), [
+    'index.html',
+    'index.js',
+    'note.txt',
+    'style.css',
+  ]);
+  assert.equal(read(builder.resourceDir, 'ui', 'index.html'), '<html>built</html>');
+  assert.equal(read(builder.resourceDir, 'ui', 'index.js'), 'compiled');
 });
 
 test('a transform of resource.toml is applied at once, kept by later builds and taken back', async () => {

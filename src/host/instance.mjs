@@ -4,7 +4,7 @@ import { t } from '../i18n/index.mjs';
 import { errorMessage } from '../shared/errors.mjs';
 import {
   ensureDir,
-  linkTree,
+  linkOrCopy,
   randomTag,
   readJson,
   readText,
@@ -20,10 +20,12 @@ import { HostError } from './errors.mjs';
 import { instanceLayout } from './paths.mjs';
 import { reapPids, serverEnvironment, ServerProcess } from './process.mjs';
 import { readReleaseDir, RELEASE_MARKER, verifyReleaseDir } from './release.mjs';
-import { effectiveServerToml, readServerSettings } from './servertoml.mjs';
+import { writeSecret } from './secrets.mjs';
+import { effectiveServerToml, readResourceSettings, readServerSettings } from './servertoml.mjs';
 
 const STACK_LIMIT = 30;
 const SERVER_LOGS_KEPT = 20;
+const COPY_NEW = fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE;
 
 const seconds = (ms) => Math.round(ms / 1000);
 
@@ -40,6 +42,21 @@ function rotateServerLogs(dir, keep) {
   }
 }
 
+// Packs are big and nothing writes into them: they are linked. Any other file is copied, or a
+// mode that writes into one it came with would change the stored release along with it.
+async function placeTree(source, target) {
+  ensureDir(target);
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    const from = path.join(source, entry.name);
+    const to = path.join(target, entry.name);
+    if (entry.isDirectory()) await placeTree(from, to);
+    else if (!entry.isFile()) {
+      throw new HostError(t('{path}: not a file or a folder (a link?)', { path: from }));
+    } else if (/\.rpf$/i.test(entry.name)) linkOrCopy(from, to);
+    else await fs.promises.copyFile(from, to, COPY_NEW);
+  }
+}
+
 export class Instance {
   constructor(host, name, meta) {
     this.host = host;
@@ -50,6 +67,8 @@ export class Instance {
     this.proc = null;
     this.state = 'stopped';
     this.wantRunning = false;
+    // the live resources are not those of the current release: they go in before the next start
+    this.installPending = false;
     this.restarts = 0;
     this.backoffMs = 0;
     this.restartTimer = null;
@@ -134,6 +153,16 @@ export class Instance {
     });
   }
 
+  // What the resource.toml of a resource says, in the current release unless another is named.
+  resourceSettings(name, releaseId = null) {
+    try {
+      const dir = path.join(this.releaseDir(releaseId ?? this.currentId), 'resources', name);
+      return readResourceSettings(fs.readFileSync(path.join(dir, 'resource.toml'), 'utf8'));
+    } catch {
+      return readResourceSettings('');
+    }
+  }
+
   releaseMarker(releaseId) {
     return tryReadJson(path.join(this.releaseDir(releaseId), RELEASE_MARKER), null);
   }
@@ -162,12 +191,12 @@ export class Instance {
   }
 
   // the server reads its token from this file; it never goes into server.toml or a log
-  writeListingToken() {
+  async writeListingToken() {
     const listing = this.listing();
     if (!listing) return;
-    writeFileAtomic(path.join(this.paths.dir, 'data', 'masterlist-token.txt'), listing.token, {
-      mode: 0o600,
-    });
+    const file = path.join(this.paths.dir, 'data', 'masterlist-token.txt');
+    if (!(await writeSecret(file, listing.token)))
+      this.log.warn(t('could not limit who may read {file}: check its permissions', { file }));
   }
 
   effectiveToml(releaseId) {
@@ -193,9 +222,13 @@ export class Instance {
     return !!this.proc && !this.proc.exited && this.state === 'running';
   }
 
+  get lastDeployAt() {
+    return this.meta.lastDeployAt || this.meta.createdAt;
+  }
+
   expiresAt() {
     if (!this.meta.preview) return null;
-    const last = Date.parse(this.meta.lastDeployAt || this.meta.createdAt);
+    const last = Date.parse(this.lastDeployAt);
     return new Date(last + this.host.options.previewTtlMs).toISOString();
   }
 
@@ -225,14 +258,11 @@ export class Instance {
 
   // ---- what the server runs ----
 
-  // real folders of hard links: the engine refuses resource files that resolve elsewhere
-  linkResources(releaseId, target, resource = null) {
-    const source = resource
-      ? path.join(this.releaseDir(releaseId), 'resources', resource)
-      : path.join(this.releaseDir(releaseId), 'resources');
-    if (fs.existsSync(source)) return linkTree(source, target);
-    ensureDir(target);
-    return 0;
+  // real folders and files: the engine refuses resource files that resolve elsewhere
+  async placeResources(releaseId, target, resource = '') {
+    const source = path.join(this.releaseDir(releaseId), 'resources', resource);
+    if (fs.existsSync(source)) await placeTree(source, target);
+    else ensureDir(target);
   }
 
   tmp(name) {
@@ -253,21 +283,23 @@ export class Instance {
   }
 
   async installStopped(releaseId) {
+    this.installPending = true;
     const tag = `${utcStamp()}-${randomTag()}`;
     const staged = this.tmp(`resources-${tag}`);
-    this.linkResources(releaseId, staged);
+    await this.placeResources(releaseId, staged);
     const toml = this.effectiveToml(releaseId);
     if (fs.existsSync(this.paths.resources))
       await renameWithRetry(this.paths.resources, this.tmp(`old-resources-${tag}`));
     await renameWithRetry(staged, this.paths.resources);
     writeFileAtomic(this.paths.serverToml, toml);
     this.writeCurrent(releaseId);
+    this.installPending = false;
   }
 
   // ---- the process ----
 
   async startServer(engine, reason) {
-    this.writeListingToken();
+    await this.writeListingToken();
     ensureDir(this.paths.logs);
     rotateServerLogs(this.paths.logs, SERVER_LOGS_KEPT);
     const logFile = path.join(this.paths.logs, `server-${utcStamp()}-${randomTag()}.log`);
@@ -300,13 +332,17 @@ export class Instance {
     this.state = 'running';
     this.startedAt = Date.now();
     this.lastError = '';
-    writeJsonAtomic(this.paths.pidFile, {
-      pid: proc.pid,
-      exe: engine.exe,
-      config: this.paths.serverToml,
-      log: logFile,
-      startedAt: new Date().toISOString(),
-    });
+    try {
+      writeJsonAtomic(this.paths.pidFile, {
+        pid: proc.pid,
+        exe: engine.exe,
+        config: this.paths.serverToml,
+        log: logFile,
+        startedAt: new Date().toISOString(),
+      });
+    } catch {
+      // the server runs all the same; the file only finds it again after a crash of the host
+    }
     proc.collectChildren().catch(() => {});
     const ports = this.ports();
     this.log.info(
@@ -333,12 +369,20 @@ export class Instance {
     );
   }
 
+  forgetPid() {
+    try {
+      fs.rmSync(this.paths.pidFile, { force: true });
+    } catch {
+      // held by another program: killLeftover() looks at what runs under the pid anyway
+    }
+  }
+
   onExit(proc, info) {
     if (this.proc !== proc) return;
     const wasRunning = this.state === 'running';
     this.proc = null;
     this.lastExit = info;
-    fs.rmSync(this.paths.pidFile, { force: true });
+    this.forgetPid();
     if (proc.stopping || !wasRunning) {
       if (this.state !== 'starting') this.state = 'stopped';
       return;
@@ -394,6 +438,7 @@ export class Instance {
     try {
       const release = this.readRelease(releaseId);
       const engine = await this.host.engines.ensure(release.engine, { recheck: false });
+      if (this.installPending) await this.installStopped(releaseId);
       await this.startServer(engine, t('restart after crash #{count}', { count: this.restarts }));
     } catch (error) {
       this.lastError = errorMessage(error);
@@ -403,6 +448,8 @@ export class Instance {
       );
       this.logStartFailure();
       this.scheduleRecover(this.backoffMs);
+    } finally {
+      this.cleanupTmp();
     }
   }
 
@@ -432,11 +479,12 @@ export class Instance {
     const result = await proc.stop({
       graceful,
       resources: loaded,
+      depsOf: (name) => this.resourceSettings(name).deps,
       timeoutMs: this.host.options.stopTimeoutMs,
     });
     if (this.proc === proc) this.proc = null;
     this.state = 'stopped';
-    fs.rmSync(this.paths.pidFile, { force: true });
+    this.forgetPid();
     this.log.info(
       t('{name}: server stopped ({reason}): pid {pid}', { name: this.name, reason, pid }),
       { instance: this.name, pid, code: result?.code ?? null },
@@ -470,7 +518,7 @@ export class Instance {
       }
       await reapPids([record.pid], 15_000, { mustInclude: config });
     }
-    fs.rmSync(this.paths.pidFile, { force: true });
+    this.forgetPid();
   }
 
   async boot() {
@@ -486,7 +534,6 @@ export class Instance {
       const release = this.readRelease(releaseId);
       await verifyReleaseDir(this.releaseDir(releaseId), release);
       engine = await this.host.engines.ensure(release.engine, { recheck: true });
-      await this.installStopped(releaseId);
     } catch (error) {
       this.state = 'failed';
       this.lastError = errorMessage(error);
@@ -501,6 +548,7 @@ export class Instance {
       return;
     }
     try {
+      await this.installStopped(releaseId);
       await this.startServer(engine, t('host start'));
     } catch (error) {
       this.lastError = errorMessage(error);

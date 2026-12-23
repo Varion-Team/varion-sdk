@@ -108,6 +108,8 @@ export default {
   'engine manifest: "{path}" is listed twice': 'манифест движка: «{path}» указан дважды',
   'the engine package {version} has no {exe} (a package for another system?)':
     'в пакете движка {version} нет {exe} (пакет для другой системы?)',
+  'engine {version} is not published in the {channel} channel: check version and channel of [engine] in varion.toml':
+    'движок {version} не выпускался в канале {channel}: проверь version и channel в [engine] файла varion.toml',
   'engine {version} ({channel}) has no package for {system}':
     'у движка {version} ({channel}) нет пакета для {system}',
   '{dir} has no signed engine manifest': 'в {dir} нет подписанного манифеста движка',

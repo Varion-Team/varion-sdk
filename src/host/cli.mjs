@@ -4,7 +4,7 @@ import path from 'node:path';
 import { DEFAULT_CABINET } from '../cli/config.mjs';
 import { t } from '../i18n/index.mjs';
 import { errorMessage, VarionError } from '../shared/errors.mjs';
-import { readJson, sleep, writeFileAtomic } from '../shared/fs.mjs';
+import { ensureDir, isInside, readJson, sleep, writeFileAtomic } from '../shared/fs.mjs';
 import { isAlive } from '../shared/process.mjs';
 import {
   HOST_BIN,
@@ -159,6 +159,27 @@ function noExtraArguments(positionals) {
 
 const rootOf = (options) => (options.root ? path.resolve(options.root) : defaultRoot());
 
+// Before the owner is asked to connect the machine: the token is saved in this folder.
+function checkFolder(root) {
+  ensureDir(root);
+  fs.accessSync(root, fs.constants.W_OK);
+}
+
+// On Linux the default folder belongs to the user of the service. A rename is refused for another
+// reason: on Windows a program holds the file.
+function withoutAccess(error, root) {
+  const refused = ['EACCES', 'EPERM'].includes(error?.code) && error.syscall !== 'rename';
+  if (!refused || !error.path || !root) return error;
+  if (!isInside(root, error.path) && !isInside(error.path, root)) return error;
+  return new HostError(
+    t(
+      'no access to the host folder {dir} ({reason}): run the command as the user the host runs as, or name another folder with --root or VARION_HOST_ROOT',
+      { dir: root, reason: errorMessage(error) },
+    ),
+    'no-access',
+  );
+}
+
 function hostSettings(options) {
   return {
     hostId: options['host-id'],
@@ -309,6 +330,7 @@ async function runCommand(positionals, options, out) {
   const root = rootOf(options);
   const layout = hostLayout(root);
   const settings = hostSettings(options);
+  checkFolder(root);
   const log = createLogger({ json: !!options.json, file: layout.hostLog, out });
   const abort = new AbortController();
   let host = null;
@@ -349,6 +371,7 @@ async function runCommand(positionals, options, out) {
 async function pairCommand(positionals, options, out) {
   noExtraArguments(positionals);
   const layout = hostLayout(rootOf(options));
+  checkFolder(layout.root);
   let saved = null;
   try {
     saved = readHostToken(layout.tokenFile);
@@ -602,8 +625,10 @@ export async function main(
     );
     return 2;
   }
+  let root = null;
   try {
     const { options, positionals } = parseArgs(args, spec);
+    root = rootOf(options);
     if (command === 'trust') return trustCommand(positionals, options, out);
     if (command === 'untrust') return untrustCommand(positionals, options, out);
     if (command === 'run') return await runCommand(positionals, options, out);
@@ -612,7 +637,8 @@ export async function main(
     if (command === 'uninstall') return uninstallCommand(positionals, options, out, system);
     if (command === 'status') return statusCommand(positionals, options, out);
     return await stopCommand(positionals, options, out);
-  } catch (error) {
+  } catch (caught) {
+    const error = withoutAccess(caught, root);
     err.write(`varion host ${command}: ${errorMessage(error)}\n`);
     if (!(error instanceof VarionError)) err.write(`${error?.stack || error}\n`);
     return error?.code === 'usage' ? 2 : 1;

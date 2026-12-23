@@ -58,8 +58,9 @@ export function shimHandler(files, log = () => {}) {
   };
 }
 
-export function answerFromFallback(base, req, res, onError) {
-  const relative = String(req.url || '/').replace(/^\/+/, '');
+// onMissing, when given, answers in place of a 404
+export function answerFromFallback(base, { req, res, url = req.url, onError, onMissing }) {
+  const relative = String(url || '/').replace(/^\/+/, '');
   const target = new URL(relative, base.href.endsWith('/') ? base.href : `${base.href}/`);
   const upstream = http.request(
     {
@@ -70,6 +71,11 @@ export function answerFromFallback(base, req, res, onError) {
       headers: { accept: req.headers.accept || '*/*', 'accept-encoding': 'identity' },
     },
     (answer) => {
+      if (answer.statusCode === 404 && onMissing) {
+        answer.resume();
+        onMissing();
+        return;
+      }
       const headers = { ...answer.headers };
       headers['cache-control'] = 'no-store';
       res.writeHead(answer.statusCode || 502, headers);

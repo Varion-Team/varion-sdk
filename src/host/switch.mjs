@@ -39,7 +39,8 @@ export async function activate(instance, targetId, { engine }) {
   const previousToml = fs.existsSync(instance.paths.serverToml)
     ? readText(instance.paths.serverToml)
     : null;
-  const plan = planChange(previous, next, previousToml, nextToml);
+  const typeOf = (name) => instance.resourceSettings(name, targetId).type;
+  const plan = planChange(previous, next, previousToml, nextToml, typeOf);
   try {
     if (previousId === targetId) {
       return await switchFull(instance, targetId, {
@@ -74,21 +75,40 @@ async function switchFull(instance, targetId, { revertTo, engine, reasons }) {
     { instance: instance.name, releaseId: targetId, reasons },
     'full-restart',
   );
+  const { resources, serverToml } = instance.paths;
   const tag = moveTag();
   const staged = instance.tmp(`resources-${tag}`);
-  instance.linkResources(targetId, staged);
+  await instance.placeResources(targetId, staged);
   const toml = instance.effectiveToml(targetId);
-  await instance.stopServer(t('deploy'));
+  const running = instance.currentId;
   const before = {
-    resources: fs.existsSync(instance.paths.resources)
-      ? instance.tmp(`old-resources-${tag}`)
-      : null,
-    toml: fs.existsSync(instance.paths.serverToml) ? readText(instance.paths.serverToml) : null,
+    // whether the live resources are those of the release that runs now, and where they went
+    usable: fs.existsSync(resources) && !instance.installPending,
+    movedTo: null,
+    toml: fs.existsSync(serverToml) ? readText(serverToml) : null,
   };
-  if (before.resources) await renameWithRetry(instance.paths.resources, before.resources);
-  await renameWithRetry(staged, instance.paths.resources);
-  writeFileAtomic(instance.paths.serverToml, toml);
-  instance.writeCurrent(targetId);
+  await instance.stopServer(t('deploy'));
+  try {
+    if (fs.existsSync(resources)) {
+      const aside = instance.tmp(`old-resources-${tag}`);
+      await renameWithRetry(resources, aside);
+      before.movedTo = aside;
+    }
+    await renameWithRetry(staged, resources);
+    writeFileAtomic(serverToml, toml);
+    instance.writeCurrent(targetId);
+    instance.installPending = false;
+  } catch (error) {
+    const failure = new HostError(
+      t('the release could not be put into {dir} (a program may have it open): {reason}', {
+        dir: resources,
+        reason: errorMessage(error),
+      }),
+      'install-failed',
+    );
+    if (!running) throw failure;
+    throw await revertFull(instance, running, { failed: targetId, error: failure, before, tag });
+  }
   try {
     await instance.startServer(engine, t('deploy'));
   } catch (error) {
@@ -122,15 +142,12 @@ async function revertFull(instance, revertTo, { failed, error, before, tag }) {
     'revert',
   );
   await instance.stopServer(t('rollback'), { graceful: false });
-  await renameWithRetry(instance.paths.resources, instance.tmp(`failed-resources-${tag}`));
-  if (before.resources) await renameWithRetry(before.resources, instance.paths.resources);
-  else instance.linkResources(revertTo, instance.paths.resources);
-  writeFileAtomic(instance.paths.serverToml, before.toml ?? instance.effectiveToml(revertTo));
-  instance.writeCurrent(revertTo);
   try {
+    await putBack(instance, revertTo, { before, tag });
     const engine = await engineOf(instance, revertTo);
     await instance.startServer(engine, t('rollback to {releaseId}', { releaseId: revertTo }));
   } catch (again) {
+    instance.lastError = errorMessage(again);
     keepTrying(instance);
     return new HostError(
       t(
@@ -145,8 +162,28 @@ async function revertFull(instance, revertTo, { failed, error, before, tag }) {
       error: errorMessage(error),
       previous: revertTo,
     }),
-    revertTo,
+    // the same release deployed again is not a release taken back
+    revertTo === failed ? null : revertTo,
   );
+}
+
+// Makes the live folder that of the previous release again. When that cannot be done now, the
+// attempts to start the server that follow install the release first.
+async function putBack(instance, releaseId, { before, tag }) {
+  const { resources, serverToml } = instance.paths;
+  instance.installPending = true;
+  instance.writeCurrent(releaseId);
+  if (!before.usable) {
+    await instance.installStopped(releaseId);
+    return;
+  }
+  if (before.movedTo) {
+    if (fs.existsSync(resources))
+      await renameWithRetry(resources, instance.tmp(`failed-resources-${tag}`));
+    await renameWithRetry(before.movedTo, resources);
+  }
+  writeFileAtomic(serverToml, before.toml ?? instance.effectiveToml(releaseId));
+  instance.installPending = false;
 }
 
 function keepTrying(instance) {
@@ -208,27 +245,26 @@ async function switchHot(instance, targetId, { previousId, plan, engine }) {
 async function swapResources(instance, releaseId, names, tag) {
   const swapped = [];
   const swapBack = async () => {
+    // half undone, the live folder is no release at all
+    instance.installPending = true;
     for (const item of swapped.reverse()) {
-      await renameWithRetry(item.live, instance.tmp(`failed-res-${item.name}-${tag}`));
+      if (fs.existsSync(item.live))
+        await renameWithRetry(item.live, instance.tmp(`failed-res-${item.name}-${tag}`));
       await renameWithRetry(item.old, item.live);
     }
+    instance.installPending = false;
   };
   // windows will not rename a folder while a file in it is open
   const patient = { attempts: 16, delayMs: 250 };
   try {
     for (const name of names) {
       const staged = instance.tmp(`res-${name}-${tag}`);
-      instance.linkResources(releaseId, staged, name);
+      await instance.placeResources(releaseId, staged, name);
       const live = path.join(instance.paths.resources, name);
       const old = instance.tmp(`old-res-${name}-${tag}`);
       await renameWithRetry(live, old, patient);
-      try {
-        await renameWithRetry(staged, live, patient);
-      } catch (error) {
-        await renameWithRetry(old, live);
-        throw error;
-      }
       swapped.push({ name, live, old });
+      await renameWithRetry(staged, live, patient);
     }
   } catch (error) {
     await swapBack();
@@ -278,9 +314,9 @@ async function revertHot(instance, previousId, { error, swapBack, toRestart }) {
     { instance: instance.name },
     'revert',
   );
-  await swapBack();
   instance.writeCurrent(previousId);
   try {
+    await swapBack();
     await restartPrevious(instance, toRestart);
   } catch (again) {
     instance.log.warn(
@@ -298,14 +334,17 @@ async function revertHot(instance, previousId, { error, swapBack, toRestart }) {
         reasons: [t('rollback')],
       });
     } catch (fatal) {
-      return new HostError(
-        t('the resource restart failed: {error}; going back to {previous} failed too: {again}', {
-          error: errorMessage(error),
-          previous: previousId,
-          again: errorMessage(fatal),
-        }),
-        'revert-failed',
-      );
+      // a server that runs again on the files it had is the previous release too
+      if (!instance.isRunning()) {
+        return new HostError(
+          t('the resource restart failed: {error}; going back to {previous} failed too: {again}', {
+            error: errorMessage(error),
+            previous: previousId,
+            again: errorMessage(fatal),
+          }),
+          'revert-failed',
+        );
+      }
     }
   }
   return revertedError(

@@ -477,6 +477,63 @@ test('varion dev builds the mode and reports a server that does not start', asyn
   assert.match(wrongEnv.find('fatal').text, /no \[env\.staging\]/);
 });
 
+test('varion dev --ui-live starts without the live UI when no page can use it', async () => {
+  const port = await freePorts();
+  const engine = engineFolder();
+  // this engine knows the live UI, but cannot start
+  fs.appendFileSync(path.join(engine, serverExecutableName()), ' [dev-ui]');
+  const start = async (page) => {
+    const root = project({ engine: `path = "${engine}"`, port });
+    fs.rmSync(path.join(root, 'src', 'ui'), { recursive: true });
+    writeFiles(root, { '.varion/server/resources/city/resource.toml': 'type = "js"\n' });
+    if (page) {
+      writeFiles(root, { [page]: '' });
+      const file = path.join(root, 'varion.toml');
+      const text = fs.readFileSync(file, 'utf8');
+      fs.writeFileSync(file, text.replace('[build]', `[build]\nui = "${page}"`));
+    }
+    const dev = await varion('dev', '--ui-live', '--no-build', '--no-watch', '-C', root, '--json');
+    assert.match(
+      dev.find('fatal').text,
+      /the server (did not start|exited before it was ready)/,
+      dev.stdout,
+    );
+    return dev.events.filter((event) => /live UI/.test(event.text)).map((event) => event.text);
+  };
+  assert.deepEqual(await start('src/ui/Page.cs'), [
+    'live UI does not apply to a C# page: it comes from the build',
+  ]);
+  assert.deepEqual(await start(), [
+    'live UI: the project has no [build] ui and no [dev] uiCommand, nothing to start',
+  ]);
+});
+
+test('a mode of only C# parts gets no TypeScript declarations', async () => {
+  const root = project({ engine: 'version = "0.0.1"' });
+  const file = path.join(root, 'varion.toml');
+  const typed = fs.readFileSync(file, 'utf8');
+  const entries = ['server', 'client', 'ui'].map((part) => `${part} = "src/${part}/Main.cs"`);
+  fs.writeFileSync(file, typed.replace('[build]', `[build]\n${entries.join('\n')}`));
+  const upgrade = ['upgrade', '--no-install', '--no-check', '-C', root, '--json'];
+
+  const types = await varion('types', '-C', root, '--json');
+  assert.equal(types.code, 0, types.stdout);
+  assert.match(types.find('info').text, /needs no TypeScript declarations/);
+  assert.equal(fs.existsSync(path.join(root, 'types')), false);
+
+  const upgraded = await varion(...upgrade);
+  assert.equal(upgraded.code, 0, upgraded.stdout);
+  assert.deepEqual(moved(upgraded), { from: '0.0.1', to: DEFAULT_ENGINE.version });
+  assert.equal(parseToml(fs.readFileSync(file, 'utf8')).engine.version, DEFAULT_ENGINE.version);
+  assert.equal(upgraded.find('types'), undefined);
+  assert.equal(fs.existsSync(path.join(root, 'types')), false);
+
+  // one part in TypeScript is enough to need them
+  fs.writeFileSync(file, typed.replace('[build]', `[build]\n${entries[0]}`));
+  assert.equal((await varion(...upgrade)).code, 0);
+  assert.equal(fs.existsSync(path.join(root, 'types', SDK_TYPE_FILES[0])), true);
+});
+
 test('varion engine tells where an engine of your own build is, and refuses a folder without one', async () => {
   const root = project({ engine: `path = "${engineFolder('1.0.96')}"` });
   const found = await varion('engine', '-C', root, '--json');

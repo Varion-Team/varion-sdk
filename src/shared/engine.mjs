@@ -404,8 +404,23 @@ export class EngineStore {
     try {
       manifestBytes = (await get(`${base}/${name}`, t('engine manifest'), 8 << 20)).body;
     } catch (error) {
+      if (error.status !== 404) throw error;
       // a release made before this system had packages still has the Windows one
-      if (error.status !== 404 || name === MANIFEST) throw error;
+      const published =
+        name !== MANIFEST &&
+        (await get(`${base}/${MANIFEST}`, t('engine manifest'), 8 << 20).catch((other) => {
+          if (other.status !== 404) throw other;
+          return null;
+        }));
+      if (!published) {
+        throw new EngineError(
+          t(
+            'engine {version} is not published in the {channel} channel: check version and channel of [engine] in varion.toml',
+            { version, channel },
+          ),
+          { code: 'engine-not-published' },
+        );
+      }
       throw new EngineError(
         t('engine {version} ({channel}) has no package for {system}', {
           version,

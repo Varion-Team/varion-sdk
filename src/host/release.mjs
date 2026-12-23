@@ -433,7 +433,8 @@ export async function verifyReleaseDir(dir, release) {
 const sameTable = (a, b) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
-export function planChange(previous, next, previousToml, nextToml) {
+// `typeOf(name)` is the type a resource of the next release has in its resource.toml.
+export function planChange(previous, next, previousToml, nextToml, typeOf = () => '') {
   if (!previous) {
     return {
       full: true,
@@ -473,6 +474,12 @@ export function planChange(previous, next, previousToml, nextToml) {
   );
   if (manifests.length) {
     reasons.push(t('resource.toml changed: {resources}', { resources: manifests.join(', ') }));
+  }
+  // only a server restart loads another C# assembly, and which of its files the assembly reads
+  // is not known here
+  const assemblies = changed.filter((name) => typeOf(name) === 'csharp');
+  if (assemblies.length) {
+    reasons.push(t('C# resources changed: {resources}', { resources: assemblies.join(', ') }));
   }
   return { full: reasons.length > 0, reasons, changed, added, removed };
 }

@@ -47,19 +47,27 @@ function bracketBalance(value) {
   return balance;
 }
 
-// read the way the engine does: flat keys, tables ignored, raw values, the last value wins
-export function parseServerToml(text) {
-  const values = new Map();
+function* assignments(text) {
   const lines = stripBom(String(text)).split(/\r?\n/);
+  let table = '';
   for (let index = 0; index < lines.length; index++) {
     let line = stripComment(lines[index]);
-    if (!line.includes('=')) continue;
+    if (!line.includes('=')) {
+      table = /^\s*\[(.*)\]\s*$/.exec(line)?.[1].trim() ?? table;
+      continue;
+    }
     while (bracketBalance(line) > 0 && index + 1 < lines.length)
       line += ` ${stripComment(lines[++index])}`;
     const eq = line.indexOf('=');
     const key = line.slice(0, eq).trim();
-    if (key) values.set(key, line.slice(eq + 1).trim());
+    if (key) yield { table, key, value: line.slice(eq + 1).trim() };
   }
+}
+
+// read the way the engine does: flat keys, tables ignored, raw values, the last value wins
+export function parseServerToml(text) {
+  const values = new Map();
+  for (const { key, value } of assignments(text)) values.set(key, value);
   return values;
 }
 
@@ -133,6 +141,19 @@ export function readServerSettings(text) {
     resources,
     loaded: [...new Set([...resources, ...(gamemode ? [gamemode] : [])])],
   };
+}
+
+// What the host needs of a resource.toml. The engine takes these keys from the top of the file
+// or from [resource]: a [config] may have a `type` of its own.
+export function readResourceSettings(text) {
+  const settings = { type: '', deps: [] };
+  for (const { table, key, value } of assignments(text)) {
+    if (table && table !== 'resource') continue;
+    const name = unquote(key);
+    if (name === 'type') settings.type = unquote(value);
+    else if (name === 'deps' || name === 'dependencies') settings.deps = parseStringArray(value);
+  }
+  return settings;
 }
 
 function tomlValue(value) {

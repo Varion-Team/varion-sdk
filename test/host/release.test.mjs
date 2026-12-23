@@ -222,6 +222,17 @@ describe('planChange', () => {
     assert.equal(planChange(null, before, null, toml).full, true);
   });
 
+  it('a C# resource changed: a full restart, which alone loads another assembly', () => {
+    const typeOf = (name) => (name === 'mode' ? 'csharp' : 'js');
+    const before = release({ ...resources, 'chat/x.js': '1' });
+    const assembly = release({ ...resources, 'mode/Mode.dll': 'v2', 'chat/x.js': '1' });
+    const plan = planChange(before, assembly, toml, toml, typeOf);
+    assert.equal(plan.full, true);
+    assert.match(plan.reasons.join(), /C#.*mode/);
+    const other = release({ ...resources, 'chat/x.js': '2' });
+    assert.equal(planChange(before, other, toml, toml, typeOf).full, false);
+  });
+
   it('nothing changed: no restart at all', () => {
     const plan = planChange(release(resources), release(resources), toml, toml);
     assert.equal(plan.full, false);

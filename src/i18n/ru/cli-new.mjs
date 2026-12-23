@@ -9,6 +9,8 @@ export default {
     'движок {version}: все файлы сходятся с подписанным манифестом',
 
   // varion new
+  'Build with the .NET 10 SDK. Edit src/server/Main.cs and src/client/Main.cs.':
+    'Для сборки нужен .NET 10 SDK. Код находится в src/server/Main.cs и src/client/Main.cs.',
   'usage: varion new <name>, for example varion new my-mode':
     'использование: varion new <имя>, например varion new my-mode',
   'created {name} in {dir} ({count} files)': 'проект {name} создан в {dir} (файлов: {count})',

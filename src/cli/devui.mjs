@@ -14,6 +14,7 @@ import { t } from '../i18n/index.mjs';
 import { killTree } from '../shared/process.mjs';
 import { CliError } from './output.mjs';
 import { findViteConfig, loadVite } from './tools.mjs';
+import { isCSharp } from './csharp.mjs';
 
 export function engineKnowsDevUi(exe) {
   try {
@@ -219,7 +220,13 @@ export async function startUiLive({
       }),
     );
   }
-  if (!dev.uiCommand && !config.build.ui) {
+  // C# pages are served from the compiled resource, outside Vite.
+  if (!dev.uiCommand && isCSharp(config.build.ui)) {
+    output.info(t('live UI does not apply to a C# page: it comes from the build'));
+    return null;
+  }
+  const page = config.build.ui && path.resolve(project.root, config.build.ui);
+  if (!dev.uiCommand && !(page && fs.existsSync(page))) {
     output.warn(
       t('live UI: the project has no [build] ui and no [dev] uiCommand, nothing to start'),
     );

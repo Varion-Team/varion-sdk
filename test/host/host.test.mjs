@@ -4,9 +4,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { after, before, describe, it } from 'node:test';
 import { main } from '../../src/host/cli.mjs';
-import { Host } from '../../src/host/host.mjs';
+import { HostError } from '../../src/host/errors.mjs';
+import { DEFAULT_OPTIONS, Host } from '../../src/host/host.mjs';
 import { trustKey } from '../../src/host/keys.mjs';
 import { createLogger } from '../../src/host/log.mjs';
+import { ServerProcess } from '../../src/host/process.mjs';
 import { engineManifestName, enginePackageName } from '../../src/shared/engine.mjs';
 import { sleep } from '../../src/shared/fs.mjs';
 import { isAlive } from '../../src/shared/process.mjs';
@@ -146,6 +148,35 @@ after(async () => {
   removeDir(work);
 });
 
+it('a stopping server is killed only after the 35 s it gives its resources', () => {
+  assert.ok(DEFAULT_OPTIONS.stopTimeoutMs > 35_000);
+});
+
+it(
+  'before the kill every resource is asked to stop with the time that is left, a refusal or not',
+  { skip: process.platform !== 'win32' && 'SIGTERM stops the resources' },
+  async () => {
+    const ready = `console.log("'x' running | listen UDP 0"); setInterval(() => {}, 1000)`;
+    const proc = new ServerProcess({
+      command: process.execPath,
+      args: ['-e', ready],
+      cwd: work,
+      env: process.env,
+      logFile: path.join(work, 'stop.log'),
+    });
+    await proc.start({ settleMs: 0 });
+    const asked = [];
+    proc.consoleCommand = async (op, name, timeoutMs) => {
+      asked.push(`${op} ${name}`);
+      assert.ok(timeoutMs > 35_000, `${name}: ${timeoutMs}`);
+      if (name === 'csharp') throw new HostError('refused', 'console-ignored');
+    };
+    await proc.stop({ resources: ['chat', 'csharp', 'mode'] });
+    assert.deepEqual(asked, ['stop mode', 'stop csharp', 'stop chat']);
+    assert.equal(isAlive(proc.pid), false);
+  },
+);
+
 describe('varion host run', { timeout: 300_000 }, () => {
   let pid;
   let bundleA;
@@ -255,6 +286,16 @@ describe('varion host run', { timeout: 300_000 }, () => {
     assert.equal(instance().proc.pid, pid);
     assert.equal(live('mode/version.txt'), 'v1');
     assert.equal(fs.existsSync(path.join(mainDir(), 'resources', 'mode', 'FAIL_RESTART')), false);
+  });
+
+  it('a resource restart the server refuses is taken back with its reason', async () => {
+    const refused = release({ resources: modeFiles('v6', { 'mode/REFUSE_RESTART': '' }) });
+    const status = await deploy(refused);
+    assert.equal(status.phase, 'rolled-back');
+    assert.match(status.error, /no client\/main\.js/);
+    assert.equal(current(), bundleA.releaseId);
+    assert.equal(instance().proc.pid, pid);
+    assert.equal(live('mode/version.txt'), 'v1');
   });
 
   it('refuses what it must not apply, and nothing changes', async () => {

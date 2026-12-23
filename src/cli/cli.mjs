@@ -37,8 +37,8 @@ const COMMANDS = {
 function helpText() {
   return `varion: ${t('game modes on Varion: one folder, one varion.toml, one command')}
 
-  varion new <name> [--db] [--dir <dir>] [--title "<title>"] [--start] [--play] [--no-install]
-                          ${t('create a project from the template: TypeScript server, client and page')}
+  varion new <name> [--db] [--csharp] [--dir <dir>] [--title "<title>"] [--start] [--play] [--no-install]
+                          ${t('create a TypeScript project or use --csharp for C# server and client scripts')}
   varion dev [--env <name>] [--no-build] [--no-watch] [--play] [--verbose] [--dotenv <file>]
                           ${t('run engine, database and server; rebuild and restart on every edit')}
   varion build [--env <name>] [--release] [--out <dir>]

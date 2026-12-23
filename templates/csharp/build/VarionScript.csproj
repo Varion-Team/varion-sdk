@@ -1,0 +1,13 @@
+<Project Sdk="Transpose.Build.Target/26.10.7421">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <UseLocalTranspose>true</UseLocalTranspose>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>VARION_SIDE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Script.cs" />
+    <!-- VARION_SOURCES -->
+    <PackageReference Include="Transpose.BCL" Version="26.10.7423" />
+  </ItemGroup>
+</Project>

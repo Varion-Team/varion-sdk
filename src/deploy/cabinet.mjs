@@ -150,6 +150,12 @@ export async function assetWants({
   return wants.filter((sha256) => typeof sha256 === 'string' && SHA256.test(sha256));
 }
 
+// When a pack last moved from this process to each server, by the address of the server.
+const packsMoved = new Map();
+
+const packsKey = ({ cabinetUrl, serverId, allowInsecureHttp }) =>
+  endpoint(cabinetUrl, serverPath(serverId), { allowInsecureHttp }).href;
+
 // Sends one pack to the host that asked for it, sealed for its machine as it is read: no second
 // copy of a big file is made on this disk, and the cabinet keeps none of it.
 export async function uploadAsset({
@@ -170,6 +176,8 @@ export async function uploadAsset({
     });
   }
   const { size } = fs.statSync(file);
+  const moving = packsKey({ cabinetUrl, serverId, allowInsecureHttp });
+  packsMoved.set(moving, Date.now());
   const url = endpoint(
     cabinetUrl,
     `${serverPath(serverId)}/releases/${encodeURIComponent(releaseId)}/assets/${sha256}/stream`,
@@ -191,8 +199,12 @@ export async function uploadAsset({
       },
     },
     idleMs: 150_000,
-    onProgress,
+    onProgress: (progress) => {
+      packsMoved.set(moving, Date.now());
+      onProgress?.(progress);
+    },
   });
+  packsMoved.set(moving, Date.now());
   if (answer.status !== 200) throw refusal(answer, t('the pack did not reach the server'));
   return { sha256, size };
 }
@@ -289,6 +301,7 @@ export async function getDeploy({
   return { ...answer.body, phase: answer.body.status };
 }
 
+// The limit is for a deploy that stands still: a pack on its way to the host holds it back.
 export async function waitDeploy({
   cabinetUrl,
   serverId,
@@ -299,7 +312,9 @@ export async function waitDeploy({
   timeoutMs = 20 * 60_000,
   allowInsecureHttp = false,
 }) {
+  checkTarget({ serverId, token });
   const started = Date.now();
+  const packs = packsKey({ cabinetUrl, serverId, allowInsecureHttp });
   let last = '';
   let seen = null;
   for (;;) {
@@ -325,8 +340,8 @@ export async function waitDeploy({
       }
       if (FINAL.has(status.status)) return status;
     }
-    if (Date.now() - started > timeoutMs) {
-      const minutes = Math.round(timeoutMs / 60_000);
+    if (Date.now() - Math.max(started, packsMoved.get(packs) ?? 0) > timeoutMs) {
+      const minutes = Math.round((Date.now() - started) / 60_000);
       const message = seen
         ? t(
             "deploy {deployId} did not finish in {minutes} min (now: {status}); follow it in the server's cabinet",

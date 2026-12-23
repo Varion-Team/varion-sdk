@@ -13,7 +13,9 @@ import {
   knownHost,
   rememberHost,
   requestDeploy,
+  uploadAsset,
   uploadRelease,
+  waitDeploy,
 } from '../../src/deploy/client.mjs';
 import { newBoxKeys, openFile, sealedSize } from '../../src/shared/box.mjs';
 import { cleanupTempDirs, tempDir } from './helpers.mjs';
@@ -324,4 +326,70 @@ test('the key of a machine is remembered, and another key later stops the deploy
   rememberHost(options.cabinetUrl, 'srv-2', { boxKey: machine.publicKey, hostId: 'h2' });
   assert.equal(knownHost(options.cabinetUrl, 'srv-1').boxKey, other.publicKey);
   assert.equal(knownHost('http://127.0.0.1:1', 'srv-1'), null);
+});
+
+test('the wait for a deploy does not end while a pack is on its way, only once all stands still', async (t) => {
+  const timeoutMs = 900;
+  let arrived = false;
+  // reads the pack at one speed on every system, as over a thin uplink: longer than the limit in
+  // all, while what the system holds in its buffers takes less than the limit
+  const bytesPerMs = 16_000;
+  const size = 40 << 20;
+  const server = http.createServer((req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    if (req.method !== 'PUT') {
+      const status = arrived ? 'active' : 'downloading';
+      res.end(JSON.stringify({ deployId: 'deploy-1', status }));
+      return;
+    }
+    const begun = Date.now();
+    let read = 0;
+    req.on('data', (chunk) => {
+      read += chunk.length;
+      const early = begun + read / bytesPerMs - Date.now();
+      if (early <= 0) return;
+      req.pause();
+      setTimeout(() => req.resume(), early);
+    });
+    req.on('end', () => {
+      arrived = true;
+      res.end('{}');
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const target = {
+    cabinetUrl: `http://127.0.0.1:${server.address().port}`,
+    serverId: 'srv-1',
+    token,
+  };
+  const file = path.join(tempDir(), 'pack.rpf');
+  fs.writeFileSync(file, Buffer.alloc(size));
+  const wait = (serverId) =>
+    waitDeploy({ ...target, serverId, deployId: 'deploy-1', timeoutMs, intervalMs: 50 });
+
+  const started = Date.now();
+  let sent = 0;
+  const sending = uploadAsset({
+    ...target,
+    releaseId: release.releaseId,
+    sha256,
+    file,
+    boxKey: machine.publicKey,
+    onProgress: (progress) => (sent = progress.sent),
+  });
+  // a pack to one server says nothing of another
+  await assert.rejects(wait('srv-2'), (error) => error.code === 'timeout');
+  assert.equal(arrived, false);
+  const final = await wait('srv-1');
+  assert.equal(final.status, 'active');
+  assert.ok(Date.now() - started > timeoutMs * 2, 'the pack took longer than the limit');
+  await sending;
+  assert.equal(sent, sealedSize(size), 'the caller sees the progress too');
+
+  arrived = false;
+  await assert.rejects(wait('srv-1'), (error) => error.code === 'timeout');
 });

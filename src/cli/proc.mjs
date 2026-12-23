@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { writeJsonAtomic } from '../shared/fs.mjs';
-import { commandLineOf } from '../shared/process.mjs';
+import { commandLineOf, killTree } from '../shared/process.mjs';
 
 export async function leftoverProcess(pidFile, marker) {
   let record;
@@ -91,7 +91,7 @@ export function runProgram(file, args, { cwd, env, input, timeout } = {}) {
   };
 }
 
-export function runProgramAsync(file, args, { cwd, env } = {}) {
+export function runProgramAsync(file, args, { cwd, env, timeout } = {}) {
   return new Promise((resolve) => {
     const child = spawn(file, args, {
       cwd,
@@ -103,9 +103,20 @@ export function runProgramAsync(file, args, { cwd, env } = {}) {
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', (text) => (stdout += text));
     child.stderr.setEncoding('utf8').on('data', (text) => (stderr += text));
-    child.on('error', (error) =>
-      resolve({ code: -1, stdout, stderr: `${stderr}${error.message}` }),
-    );
-    child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }));
+    let timedOut = false;
+    const timer =
+      timeout &&
+      setTimeout(() => {
+        timedOut = true;
+        killTree(child.pid);
+      }, timeout);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ code: -1, stdout, stderr: `${stderr}${error.message}`, timedOut });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code: code ?? -1, stdout, stderr, timedOut });
+    });
   });
 }

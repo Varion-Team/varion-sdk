@@ -26,6 +26,27 @@ export default {
   '... and {count} more': '… и ещё {count}',
   'typescript is not installed in the project': 'в проекте не установлен typescript',
   'tsc exited with code {code}': 'tsc завершился с кодом {code}',
+  'tsc did not finish in {seconds} s, twice in a row: run the command again':
+    'tsc не завершился за {seconds} с два раза подряд. Запусти команду ещё раз',
+
+  // C# scripts
+  'Building C# scripts requires the .NET 10 SDK.': 'Для сборки скриптов на C# нужен .NET 10 SDK.',
+  'Building C# scripts requires the .NET 10 SDK. This folder uses {version}.':
+    'Для сборки скриптов на C# нужен .NET 10 SDK, а в этой папке действует {version}.',
+  'not a C# file inside the project: {file}': 'это не файл C# внутри проекта: {file}',
+  'Use separate C# source directories for {part} and {other}.':
+    'Держи исходники C# для {part} и {other} в разных папках.',
+  'Another build of this C# part is running.': 'Эту часть на C# уже собирает другой процесс.',
+  'not a file: {file}': 'это не файл: {file}',
+  '{file} must load <script src="./index.js"></script>.':
+    '{file} должен подключать <script src="./index.js"></script>.',
+  '{file} loads {link}, which is missing or has a type that pages do not use.':
+    '{file} подключает {link}, но такого файла нет или страницы не используют такой тип.',
+  'The C# class or namespace {name} needs another name: JavaScript already uses it. Rename it or move it into a namespace.':
+    'Классу или пространству имён C# {name} нужно другое имя: это уже занято в JavaScript. Переименуй его или перенеси в пространство имён.',
+  '{path}: the C# build folder leads outside the project':
+    '{path}: папка сборки C# ведёт за пределы проекта',
+  'the C# compiler produced an empty {file}': 'компилятор C# выдал пустой {file}',
 
   // varion deploy, varion keys
   'cannot write the release bundle: {reason}': 'архив выпуска не записан: {reason}',
@@ -131,6 +152,8 @@ export default {
   'no server was chosen': 'сервер не выбран',
   '{env} goes to the server {name}: written into varion.toml as [deploy.{env}] server':
     '{env} выкладывается на сервер {name}: записано в varion.toml как [deploy.{env}] server',
+  '{env} goes to the server {name}; varion.toml is left as it is, add this line to its deploy.{env} table: {line}':
+    '{env} выкладывается на сервер {name}; varion.toml остался без изменений, добавь в его таблицу deploy.{env} строку: {line}',
   'no server.toml in {dir}: run varion link in the folder of the server':
     'в {dir} нет server.toml: запусти varion link в папке сервера',
   'this server is {name} in the cabinet now: start it, and it is in the list once the review is passed':

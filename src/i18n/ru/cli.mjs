@@ -4,8 +4,8 @@ export default {
     'нужен Node.js {required} или новее (сейчас {current})',
   'game modes on Varion: one folder, one varion.toml, one command':
     'режимы на Varion: одна папка, один varion.toml, одна команда',
-  'create a project from the template: TypeScript server, client and page':
-    'создать проект из шаблона: сервер, клиент и страница на TypeScript',
+  'create a TypeScript project or use --csharp for C# server and client scripts':
+    'создать проект на TypeScript или с --csharp для серверных и клиентских скриптов на C#',
   'run engine, database and server; rebuild and restart on every edit':
     'запустить движок, базу и сервер; пересборка и перезапуск при каждой правке',
   'type check and build the game mode resource': 'проверить типы и собрать ресурс режима',
@@ -34,6 +34,8 @@ export default {
     'перевести проект на новый SDK и движок и показать, что в коде перестало сходиться',
   'updating the SDK of the project': 'обновляю SDK проекта',
   '{pm} could not update the SDK: {reason}': '{pm} не смог обновить SDK: {reason}',
+  'pnpm did not run the install scripts of some packages and will report it as an error until you choose with: pnpm approve-builds':
+    'pnpm не запустил установочные скрипты некоторых пакетов и будет сообщать об этом как об ошибке, пока ты не сделаешь выбор командой pnpm approve-builds',
   'the engine is your own build ([engine] path): its version is left alone':
     'движок — твоя сборка ([engine] path): её версию не трогаю',
   'varion.toml has no version in [engine] to change':
@@ -52,6 +54,8 @@ export default {
   'missing declaration: {file}': 'нет файла типов {file}',
   'invalid declaration: {file}': 'повреждён файл типов {file}',
   'types are already up to date': 'типы уже актуальны',
+  'the mode is written in C#: it needs no TypeScript declarations':
+    'режим написан на C#, типы TypeScript ему не нужны',
   'use --engine-path without --engine-version or --engine-channel':
     'используй --engine-path без --engine-version и --engine-channel',
   'could not read SDK tags from Git; check Git and the connection':

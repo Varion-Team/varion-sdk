@@ -11,14 +11,7 @@ import {
 } from '../shared/box.mjs';
 import { EngineStore } from '../shared/engine.mjs';
 import { errorMessage } from '../shared/errors.mjs';
-import {
-  ensureDir,
-  readJson,
-  sleep,
-  tryReadJson,
-  tryRemoveTree,
-  writeJsonAtomic,
-} from '../shared/fs.mjs';
+import { ensureDir, readJson, sleep, tryRemoveTree, writeJsonAtomic } from '../shared/fs.mjs';
 import { isAlive } from '../shared/process.mjs';
 import { AssetCache } from './assets.mjs';
 import { Cabinet, cabinetAddress, HOST_ID } from './cabinet.mjs';
@@ -32,6 +25,7 @@ import { hostCommand, hostLayout, isInstanceName } from './paths.mjs';
 import { parsePortRange, Ports } from './ports.mjs';
 import { NonceStore } from './request.mjs';
 import { handleRequest } from './requests.mjs';
+import { restrictToOwner, writeSecret } from './secrets.mjs';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -43,7 +37,8 @@ export const DEFAULT_OPTIONS = Object.freeze({
   previewTtlMs: 7 * DAY,
   readyTimeoutMs: 180_000,
   settleMs: 1500,
-  stopTimeoutMs: 30_000,
+  // longer than the 35 s the server itself gives its resources to stop
+  stopTimeoutMs: 45_000,
   consoleTimeoutMs: 90_000,
   backoffInitialMs: 2000,
   backoffMaxMs: 120_000,
@@ -66,12 +61,22 @@ export function readHostJson(layout) {
 
 // The key releases are sealed with for this machine. It is made once and stays here: the
 // public half goes to the cabinet with every poll, the private half never leaves this file.
-function readBoxKeys(layout) {
-  const saved = tryReadJson(layout.boxFile, null);
-  if (saved && isBoxPublicKey(saved.publicKey) && typeof saved.privateKey === 'string')
+async function readBoxKeys({ boxFile }, log) {
+  const warnReadable = () =>
+    log.warn(t('could not limit who may read {file}: check its permissions', { file: boxFile }));
+  let saved = null;
+  try {
+    saved = readJson(boxFile, null);
+  } catch (error) {
+    // a key this account may not read is not a broken one: developers know the machine by it
+    if (error.code !== 'bad-json') throw error;
+  }
+  if (saved && isBoxPublicKey(saved.publicKey) && typeof saved.privateKey === 'string') {
+    if (!restrictToOwner(boxFile)) warnReadable();
     return saved;
+  }
   const keys = { format: 1, ...newBoxKeys() };
-  writeJsonAtomic(layout.boxFile, keys, { mode: 0o600 });
+  if (!(await writeSecret(boxFile, `${JSON.stringify(keys, null, 2)}\n`))) warnReadable();
   return keys;
 }
 
@@ -106,6 +111,7 @@ export class Host {
     const { layout } = this;
     this.makeFolders();
     this.takeLock();
+    this.clearLeftovers();
     const hostJson = readHostJson(layout);
     this.hostId = this.options.hostId || hostJson.hostId;
     if (!HOST_ID.test(this.hostId)) {
@@ -140,7 +146,7 @@ export class Host {
       log: this.log,
       relay: (asset, file, { releaseId }) => this.takeAsset(asset, file, releaseId),
     });
-    this.box = readBoxKeys(layout);
+    this.box = await readBoxKeys(layout, this.log);
     this.cabinet =
       this.options.cabinet ||
       new Cabinet({
@@ -172,7 +178,11 @@ export class Host {
       layout.logsDir,
     ])
       ensureDir(dir);
-    // what an interrupted run left behind
+  }
+
+  // What an interrupted run left behind. Only under the lock: another host may be running here.
+  clearLeftovers() {
+    const { layout } = this;
     for (const name of fs.readdirSync(layout.downloads))
       tryRemoveTree(path.join(layout.downloads, name));
     fs.rmSync(layout.stopRequest, { force: true });
@@ -253,7 +263,11 @@ export class Host {
   async bootInstances() {
     for (const instance of this.instances.values()) {
       if (this.stopping) break;
-      await instance.exclusive(() => instance.boot());
+      try {
+        await instance.exclusive(() => instance.boot());
+      } catch (error) {
+        this.log.error(`${instance.name}: ${errorMessage(error)}`);
+      }
     }
   }
 
@@ -291,6 +305,14 @@ export class Host {
 
   async run() {
     await this.init();
+    try {
+      await this.watch();
+    } finally {
+      await this.shutdown();
+    }
+  }
+
+  async watch() {
     this.startTimers();
     this.writeStatus();
     await this.bootInstances();
@@ -342,7 +364,7 @@ export class Host {
       if (!failed && !this.stopping) await this.cabinetKeys.refresh();
       for (const item of items) {
         if (this.stopping) break;
-        await handleRequest(this, item);
+        await this.serve(item);
         this.writeStatus();
       }
       if (this.stopping) break;
@@ -362,7 +384,22 @@ export class Host {
             : Math.max(0, interval - elapsed);
       if (wait) await Promise.race([sleep(wait), this.stopSignal]);
     }
-    await this.shutdown();
+  }
+
+  // One request that goes wrong must not end the loop: the servers would lose their host.
+  async serve(item) {
+    try {
+      await handleRequest(this, item);
+    } catch (error) {
+      const { deployId, signature } = item;
+      const reason = errorMessage(error);
+      this.log.error(
+        t('deploy {deployId}: {error}', { deployId, error: reason }),
+        { deployId, code: error.code },
+        'request-failed',
+      );
+      if (deployId) await this.journal.finish(deployId, 'failed', { error: reason, signature });
+    }
   }
 
   // the cabinet's word: shown as a hint, never trusted
@@ -446,22 +483,32 @@ export class Host {
     return this.shutdownDone;
   }
 
+  isExpired(instance) {
+    if (!instance.meta.preview) return false;
+    return this.now() - Date.parse(instance.lastDeployAt) >= this.options.previewTtlMs;
+  }
+
   async expirePreviews() {
     for (const instance of [...this.instances.values()]) {
-      if (!instance.meta.preview || this.stopping) continue;
-      const lastDeployAt = instance.meta.lastDeployAt || instance.meta.createdAt;
-      if (!(this.now() - Date.parse(lastDeployAt) >= this.options.previewTtlMs)) continue;
-      this.log.info(
-        t('{instance}: the preview expired (last deploy {time}); stopping and removing it', {
-          instance: instance.name,
-          time: lastDeployAt,
-        }),
-        { instance: instance.name },
-        'preview-expired',
-      );
+      if (this.stopping || !this.isExpired(instance)) continue;
       try {
-        const how = await instance.exclusive(() => instance.remove(t('the preview expired')));
-        this.instances.delete(instance.name);
+        const how = await instance.exclusive(async () => {
+          // a deploy that was ahead in the queue made it fresh again
+          if (!this.isExpired(instance)) return null;
+          this.log.info(
+            t('{instance}: the preview expired (last deploy {time}); stopping and removing it', {
+              instance: instance.name,
+              time: instance.lastDeployAt,
+            }),
+            { instance: instance.name },
+            'preview-expired',
+          );
+          const removed = await instance.remove(t('the preview expired'));
+          // in the same turn: a deploy waiting for its own must find the instance gone
+          this.instances.delete(instance.name);
+          return removed;
+        });
+        if (!how) continue;
         this.log.info(
           how === 'folder'
             ? t('{instance}: removed (the whole folder: the host made it)', {

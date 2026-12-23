@@ -71,20 +71,22 @@ describe('a pack without an address', () => {
 });
 
 describe('a pack brought to the server by hand', () => {
-  it('is used as it lies, and nothing is asked of anyone', async () => {
-    const data = Buffer.from('BROUGHT BY HAND');
-    const asset = {
-      name: 'maps',
-      sha256: sha256(data),
-      size: data.length,
-      file: 'resources/maps/dlc.rpf',
-    };
+  const data = Buffer.from('BROUGHT BY HAND');
+  const asset = {
+    name: 'maps',
+    sha256: sha256(data),
+    size: data.length,
+    file: 'resources/maps/dlc.rpf',
+  };
+
+  // The packs folder has another file of the same size, and the pack itself one folder down.
+  function brought() {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-asset-hand-'));
     const drop = path.join(dir, 'packs');
-    fs.mkdirSync(path.join(drop, 'maps'), { recursive: true });
-    // another file of the same size, and the pack itself one folder down
+    const pack = path.join(drop, 'maps', 'dlc.rpf');
+    fs.mkdirSync(path.dirname(pack), { recursive: true });
     fs.writeFileSync(path.join(drop, 'other.rpf'), 'OTHER PACK HERE');
-    fs.writeFileSync(path.join(drop, 'maps', 'dlc.rpf'), data);
+    fs.writeFileSync(pack, data);
     const cache = new AssetCache({
       dir: path.join(dir, 'cache'),
       dropDir: drop,
@@ -95,10 +97,24 @@ describe('a pack brought to the server by hand', () => {
         throw new Error('not asked for');
       },
     });
+    return { dir, pack, cache };
+  }
+
+  it('is used as it lies, and nothing is asked of anyone', async () => {
+    const { dir, cache } = brought();
     const placed = await cache.place(path.join(dir, 'a'), {
       assets: [{ ...asset, url: 'https://cdn.example/maps.rpf' }],
     });
     assert.deepEqual(placed, { placed: 1, downloaded: 0 });
     assert.deepEqual(fs.readFileSync(path.join(dir, 'a', 'resources', 'maps', 'dlc.rpf')), data);
+  });
+
+  it('may be replaced by its next version without a change to what runs', async () => {
+    const { dir, pack, cache } = brought();
+    await cache.place(path.join(dir, 'a'), { assets: [asset] });
+    fs.writeFileSync(pack, 'NEXT VERSION OK');
+    assert.deepEqual(fs.readFileSync(path.join(dir, 'a', 'resources', 'maps', 'dlc.rpf')), data);
+    assert.deepEqual(fs.readFileSync(cache.blob(asset.sha256)), data);
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'cache')), [asset.sha256]);
   });
 });

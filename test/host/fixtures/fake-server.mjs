@@ -42,6 +42,10 @@ process.stdin.on('data', (chunk) => {
     const [op, name] = line.trim().split(/\s+/);
     if (!['restart', 'start', 'stop'].includes(op) || !name) continue;
     say(`[console] command '${op}' argc=1`);
+    if (op === 'restart' && fs.existsSync(path.join(resourcesDir, name, 'REFUSE_RESTART'))) {
+      say(`[host] ${op} ${name} (console): refused, nothing was changed -- no client/main.js`);
+      continue;
+    }
     let part = 'absent';
     if (settings.loaded.includes(name)) {
       if (op === 'stop') part = 'stopped';

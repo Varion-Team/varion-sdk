@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -29,6 +30,7 @@ import {
   sourceLocation,
   stopLeftoverServer,
 } from '../../src/cli/server.mjs';
+import { isAlive } from '../../src/shared/process.mjs';
 import { cleanupTempDirs, tempDir, writeFiles } from './helpers.mjs';
 
 after(cleanupTempDirs);
@@ -115,6 +117,42 @@ test('nothing is stopped when no server of an earlier run is left', async () => 
   const output = createMemoryOutput();
   assert.equal(await stopLeftoverServer(tempDir(), output), false);
   assert.deepEqual(output.lines, []);
+});
+
+test('a server left by an earlier run is gone once it is stopped', async (t) => {
+  const dir = tempDir();
+  const child = spawn(node, ['-e', 'setInterval(() => {}, 1000)', path.join(dir, 'server.toml')], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  writePidFile(path.join(dir, 'server.pid'), { pid: child.pid, exe: node });
+  // the system may still see a process for a moment after it is killed
+  const kill = process.kill;
+  let gone;
+  t.mock.method(process, 'kill', (pid, signal) => {
+    try {
+      return kill.call(process, pid, signal);
+    } catch (error) {
+      gone ??= Date.now() + 300;
+      if (pid === child.pid && signal === 0 && Date.now() < gone) return true;
+      throw error;
+    }
+  });
+  assert.equal(await stopLeftoverServer(dir, createMemoryOutput()), true);
+  assert.equal(isAlive(child.pid), false);
+  assert.equal(fs.existsSync(path.join(dir, 'server.pid')), false);
+});
+
+test('a program that does not end in time is stopped, and says so', async () => {
+  const stuck = await runProgramAsync(
+    node,
+    ['-e', 'console.log("done"); setInterval(() => {}, 1000)'],
+    { timeout: 1500 },
+  );
+  assert.equal(stuck.timedOut, true);
+  assert.notEqual(stuck.code, 0);
+  assert.equal(stuck.stdout.trim(), 'done');
+  assert.equal((await runProgramAsync(node, ['-e', ''], { timeout: 30_000 })).timedOut, false);
 });
 
 test('a port is free until something listens on it', async () => {
@@ -312,6 +350,16 @@ test('an engine is known to restart parts by what its js host says', () => {
   assert.equal(engineKnowsPartRestart({ dir }), false);
   writeFiles(dir, { 'host/varion-host.cjs': 'const ops = ["restart", "restart-client"];' });
   assert.equal(engineKnowsPartRestart({ dir }), true);
+
+  // newer hosts are several files
+  const split = tempDir();
+  writeFiles(split, {
+    'host/varion-host.cjs': 'require("./host-event-routing.cjs");',
+    'host/readme.txt': 'restart-client',
+  });
+  assert.equal(engineKnowsPartRestart({ dir: split }), false);
+  writeFiles(split, { 'host/host-event-routing.cjs': 'const ops = ["restart-client"];' });
+  assert.equal(engineKnowsPartRestart({ dir: split }), true);
 });
 
 test('a character that arrives in two pieces is read as one', async () => {

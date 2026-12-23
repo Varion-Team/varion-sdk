@@ -1,21 +1,16 @@
-import { spawnSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { t } from '../i18n/index.mjs';
 import { errorMessage } from '../shared/errors.mjs';
-import { randomTag, readJson, renameWithRetry } from '../shared/fs.mjs';
+import { readJson } from '../shared/fs.mjs';
 import { checkUrl, requestJson } from '../shared/http.mjs';
-import { windowsTool } from '../shared/process.mjs';
 import { HOST_ID, HOST_VERSION, isPermanentRefusal } from './cabinet.mjs';
 import { HostError } from './errors.mjs';
+import { writeSecret } from './secrets.mjs';
 import { SERVER_ID } from '../shared/deploy-format.mjs';
 
 const POLL_S = 5;
 const PAIR_CODE = /^[A-Za-z0-9-]{3,32}$/;
 const HOST_TOKEN = /^[A-Za-z0-9._-]{16,512}$/;
-const SYSTEM_SID = 'S-1-5-18';
-const ADMINISTRATORS_SID = 'S-1-5-32-544';
 
 export function readHostToken(file) {
   let data;
@@ -49,46 +44,13 @@ export function readHostToken(file) {
   };
 }
 
-// ProgramData is readable by every user: the token stays with its owner, SYSTEM and Administrators
-function restrictToOwner(file, platform = process.platform) {
-  if (platform !== 'win32') return true;
-  const user = spawnSync(windowsTool('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
-    encoding: 'utf8',
-    windowsHide: true,
-    timeout: 20_000,
-  });
-  const sid = /"(S-1-[0-9-]+)"\s*$/m.exec(user.stdout || '')?.[1];
-  if (!sid) return false;
-  const grants = [...new Set([sid, SYSTEM_SID, ADMINISTRATORS_SID])].map((id) => `*${id}:F`);
-  const result = spawnSync(
-    windowsTool('icacls.exe'),
-    [file, '/inheritance:r', '/grant:r', ...grants],
-    {
-      windowsHide: true,
-      stdio: 'ignore',
-      timeout: 20_000,
-    },
-  );
-  return result.status === 0;
-}
-
 export async function saveHostToken(
   file,
   { cabinet, token, serverId, serverName },
   now = new Date(),
 ) {
   const data = { format: 1, cabinet, serverId, serverName, token, pairedAt: now.toISOString() };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.${process.pid}.${randomTag()}.tmp`;
-  fs.writeFileSync(temp, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
-  const restricted = restrictToOwner(temp);
-  try {
-    await renameWithRetry(temp, file);
-  } catch (error) {
-    fs.rmSync(temp, { force: true });
-    throw error;
-  }
-  return restricted;
+  return writeSecret(file, `${JSON.stringify(data, null, 2)}\n`);
 }
 
 function abortable(promise, signal) {

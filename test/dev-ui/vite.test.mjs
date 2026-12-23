@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -105,6 +106,42 @@ test('the plugin: shim first, served from disk, hot reload as usual', { skip }, 
     (text, attempt) => `${text}\n// edited ${attempt}\n`,
     (text) => text.includes('"full-reload"'),
   );
+});
+
+test('a file Vite does not have comes from the game server', { skip }, async (t) => {
+  const files = { '/assets/city/ui/photo.png': 'a photo', '/assets/city/ui/data.json': '[1]' };
+  const game = http.createServer((req, res) => {
+    const body = files[req.url.split('?')[0]];
+    res.writeHead(body ? 200 : 404, { 'content-type': 'text/plain' }).end(body);
+  });
+  await new Promise((resolve) => game.listen(0, '127.0.0.1', resolve));
+  t.after(() => game.close());
+  const fallback = `http://127.0.0.1:${game.address().port}/assets/city/ui/`;
+  for (const base of ['./', '/city/']) {
+    const root = copyExample(t);
+    const server = await vite.createServer({
+      ...config(root, testPort(8), [varionDevUi({ fallback })]),
+      base,
+    });
+    await server.listen();
+    t.after(() => server.close());
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}${base.replace('.', '')}`;
+    const get = async (name, accept) => {
+      const answer = await fetch(`${origin}${name}`, { headers: { accept } });
+      return { status: answer.status, body: await answer.text() };
+    };
+    const image = 'image/avif,image/webp,image/apng,image/*,*/*;q=0.8';
+    const page = 'text/html,application/xhtml+xml,*/*;q=0.8';
+    assert.deepEqual(await get('photo.png', image), { status: 200, body: 'a photo' });
+    assert.deepEqual(await get('data.json?v=2', '*/*'), { status: 200, body: '[1]' });
+    assert.equal((await get('missing.png', image)).status, 404);
+    // opened on its own, a file is still a file
+    assert.deepEqual(await get('photo.png', page), { status: 200, body: 'a photo' });
+    // what Vite has, and the routes of the page, stay with Vite
+    assert.match((await get('style.css', 'text/css,*/*;q=0.1')).body, /\{/);
+    for (const route of ['', 'shop/items', 'shop/v1.2'])
+      assert.match((await get(route, page)).body, /<html/i, route);
+  }
 });
 
 test('vite build leaves the shim out', { skip }, async (t) => {

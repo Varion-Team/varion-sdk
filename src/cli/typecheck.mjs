@@ -41,7 +41,11 @@ export function parseTscOutput(text, root) {
   return errors;
 }
 
-export async function typecheck(project, sides, { cacheDir } = {}) {
+// On Linux node sometimes never exits after tsc has done its work. The limit is only for that:
+// a check that is merely slow must not reach it.
+const TSC_TIMEOUT_MS = 5 * 60_000;
+
+export async function typecheck(project, sides, { cacheDir, timeoutMs = TSC_TIMEOUT_MS } = {}) {
   const tsc = findTsc(project.root);
   if (!tsc) {
     return { ok: true, skipped: t('typescript is not installed in the project'), results: [] };
@@ -55,17 +59,21 @@ export async function typecheck(project, sides, { cacheDir } = {}) {
         ensureDir(cacheDir);
         args.push('--incremental', '--tsBuildInfoFile', path.join(cacheDir, `${name}.tsbuildinfo`));
       }
-      const result = await runProgramAsync(tsc.node, args, { cwd: project.root });
+      const run = () => runProgramAsync(tsc.node, args, { cwd: project.root, timeout: timeoutMs });
+      let result = await run();
+      if (result.timedOut) result = await run();
       const errors = parseTscOutput(`${result.stdout}\n${result.stderr}`, project.root);
-      if (result.code !== 0 && !errors.length) {
+      const failure = (text) => errors.push({ file: null, line: 0, column: 0, code: 'tsc', text });
+      if (result.timedOut) {
+        const seconds = Math.round(timeoutMs / 1000);
+        failure(
+          t('tsc did not finish in {seconds} s, twice in a row: run the command again', {
+            seconds,
+          }),
+        );
+      } else if (result.code !== 0 && !errors.length) {
         const said = (result.stderr || result.stdout).trim().slice(0, 2000);
-        errors.push({
-          file: null,
-          line: 0,
-          column: 0,
-          code: 'tsc',
-          text: said || t('tsc exited with code {code}', { code: result.code }),
-        });
+        failure(said || t('tsc exited with code {code}', { code: result.code }));
       }
       return { name, ok: result.code === 0, ms: Date.now() - started, errors };
     }),

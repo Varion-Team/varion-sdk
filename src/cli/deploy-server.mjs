@@ -6,7 +6,7 @@ import { t } from '../i18n/index.mjs';
 import { SERVER_ID } from '../shared/deploy-format.mjs';
 import { CONFIG_FILE } from './config.mjs';
 import { CliError } from './output.mjs';
-import { tomlString } from './toml.mjs';
+import { parseToml, tomlString } from './toml.mjs';
 
 // The servers of the account this environment may be deployed to. What the cabinet sends is
 // not trusted: an id that is not one never reaches varion.toml.
@@ -15,25 +15,42 @@ export function serversFor(servers, env) {
   return servers.filter((server) => SERVER_ID.test(String(server.id ?? '')) && server[right]);
 }
 
+// a key as TOML lets it be written: bare or in quotes
+const keyPattern = (key) => {
+  const text = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return `\\s*(?:${text}|"${text}"|'${text}')\\s*`;
+};
+
+const serverLine = (id) => `server = ${tomlString(String(id))}`;
+
 // varion.toml with `[deploy.<env>] server = "<id>"` in it: into the table when it is there,
 // as a new table at the end when it is not. Nothing else in the file is touched.
 export function withDeployServer(text, env, id) {
   const lines = String(text).split(/\r?\n/);
   const eol = /\r\n/.test(text) ? '\r\n' : '\n';
-  const header = lines.findIndex((line) => line.trim() === `[deploy.${env}]`);
-  const entry = `server = ${tomlString(String(id))}`;
+  const table = new RegExp(`^\\s*\\[${keyPattern('deploy')}\\.${keyPattern(env)}\\]\\s*(?:#.*)?$`);
+  const header = lines.findIndex((line) => table.test(line));
+  const entry = serverLine(id);
   if (header < 0) {
     const body = lines.join(eol).replace(/\s+$/, '');
     return `${body}${eol}${eol}[deploy.${env}]${eol}${entry}${eol}`;
   }
   let end = lines.findIndex((line, index) => index > header && /^\s*\[/.test(line));
   if (end < 0) end = lines.length;
-  const own = lines.findIndex(
-    (line, index) => index > header && index < end && /^\s*server\s*=/.test(line),
-  );
+  const server = new RegExp(`^${keyPattern('server')}=`);
+  const own = lines.findIndex((line, index) => index > header && index < end && server.test(line));
   if (own >= 0) lines[own] = entry;
   else lines.splice(header + 1, 0, entry);
   return lines.join(eol);
+}
+
+// A file may say the same in ways withDeployServer does not know, like test = { ... } in [deploy].
+function namesServer(text, env, id) {
+  try {
+    return parseToml(text).deploy?.[env]?.server === String(id);
+  } catch {
+    return false;
+  }
 }
 
 function askWhich(servers, question) {
@@ -93,7 +110,17 @@ export async function findDeployServer({
     if (!server) throw new CliError(t('no server was chosen'), { code: 'no_server_chosen' });
   }
   const file = path.join(project.root, CONFIG_FILE);
-  fs.writeFileSync(file, withDeployServer(fs.readFileSync(file, 'utf8'), env, server.id));
+  const text = withDeployServer(fs.readFileSync(file, 'utf8'), env, server.id);
+  if (!namesServer(text, env, server.id)) {
+    output.info(
+      t(
+        '{env} goes to the server {name}; varion.toml is left as it is, add this line to its deploy.{env} table: {line}',
+        { env, name: server.name, line: serverLine(server.id) },
+      ),
+    );
+    return server.id;
+  }
+  fs.writeFileSync(file, text);
   output.info(
     t('{env} goes to the server {name}: written into varion.toml as [deploy.{env}] server', {
       env,

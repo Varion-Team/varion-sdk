@@ -18,7 +18,7 @@ function hostAt(root, cabinetUrl = 'https://api.example.test') {
 }
 
 describe('the list: the prod server announces itself under the host token', () => {
-  it('prod gets announce and the platform address over whatever the release says, and its token in a file', () => {
+  it('prod gets announce and the platform address over whatever the release says, and its token in a file', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-listing-'));
     try {
       const prod = new Instance(hostAt(root), 'prod', { env: 'prod', project: 'mode' });
@@ -35,7 +35,7 @@ describe('the list: the prod server announces itself under the host token', () =
       );
       assert.equal(toml.includes(TOKEN), false, 'the token is not written into server.toml');
 
-      prod.writeListingToken();
+      await prod.writeListingToken();
       const file = path.join(prod.paths.dir, 'data', 'masterlist-token.txt');
       assert.equal(fs.readFileSync(file, 'utf8'), TOKEN);
     } finally {
@@ -55,12 +55,12 @@ describe('the list: the prod server announces itself under the host token', () =
     }
   });
 
-  it('test and preview servers stay out of it: no announce, no token file', () => {
+  it('test and preview servers stay out of it: no announce, no token file', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'varion-listing-'));
     try {
       const test = new Instance(hostAt(root), 'test', { env: 'test' });
       assert.deepEqual(test.overrides(), [['resourcesDir', 'resources']]);
-      test.writeListingToken();
+      await test.writeListingToken();
       assert.equal(fs.existsSync(path.join(test.paths.dir, 'data', 'masterlist-token.txt')), false);
 
       const preview = new Instance(hostAt(root), 'preview-a', {

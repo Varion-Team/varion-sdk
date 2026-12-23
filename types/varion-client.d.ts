@@ -404,7 +404,7 @@ export class AreaBlip {
     route: boolean;
     /** Colour index of the GPS route (SET_BLIP_ROUTE_COLOUR), clamped to 0..255 and truncated; 0 by default. */
     routeColor: number;
-    /** Icon scale (SET_BLIP_SCALE), 1 by default, at least 0; an area's size is its extent, so the two stay apart. */
+    /** 1 by default, at least 0. An area is drawn at its size alone: assigning only keeps the number, for a blipType change to another kind. */
     scale: number;
     /** GTA's handle of the blip: 0 until GTA has made it and after destroy(); a blipType change makes the blip again with a new handle. */
     readonly scriptID: number;
@@ -1102,7 +1102,7 @@ export class Blip {
     route: boolean;
     /** Colour index of the GPS route (SET_BLIP_ROUTE_COLOUR), clamped to 0..255 and truncated; 0 by default. The server's blip reads it as an RGBA of the colour the server gave (routeR..routeA), and an RGBA assigned to it goes to this client's copy, which GTA shows as the nearest HUD colour. */
     routeColor: number;
-    /** The drawn size's x (size.x), 1 by default; assigning sets a point or radius blip's size to it on both axes (SET_BLIP_SCALE). On an area blip it is the icon scale alone. On the server's blip, assigning changes it for this client only. */
+    /** The drawn size's x (size.x), 1 by default; assigning sets a point or radius blip's size to it on both axes (SET_BLIP_SCALE). A radius blip at 1 is drawn at its radius, at any other value with that radius in metres; an area blip is drawn at its size alone. On the server's blip, assigning changes it for this client only. */
     scale: number;
     /** GTA's handle of the blip: 0 until GTA has made it and after destroy(); a blipType change makes the blip again with a new handle. The server's blip reads 0 while it is in another dimension than the local player's, where the client keeps no GTA blip for it. */
     readonly scriptID: number;
@@ -3371,7 +3371,7 @@ export class ColshapeRectangle {
     /** The same as get. */
     static getByID(id: number): ColshapeRectangle | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] } | null;
     /** The server's rectangle with that id, as a read-only plain object; null for none and for a colshape of another kind. */
-    static getByRemoteID(id: number): { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] } | null;
+    static getByRemoteID(id: number): { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector2Like; max: Vector2Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] } | null;
     /** Always ColShapeType.Rectangle (4). */
     readonly colshapeType: 4;
     /** Removes the key from the colshape's own metadata (setMeta) and fires metaChange with the value undefined; nothing happens when the key is not there. */
@@ -3402,12 +3402,12 @@ export class ColshapeRectangle {
     readonly isRemote: false;
     /** Always "rectangle". */
     readonly kind: "rectangle";
-    /** The rectangle's corner with the largest x and y, a copy; z is 0. */
-    readonly max: Vector3;
+    /** The rectangle's corner with the largest x and y as a Vector2, a copy. */
+    readonly max: Vector2;
     /** Always 0: only a polygon has a height range. */
     readonly maxZ: number;
-    /** The rectangle's corner with the smallest x and y, a copy; z is 0. */
-    readonly min: Vector3;
+    /** The rectangle's corner with the smallest x and y as a Vector2, a copy. */
+    readonly min: Vector2;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
     /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
@@ -3855,13 +3855,13 @@ export const File: {
     delete(path: string): Promise<boolean>;
     /** Resolves whether the path names an existing file (a folder reads false); an empty path resolves false at once. Rejects for a path that names nothing allowed ("invalid_path", "unknown_resource" and the like) and with "File I/O timeout" after 8 s. */
     exists(path: string): Promise<boolean>;
-    /** Reads UTF-8 (default), `utf-16` or `binary` (`ArrayBuffer`). Plain paths and `cache:<path>` use shared server storage. Use `resource:<name>/<path>` or `@<name>/<path>` for a loaded resource. Rejects invalid or missing files and times out after 8 s. */
+    /** Reads UTF-8 (default), `utf-16` or `binary` (`ArrayBuffer`). Plain paths and `cache:<path>` use shared server storage. Use `resource:<name>/<path>` or `@<name>/<path>` for a loaded resource. Rejects invalid or missing files, rejects with `not_utf8` for a file read as text that is not UTF-8 (read it as `binary`), and times out after 8 s. */
     read(path: string, encoding: "binary"): Promise<ArrayBuffer>;
     read(path: string, encoding?: "utf8" | "utf-8" | "utf-16"): Promise<string>;
     read(path: string, encoding?: string): Promise<string | ArrayBuffer>;
     /** The local path a File path names: "resource:<name>/<path>" (or "@<name>/<path>") as Resource.getPath gives it ("" for an unknown resource), anything else inside the scripts folder of this server. It only builds the text and checks nothing. */
     resolvePath(path: string): string;
-    /** Writes to the server-specific script files folder and creates missing directories. Strings use UTF-8 by default. With `"base64"` the string is decoded into bytes and invalid input rejects with `invalid_data`. Buffers and their views are written as raw bytes. Returns `true` on success. Errors include `read_only` for resource paths, `invalid_path`, `empty_path`, `write_failed` and `File I/O timeout` after 8 seconds. */
+    /** Writes to the server-specific script files folder and creates missing directories. Strings use UTF-8 by default. With `"base64"` the string is decoded into bytes and invalid input rejects with `invalid_data`. Buffers and their views are written as raw bytes. Returns `true` on success. Errors include `read_only` for resource paths, `invalid_path`, `empty_path`, `storage_full` (a server's scripts may keep 512 MB and 10,000 files and folders), `write_failed` and `File I/O timeout` after 8 seconds. */
     write(path: string, data: string | ArrayBuffer | ArrayBufferView, encoding?: string): Promise<boolean>;
 };
 
@@ -4085,7 +4085,7 @@ export const Http: {
 };
 
 export class HttpClient {
-    /** Creates an HTTP client: http and https requests only to the server's HTTP host or its asset hosts (same host and port, never port 7788), with `connectTimeout` 15000 ms and headers added by `setExtraHeader`. */
+    /** Creates an HTTP client: http and https requests only to the server's HTTP host or its asset hosts (same host and port), with `connectTimeout` 15000 ms and headers added by `setExtraHeader`. */
     constructor();
     /** The same as new HttpClient(). */
     static create(): HttpClient;
@@ -4093,7 +4093,7 @@ export class HttpClient {
     static getByID(id: number): HttpClient | null;
     /** An invalid or disallowed URL rejects the promise. After URL validation the client blocks CONNECT and returns `statusCode: 0` with an empty body. */
     connect(url: string, body?: string): Promise<IHttpResponse>;
-    /** Time limit in milliseconds. A timeout returns `statusCode: 0` and an empty body. 0 uses 15,000 ms. Other numeric values have a 1,000 ms minimum. */
+    /** Time limit in milliseconds. A timeout returns `statusCode: 0` and an empty body. 0 uses 15,000 ms. Other numeric values have a 1,000 ms minimum and a 120,000 ms maximum. */
     connectTimeout: number;
     /** A DELETE request with an optional body (sent as text); resolves as get (statusCode 0 when the request fails). */
     delete(url: string, body?: string): Promise<IHttpResponse>;
@@ -4486,7 +4486,7 @@ export class LocalObject {
     destroy(): void;
     /** Detaches its GTA entity on this client (DETACH_ENTITY with collision; dynamic only when dynamic is true); resolves false when it has no GTA entity here or GTA refused. */
     detach(dynamic?: boolean): Promise<boolean>;
-    /** Its dimension, 0 by default; it exists in GTA only while the local player's dimension sees it: the same one, every one at -2147483648, and 0 also from a negative dimension. Assigning a finite number (anything else sets 0) creates or deletes its GTA entity at once to match. */
+    /** Its dimension, 0 by default; it exists in GTA only while the local player's dimension sees it: the same one, every one at -2147483648, and 0 also from a negative dimension. Assigning a finite number (anything else sets 0) creates or deletes its GTA entity at once to match. A map's object (isWorldObject) is in every dimension: assigning one changes nothing in GTA. */
     dimension: number;
     /** Whether it was made dynamic (the constructor's dynamic flag), applied with SET_ENTITY_DYNAMIC when its GTA object is created. */
     readonly dynamic: boolean;
@@ -4791,7 +4791,7 @@ export const LocalStorage: {
     ready(): Promise<boolean>;
     /** The same as `delete`. Wait for `LocalStorage.ready()` first. */
     remove(key: string): void;
-    /** Returns `true` when a save request has been sent. Disk writes can still fail. Listen for `localStorageError("saveAll", detail)`. Before loading finishes it returns `false` and defers the save. Changes are also saved on resource stop, session end and exit via the menu or F8 `quit`. */
+    /** Returns `true` when a save request has been sent. Disk writes can still fail. A save of more than 20,000 keys, or one that would take the server's stores past 512 MB, is refused with `storage_full`. Listen for `localStorageError("saveAll", detail)`. Before loading finishes it returns `false` and defers the save. Changes are also saved on resource stop, session end and exit via the menu or F8 `quit`. */
     save(): boolean;
     /** Keeps a value in this resource until `save()` or autosave writes it. Supports primitives, arrays, plain objects, `ArrayBuffer`, `Vector2`, `Vector3` and `RGBA`. Unsupported values or nesting beyond 32 levels throw `TypeError`. Pass a typed array’s buffer. */
     set(key: string, value: unknown): void;
@@ -6423,6 +6423,8 @@ export class Player {
     readonly streamed: boolean;
     /** A new plain object of the player's stream-synced metadata on this client on each read. */
     readonly streamSyncedMetaData: CustomMetaValues<ICustomPlayerStreamSyncedMeta>;
+    /** Where the server last accepted another player on foot, apart from where GTA draws the ped (pos), up to 10 times a second. null while there is no such position newer than half a second: in a vehicle, dead or just respawned. undefined for the local player and when the server does not send it. */
+    readonly syncPos: Vector3Like | null | undefined;
     /** A JSON text of the player's state flags, animation hashes, vehicle id and seat (GTA's seat index), by the newest snapshot; on the native path the flags and hashes are 0, the vehicle null and the seat -1. */
     readonly taskData: string;
     /** 0 (BaseObjectType.Player). */
@@ -7056,7 +7058,7 @@ export class RadiusBlip {
     route: boolean;
     /** Colour index of the GPS route (SET_BLIP_ROUTE_COLOUR), clamped to 0..255 and truncated; 0 by default. */
     routeColor: number;
-    /** The drawn size's x (size.x), 1 by default; assigning sets size to it on both axes (SET_BLIP_SCALE), at least 0. */
+    /** The drawn size's x (size.x); assigning sets size to it on both axes (SET_BLIP_SCALE), at least 0. 1, the default, draws the blip at its radius; any other value is the radius it is drawn at, in metres. */
     scale: number;
     /** GTA's handle of the blip: 0 until GTA has made it and after destroy(); a blipType change makes the blip again with a new handle. */
     readonly scriptID: number;
@@ -7418,7 +7420,7 @@ export const TextAlign: {
 };
 
 export class TextLabel {
-    /** Creates a client-only label facing the camera. Use a GameFont name or the short form with a font ID. Defaults to centred white text at the origin in dimension 0. Dimension −2147483648 shows it everywhere. Rotation and `faceCamera` have no effect. */
+    /** Creates a client-only label facing the camera. Use a GameFont name or the short form with a font ID. Defaults to centred white text at the origin in dimension 0. Dimension −2147483648 shows it everywhere. `rot` works once `faceCamera` is false. */
     constructor(text: string, fontName: string, fontSize?: number, scale?: number, pos?: Vector3Like, rot?: Vector3Like, color?: { r: number; g: number; b: number; a?: number }, outlineWidth?: number, outlineColor?: { r: number; g: number; b: number; a?: number }, useStreaming?: boolean, streamingDistance?: number);
     constructor(text: string, fontId?: number, pos?: Vector3Like, scale?: number, color?: { r: number; g: number; b: number; a?: number }, outline?: boolean, dimension?: number);
     /** The server's text labels this client has, as read-only plain objects, then the local labels of every resource. A new array on each read. */
@@ -7431,7 +7433,7 @@ export class TextLabel {
     static getByID(id: number): TextLabel | { type: 23; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; text: string; pos: Vector3Like; rot: Vector3Like; scale: number; font: string; fontSize: number; align: number; color: { r: number; g: number; b: number; a: number }; outlineWidth: number; outlineColor: { r: number; g: number; b: number; a: number }; visible: boolean; faceCamera: boolean; isGlobal: boolean; target: Player | null; streamingDistance: number; isStreamedIn: boolean; dimension: number; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] } | null;
     /** The server's label with that id; null for none (local labels are not searched). */
     static getByRemoteID(id: number): { type: 23; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; text: string; pos: Vector3Like; rot: Vector3Like; scale: number; font: string; fontSize: number; align: number; color: { r: number; g: number; b: number; a: number }; outlineWidth: number; outlineColor: { r: number; g: number; b: number; a: number }; visible: boolean; faceCamera: boolean; isGlobal: boolean; target: Player | null; streamingDistance: number; isStreamedIn: boolean; dimension: number; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] } | null;
-    /** Alignment as TextLabelAlignment: Left 0, Right 1, Center 2 (default), Justify 3 (drawn as Left); clamped to 0..3 and truncated. */
+    /** Alignment as TextLabelAlignment: Left 0, Right 1, Center 2 (default), Justify 3 (drawn as Left); clamped to 0..3 and truncated. A label drawn at its own rotation (`faceCamera` false) does not use it. */
     align: number;
     /** Text colour, each component clamped to 0..255; on assigning a missing one keeps its value. White by default. */
     get color(): { r: number; g: number; b: number; a: number };
@@ -7440,7 +7442,7 @@ export class TextLabel {
     destroy(): void;
     /** Its dimension, 0 by default, truncated. A label shows to the local player whose dimension sees it: the same one, every one at -2147483648, and 0 also from a negative dimension -- for local labels and the server's alike; isStreamedIn says it for a local label. */
     dimension: number;
-    /** Kept and sent, true by default; the label is drawn as screen text facing the camera either way. */
+    /** True by default: screen text facing the camera. False on a label of this client draws it in the world, turned by rot and without its outline; that holds for the 15 nearest such labels, any further one stays screen text. */
     faceCamera: boolean;
     /** The font as given: a name, or a number as text. A name is one of GameFont's, written any way (Chalet London 0, House Script 1, Monospace 2, Chalet Comprime Cologne 4, Pricedown 7; any other name 0); a number is truncated, at least 0. The server's label names its font id the same way ("Chalet London" for 0), an unknown id as text. */
     get font(): string;
@@ -7467,7 +7469,7 @@ export class TextLabel {
     readonly remoteId: number;
     /** The server's id of a label of the server; 0 for one this client made. */
     readonly remoteID: number;
-    /** Kept and sent, {0, 0, 0} by default, but not used for drawing. */
+    /** Its rotation in the world in radians, {0, 0, 0} by default; used while faceCamera is false. */
     get rot(): Vector3;
     set rot(value: Vector3Like);
     /** Size multiplier, at least 0, 1 by default; the drawn size is scale × fontSize × 0.35 / 18, clamped to 0.1..2. */
@@ -8391,7 +8393,7 @@ export const Voice: {
     isPlayerTalking(player: { id: number } | number): boolean;
     /** While true the microphone sends nothing. */
     muteInput: boolean;
-    /** Stops playing that player's voice on this client; others still hear them. A player or an id; 0 is ignored. */
+    /** Stops playing that player's voice on this client until unmutePlayer or until the player leaves the server; others still hear them. A player or an id; 0 is ignored. */
     mutePlayer(player: { id: number } | number): void;
     /** Noise suppression of the microphone, from the client's settings until assigned. */
     noiseSuppressionEnabled: boolean;
@@ -8693,9 +8695,9 @@ export class WebSocketClient {
     readonly readyState: number;
     /** Sends a text or binary message; true when it was handed to the open socket, false when the socket is not open, refused it, or the message is over 4 MiB (UTF-8 bytes for text), which the client would drop. */
     send(message: string | ArrayBuffer | ArrayBufferView): boolean;
-    /** Adds a header (both as text) to the handshake of this socket's next connections. In the game the client sends it, leaving out a header that would break the request (a name with a colon, space or line break or over 256 characters, a value with a line break or over 8192 characters) and the handshake's own (Host, Upgrade, Connection, Sec-WebSocket-*, Content-Length). A browser's WebSocket cannot send headers: there start() warns once. Throws a TypeError for an empty name. */
+    /** Adds a header (both as text) to the handshake of this socket's next connections. In the game the client sends it, leaving out a header that would break the request (a name with a colon, space or line break or over 256 characters, a value with a line break or over 8192 characters) and the handshake's own (Host, Upgrade, Connection, Content-Length). Origin, Sec-* and Proxy-* are refused with an error in the log: a script cannot set them in a browser either. A browser's WebSocket cannot send headers: there start() warns once. Throws a TypeError for an empty name. */
     setExtraHeader(header: string, value: string): void;
-    /** Opens the connection to url, doing nothing while it is connecting or open; at most 8 sockets are open on the client at once. Throws an Error once destroyed and a TypeError for a URL that is not ws:// or wss://; a refused open fires error, then close with code 1006 and the reason. */
+    /** Opens the connection to url, doing nothing while it is connecting or open; at most 8 sockets are open on the client at once. Throws an Error once destroyed and a TypeError for a URL that is not ws:// or wss://; a refused open fires error, then close with code 1006 and the reason. An address of the player's own PC or home network is refused that way too, unless the game server itself is there; behind a proxy, which looks names up itself, that covers addresses and localhost. */
     start(): void;
     /** Closes the connection (code 1000, "client stop") and turns auto-reconnect off until the next start(); readyState is 3 at once and no open, message or error follows, but close still fires with the closing handshake's code and reason unless start() comes first. */
     stop(): void;
@@ -8780,7 +8782,7 @@ export class WebView {
     isVisible: boolean;
     /** Removes the handler from that page event: every registration of it this resource made with on or once. */
     off(eventName: string, handler: (...args: any[]) => void): void;
-    /** Events the page sends with alt.emit(name, ...), or window.varion.emit. Arguments come as JSON values: numbers with every digit, NaN and Infinity as null. */
+    /** Events the page sends with alt.emit(name, ...), or window.varion.emit. Arguments come as JSON.stringify writes them: numbers with every digit, NaN and Infinity as null, a Date as its ISO text. One event carries up to 4 MB; a larger one, or data that JSON cannot hold (an object inside itself), throws an error in the page. */
     on(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
     /** Like on, for the next event of that name the page sends with alt.emit (or window.varion.emit); then the handler is removed. */
     once(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
@@ -8800,7 +8802,7 @@ export class WebView {
     sendKey(key: number | string, down?: boolean): void;
     /** Sets a cookie for the given URL or this page. Pass a cookie string or an object with `name` and `value`. The default path is `/`. `expires` uses Unix seconds. In strings, `Max-Age` overrides `Expires`. */
     setCookie(cookie: string | { name?: string; value?: string; raw?: string; url?: string; domain?: string; path?: string; secure?: boolean; httpOnly?: boolean; expires?: number; sameSite?: string; priority?: string }): void;
-    /** Adds a header to the page's later requests: the page is not loaded again and keeps its state (a page that failed to load is tried again with it). */
+    /** Adds a header to the page's later requests: the page is not loaded again and keeps its state (a page that failed to load is tried again with it). A name with a space, a colon or letters other than latin ones, or a value with a line break, is reported in the console and not added. */
     setExtraHeader(name: string, value: string): void;
     /** Stores a value under the key in this view's own metadata; the page does not see it, and destroy() clears it. setMeta({ key: value, ... }) stores each key. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomWebViewMeta, K>): void;
@@ -8817,7 +8819,7 @@ export class WebView {
     readonly type: number;
     /** Takes keyboard focus from this view (focused becomes false); when unfocusedUrl is set and differs from url, the page loads it. */
     unfocus(): void;
-    /** "" by default. When set, giving up focus through unfocus(), focused = false or hiding loads this URL into the view (focus taken by another view does not); it is checked only then, and a URL the view may not load throws there. */
+    /** "" by default. When set, giving up focus through unfocus(), focused = false or hiding loads this URL into the view (focus taken by another view does not). A URL the view may not load is named in the client's log when it is assigned, and throws when the focus is given up, which happens all the same. */
     unfocusedUrl: string;
     /** The page's URL. Assigning another checks it as the constructor does (an absolute http(s) URL on the server's own hosts, without traversal or credentials; otherwise it throws) and loads it, shown or not. http://resource/<path> is that file of the view's resource: it reads back as varion.assetUrl(resource, path). */
     url: string;
@@ -8830,7 +8832,7 @@ export class WebView {
     set world(value: Partial<WebViewWorld>);
     /** Whether the view is on screen: for a view attached to an entity, whether any part of it is, by the client's last snapshot (false while the entity's point is behind the camera, and until the snapshot says so); for any other view, visible. */
     readonly worldOnScreen: boolean;
-    /** Drawing order among visible views, higher on top, as a whole number; 0 (the default) leaves the order to the client. */
+    /** Drawing order among visible views, higher on top, as a whole number, 0 by default; of views with the same z the one created later is on top. */
     z: number;
 }
 
@@ -9119,7 +9121,7 @@ export interface VarionEvents {
     metaChange(entity: BaseObject, key: string, value: any, oldValue: any): void;
     /** The local player started or stopped simulating an entity. `owner` null: nobody simulates it now. */
     netOwnerChange(entity: Entity, owner: Player | null, oldOwner: Player | null): void;
-    /** The animation a player plays changed: hashes of the old and new dictionary and name. */
+    /** The animation of another player changed: hashes of the old and new dictionary and name. Not while GTA itself syncs the players (the default): the client is not told of their animations then. */
     playerAnimationChange(player: Player, oldAnimDict: number, newAnimDict: number, oldAnimName: number, newAnimName: number): void;
     /** A bullet of the local player hit an entity; not for melee. */
     playerBulletHit(weaponHash: number, target: Entity, position: Vector3): void;
@@ -9139,9 +9141,9 @@ export interface VarionEvents {
     playerInteriorChange(player: Player, oldInterior: number, newInterior: number): void;
     /** A player spawned: the local player once GTA shows the new ped, another player when the server says so or when it first streams in. */
     playerSpawn(player: Player): void;
-    /** A player started talking on voice chat. */
+    /** A player started talking on voice chat. One who is not streamed in here has only an `id`: `valid` is false, `scriptID` 0 and `name` empty. */
     playerStartTalking(player: Player): void;
-    /** A player stopped talking on voice chat. */
+    /** A player stopped talking on voice chat: the same object playerStartTalking gave, also when the player is no longer here. */
     playerStopTalking(player: Player): void;
     /** The local player switched weapons; the hashes, 0 for none. */
     playerWeaponChange(oldWeapon: number, newWeapon: number): void;
@@ -9163,7 +9165,7 @@ export interface VarionEvents {
     startLeavingVehicle(vehicle: Vehicle, seat: number, player: Player): boolean | void;
     /** The client finished updating streamed file registrations in the running session. Resident assets can still be waiting for GTA to reload them. Also available as `stream:changed`. */
     streamChanged(report: { added: number; overridden: number; replaced: number; unchanged: number; removed: number; failed: number }): void;
-    /** The client mounted the server's packs (clothes, maps): counts of what loaded and failed, `mountFailed` among them. */
+    /** The client mounted the server's packs (clothes, maps): counts of what loaded, failed and was left out (`leftOut`: files whose name GTA or another file of the server already has). `mountFailed` is true when something failed, and `reason` then says what. */
     streamMounted(report: Record<string, number | boolean | string>): void;
     /** The server changed stream-synced data of an object this client has. `value` is undefined after a delete. */
     streamSyncedMetaChange(entity: BaseObject, key: string, value: any, oldValue: any): void;
@@ -9206,7 +9208,7 @@ export interface VarionEvents {
 declare const varion: {
     /** GTA's own text lookup answers the label with this text (shop names of add-on vehicles and clothes, help and notification labels); case does not matter. The label is its name or its hash (a number). One table for the whole game; a resource's labels go when it stops, and all when the session ends. An empty label throws. */
     addGxtText(label: string | number, text: string): void;
-    /** Applies a voice filter to how this client hears the player, given as an AudioFilter or its hash: the effects a client script gave a filter of that name (AudioFilter add*Effect) shape the voice; a filter without effects changes it only when it is walkietalkie, phone or underwater. False for a player id outside 1..65534 or a hash of 0. removeVoiceFilter, removeVoicePlayer or the end of the session drop it. */
+    /** Applies a voice filter to how this client hears the player, given as an AudioFilter or its hash: the effects a client script gave a filter of that name (AudioFilter add*Effect) shape the voice; a filter without effects changes it only when it is walkietalkie, phone or underwater. False for a player id outside 1..65534 or a hash of 0. removeVoiceFilter, removeVoicePlayer, the player leaving the server or the end of the session drop it. */
     addVoiceFilter(player: Player | PlayerLocal | number, filter: AudioFilter | number): boolean;
     /** Replaces this client's table of HandlingData values by model hash (a decimal string key) and saves it for this server, as setField does. The handling fields in it reach GTA once a vehicle of the model is in the game and stay there (checked once a second); an argument that is not an object is ignored. */
     applyHandlingOverrides(overrides: Record<string, Record<string, number>>): void;
@@ -9289,7 +9291,7 @@ declare const varion: {
     emitRpc<K extends string>(rpcName: K, ...args: CustomEventArgs<ICustomClientServerRpc, K>): Promise<CustomRpcResult<ICustomClientServerRpc, K>>;
     /** A server object among the arguments goes as a reference; a value that cannot be sent (a cycle, a BigInt, a Map or Set, binary data) throws here. */
     emitServer<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomClientServerEvent, K>): void;
-    /** As emitServer, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle or nesting past 32 levels throws here. */
+    /** As emitServer, but a Map, Set, Date, BigInt, undefined, NaN and the infinities arrive as they left; a cycle, or more than 15 objects, arrays or Sets inside one another (10 Maps), throws here. */
     emitServerRaw<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomClientServerEvent, K>): void;
     /** Like emitServer, but sent unreliably: it may never arrive. A server object among the arguments goes as a reference; a value that cannot be sent throws a TypeError here. */
     emitServerUnreliable<K extends string>(eventName: K, ...args: CustomEventArgs<ICustomClientServerEvent, K>): void;
@@ -9301,7 +9303,7 @@ declare const varion: {
     everyTick(callback: () => void): number;
     /** The calling resource's exports, which other resources get through varion.require(name) or Resource.getByName(name).exports; {} outside a resource's code. Assigning an object copies its properties in; the exports are emptied when the resource stops. */
     exports: Record<string, any>;
-    /** An HTTP request (GET by default) to the server's own HTTP, asset or stream host; a path is taken relative to the server's HTTP address. Resolves with the status and the body as text (text and body are strings); rejects for another host, port 7788, before the address is known, or after 15 s. */
+    /** An HTTP request (GET by default) to the server's own HTTP, asset or stream host; a path is taken relative to the server's HTTP address. Resolves with the status and the body as text (text and body are strings); rejects for another host or port, before the address is known, or after 15 s. */
     fetch(pathOrUrl: string, options?: { method?: string; body?: string; headers?: Record<string, string> }): Promise<{ ok: boolean; status: number; statusCode: number; url: string; text: string; body: string; headers: Record<string, string> }>;
     File: typeof File;
     FileEncoding: typeof FileEncoding;
@@ -9439,13 +9441,13 @@ declare const varion: {
     getVehiclesInDimension(dimension: number): Array<Vehicle | NativeVehicle>;
     /** A VoiceConnectionState from the last snapshot: 0 Disconnected (also while voice is off), 1 Connecting, 2 Connected, following the game connection. */
     getVoiceConnectionState(): number;
-    /** The AudioFilter that addVoiceFilter last set on the player on this client; null for none, after removeVoiceFilter or removeVoicePlayer, and once the session ends, when the client drops it too. */
+    /** The AudioFilter that addVoiceFilter last set on the player on this client; null for none, after removeVoiceFilter or removeVoicePlayer, once another player has taken the id of the one who left, and once the session ends, when the client drops it too. */
     getVoiceFilter(player: Player | PlayerLocal | number): AudioFilter | null;
-    /** The non-spatial voice volume setVoiceNonSpatialVolume last set for the player on this client in this session, 1 by default; the end of the session resets it, as it does on the client. */
+    /** The non-spatial voice volume setVoiceNonSpatialVolume last set for the player on this client in this session, 1 by default; another player taking the id of the one who left, or the end of the session, resets it, as it does on the client. */
     getVoiceNonSpatialVolume(player: Player | PlayerLocal | number): number;
     /** The ids of the players in any voice channel this client knows, each once, from the last snapshot. */
     getVoicePlayers(): number[];
-    /** The spatial voice volume setVoiceSpatialVolume last set for the player on this client in this session, 1 by default; the end of the session resets it, as it does on the client. */
+    /** The spatial voice volume setVoiceSpatialVolume last set for the player on this client in this session, 1 by default; another player taking the id of the one who left, or the end of the session, resets it, as it does on the client. */
     getVoiceSpatialVolume(player: Player | PlayerLocal | number): number;
     /** The dimension every player sees, -2147483648. */
     globalDimension: number;
@@ -9652,9 +9654,9 @@ declare const varion: {
     /** Moves and sizes a minimap component ("minimap", "minimap_mask", "minimap_blur" ...) in GTA's frontend layout; only the first letter of alignX and alignY is used and a negative size counts as 0. In the game an unknown component or an empty alignment throws. */
     setMinimapComponentPosition(name: string, alignX: string, alignY: string, posX: number, posY: number, sizeX: number, sizeY: number): void;
     setMinimapComponentPosition(name: string, alignX: string, alignY: string, pos: Vector2Like, size: Vector2Like): void;
-    /** Makes the minimap rectangular (true) or round (false). In the game it throws when the client cannot find GTA's setting. */
+    /** Makes the minimap rectangular (true) or round (false). It is rectangular again when the resource stops or the session ends. In the game it throws when the client cannot find GTA's setting. */
     setMinimapIsRectangle(state: boolean): void;
-    /** Sets how many real milliseconds a game minute lasts on this client (NETWORK_OVERRIDE_CLOCK_RATE), truncated and clamped to 1..2147483647; getMsPerGameMinute reads GTA's value back. */
+    /** Sets how many real milliseconds a game minute lasts on this client (NETWORK_OVERRIDE_CLOCK_RATE), truncated and clamped to 1..2147483647; getMsPerGameMinute reads GTA's value back. It is GTA's 2000 again when the resource stops or the session ends. */
     setMsPerGameMinute(milliseconds: number): void;
     /** Writes a packed integer stat of the character slot (0 by default) through SET_PACKED_STAT_INT_CODE; false when the native call fails. */
     setPackedStat(index: number, value: number, characterSlot?: number): Promise<boolean>;
@@ -9673,7 +9675,7 @@ declare const varion: {
     setStatBool(name: string, value: boolean, save?: boolean): Promise<boolean>;
     /** Writes a float stat by name through STAT_SET_FLOAT, saved unless save is false; false when the write fails or the game does not answer within 150 ms. */
     setStatFloat(name: string, value: number, save?: boolean): Promise<boolean>;
-    /** Requests a change to the local player’s stream-synced data. The key gets the client: prefix automatically. The boolean reports local submission only. With { confirm: true }, the promise resolves true when the server holds the requested value, including an unchanged value, or false on refusal. A missing reply rejects the promise. Local data updates separately when the change arrives. */
+    /** Requests a change to the local player’s stream-synced data. The key gets the client: prefix automatically. The server keeps up to 64 such keys and 64 KiB of keys and JSON values in all per player, accepts up to 64 KiB of changes in 4 s, and refuses the rest. The boolean reports local submission only. With { confirm: true }, the promise resolves true when the server holds the requested value, including an unchanged value, or false on refusal. A missing reply rejects the promise. Local data updates separately when the change arrives. */
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, ClientStreamKey<K>>): boolean;
     setStreamSyncedMeta<K extends string>(key: K, value: CustomMetaValue<ICustomPlayerStreamSyncedMeta, ClientStreamKey<K>>, options: { confirm: true }): Promise<boolean>;
     /** Calls callback once after delayMs (default 0, negative counts as 0), checked once a frame, so never before the next frame. Returns an id for clearTimeout or clearTimer; it ends when the resource stops, and a callback that is not a function throws a TypeError. */

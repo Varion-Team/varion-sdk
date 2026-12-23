@@ -106,9 +106,11 @@ function forwarder({ upstream, fallback, shimSources, log }) {
       const reading = req.method === 'GET' || req.method === 'HEAD';
       if (status === 404 && fallback && reading) {
         answer.resume();
-        answerFromFallback(fallback, req, res, (error) =>
-          answerUnreachable(res, fallback, error, log),
-        );
+        answerFromFallback(fallback, {
+          req,
+          res,
+          onError: (error) => answerUnreachable(res, fallback, error, log),
+        });
       } else if (wantsShims(req, answer, shimSources)) {
         answerWithShims(answer, res, shimSources);
       } else {

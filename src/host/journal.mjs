@@ -20,6 +20,8 @@ export class DeployJournal {
     this.reportStatus = reportStatus;
     this.records = readJson(layout.deploys, { format: 1, deploys: {} });
     this.unsent = readJson(layout.outbox, { format: 1, statuses: [] });
+    // the files that could not be written: what belongs there is only in memory
+    this.unwritten = new Map();
     // the deploy the host is carrying out right now, if any
     this.current = null;
     this.sending = null;
@@ -39,7 +41,28 @@ export class DeployJournal {
     deploys[deployId] = { ...(deploys[deployId] || {}), ...fields, at: new Date().toISOString() };
     const ids = Object.keys(deploys);
     for (const id of ids.slice(0, Math.max(0, ids.length - RECORDS_KEPT))) delete deploys[id];
-    writeJsonAtomic(this.layout.deploys, this.records);
+    this.write(this.layout.deploys, this.records);
+  }
+
+  // A full disk or a program holding the file must not end the host: the game servers would run
+  // on with nobody watching them.
+  write(file, value) {
+    try {
+      writeJsonAtomic(file, value);
+      this.unwritten.delete(file);
+    } catch (error) {
+      if (!this.unwritten.has(file)) {
+        this.log.warn(
+          t('{file} could not be written ({error}); the host goes on and tries again', {
+            file,
+            error: errorMessage(error),
+          }),
+          { file },
+          'state-not-written',
+        );
+      }
+      this.unwritten.set(file, value);
+    }
   }
 
   // A request was accepted: the host works on this deploy until `end`.
@@ -126,7 +149,7 @@ export class DeployJournal {
       .filter((item) => item.deployId !== deployId)
       .concat([status])
       .slice(-UNSENT_KEPT);
-    writeJsonAtomic(this.layout.outbox, this.unsent);
+    this.write(this.layout.outbox, this.unsent);
     this.log.warn(
       t('the status of {deployId} did not reach the cabinet ({error}); will send it later', {
         deployId,
@@ -146,6 +169,7 @@ export class DeployJournal {
   }
 
   async sendRound() {
+    for (const [file, value] of [...this.unwritten]) this.write(file, value);
     const settled = new Set();
     for (const status of [...this.unsent.statuses]) {
       try {
@@ -158,7 +182,7 @@ export class DeployJournal {
     if (!settled.size) return;
     // a status queued while this round was waiting for the cabinet stays
     this.unsent.statuses = this.unsent.statuses.filter((status) => !settled.has(status));
-    writeJsonAtomic(this.layout.outbox, this.unsent);
+    this.write(this.layout.outbox, this.unsent);
   }
 
   // The deploys an earlier run of the host did not finish: they failed with that run.
@@ -185,7 +209,7 @@ export class DeployJournal {
         'deploy-interrupted',
       );
     }
-    writeJsonAtomic(this.layout.deploys, this.records);
-    writeJsonAtomic(this.layout.outbox, this.unsent);
+    this.write(this.layout.deploys, this.records);
+    this.write(this.layout.outbox, this.unsent);
   }
 }

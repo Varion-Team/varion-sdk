@@ -48,7 +48,7 @@ export function fillPlaceholders(text, { name, title, db, port = 7788 }) {
 
 const comment = (text) => `# ${text}`;
 
-function varionTomlText({ name, title, engine, port, db, dbPort }) {
+function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
   const httpPort = port + 1;
   const lines = [
     comment(t('{title}: a Varion game mode. The only settings file of the project.', { title })),
@@ -98,19 +98,25 @@ function varionTomlText({ name, title, engine, port, db, dbPort }) {
     'spawn = [211.0, -816.3, 30.7]',
     '',
     '[build]',
-    'server = "src/server/index.ts"',
-    'client = "src/client/index.ts"',
-    'ui = "src/ui"',
-    '',
-    '[config]',
-    comment(t('Read by the server with varion.getResourceConfig().')),
-    'messagesPerSecond = 3',
-    'spawnX = 211.0',
-    'spawnY = -816.3',
-    'spawnZ = 30.7',
-    'spawnHeading = 157.0',
-    'spawnModel = "mp_m_freemode_01"',
   );
+  if (csharp) {
+    lines.push('server = "src/server/Main.cs"', 'client = "src/client/Main.cs"', 'ui = ""');
+  } else {
+    lines.push(
+      'server = "src/server/index.ts"',
+      'client = "src/client/index.ts"',
+      'ui = "src/ui"',
+      '',
+      '[config]',
+      comment(t('Read by the server with varion.getResourceConfig().')),
+      'messagesPerSecond = 3',
+      'spawnX = 211.0',
+      'spawnY = -816.3',
+      'spawnZ = 30.7',
+      'spawnHeading = 157.0',
+      'spawnModel = "mp_m_freemode_01"',
+    );
+  }
   if (db) {
     lines.push(
       '',
@@ -161,7 +167,7 @@ function varionTomlText({ name, title, engine, port, db, dbPort }) {
   return `${lines.join('\n')}\n`;
 }
 
-export function packageJsonText({ name, spec, db }) {
+export function packageJsonText({ name, spec, db, csharp = false }) {
   const pkg = {
     name,
     version: '0.1.0',
@@ -171,16 +177,18 @@ export function packageJsonText({ name, spec, db }) {
       dev: 'varion dev',
       check: 'varion check',
       build: 'varion build --release',
-      ui: 'vite src/ui',
+      ...(!csharp && { ui: 'vite src/ui' }),
     },
     ...(db ? { dependencies: { mysql2: TEMPLATE_VERSIONS.mysql2 } } : {}),
-    devDependencies: {
-      '@types/node': TEMPLATE_VERSIONS['@types/node'],
-      '@varion/sdk': spec,
-      esbuild: TEMPLATE_VERSIONS.esbuild,
-      typescript: TEMPLATE_VERSIONS.typescript,
-      vite: TEMPLATE_VERSIONS.vite,
-    },
+    devDependencies: csharp
+      ? { '@varion/sdk': spec, ...(db && { esbuild: TEMPLATE_VERSIONS.esbuild }) }
+      : {
+          '@types/node': TEMPLATE_VERSIONS['@types/node'],
+          '@varion/sdk': spec,
+          esbuild: TEMPLATE_VERSIONS.esbuild,
+          typescript: TEMPLATE_VERSIONS.typescript,
+          vite: TEMPLATE_VERSIONS.vite,
+        },
     engines: { node: '>=22.12' },
   };
   return `${JSON.stringify(pkg, null, 2)}\n`;
@@ -205,6 +213,27 @@ function envExampleText({ name, db, dbPort }) {
   return `${lines.join('\n')}\n`;
 }
 
+// The major version of pnpm when it is not known.
+const PNPM_MAJOR = 12;
+
+// The templates speak of npm: the same steps for the package manager of the project.
+function forPackageManager(relative, text, { pm, pnpmMajor }) {
+  if (pm === 'npm') return text;
+  if (relative === '.github/workflows/deploy.yml') {
+    const ready = text
+      .replace('cache: npm', `cache: ${pm}`)
+      .replace('npm ci', `${pm} install --frozen-lockfile`);
+    if (pm !== 'pnpm') return ready;
+    return ready.replace(
+      /^( *)(- uses: actions\/setup-node)/m,
+      `$1- uses: pnpm/action-setup@v6\n$1  with:\n$1    version: ${pnpmMajor}\n\n$1$2`,
+    );
+  }
+  if (relative === 'README.md')
+    return text.replaceAll('npm run ', `${pm} run `).replaceAll('npm install', `${pm} install`);
+  return text;
+}
+
 // README.ru.md wins over README.md for Russian, and is dropped otherwise
 function localized(files) {
   const locale = getLocale();
@@ -225,10 +254,13 @@ export function generateProject({
   engine,
   port,
   db = false,
+  csharp = false,
   dbPort = 3317,
   sdkDir,
   spec,
   types,
+  pm = 'npm',
+  pnpmMajor = PNPM_MAJOR,
 }) {
   if (!RESOURCE_NAME.test(name)) {
     throw new CliError(
@@ -266,11 +298,26 @@ export function generateProject({
     written.push(relative);
   };
 
-  const templates = [path.join(sdkDir, 'templates', 'mode')];
-  if (db) templates.push(path.join(sdkDir, 'templates', 'mode-db'));
+  const mode = path.join(sdkDir, 'templates', 'mode');
   const files = new Map();
-  for (const template of templates) {
-    for (const relative of walkFiles(template)) files.set(relative, path.join(template, relative));
+  if (csharp) {
+    files.set('_gitignore', path.join(mode, '_gitignore'));
+    for (const side of ['server', 'client']) {
+      files.set(`src/${side}/Main.cs`, path.join(sdkDir, 'templates', 'csharp', `${side}.cs`));
+    }
+    if (db) {
+      const database = path.join(sdkDir, 'templates', 'csharp', 'db');
+      files.set('src/server/Main.cs', path.join(database, 'server.cs'));
+      files.set('src/server/Storage.cs', path.join(database, 'Storage.cs'));
+      files.set('db/seed.sql', path.join(sdkDir, 'templates', 'mode-db', 'db', 'seed.sql'));
+    }
+  } else {
+    const templates = [mode];
+    if (db) templates.push(path.join(sdkDir, 'templates', 'mode-db'));
+    for (const template of templates) {
+      for (const relative of walkFiles(template))
+        files.set(relative, path.join(template, relative));
+    }
   }
   for (const [relative, source] of localized(files)) {
     const target = relative
@@ -281,11 +328,17 @@ export function generateProject({
     const bytes = fs.readFileSync(source);
     const text = bytes.toString('utf8');
     const isText = Buffer.from(text, 'utf8').equals(bytes);
-    write(target, isText ? fillPlaceholders(text, { name, title, db, port }) : bytes);
+    const own = isText && forPackageManager(target, text, { pm, pnpmMajor });
+    write(target, isText ? fillPlaceholders(own, { name, title, db, port }) : bytes);
   }
-  write('varion.toml', varionTomlText({ name, title, engine, port, db, dbPort }));
-  write('package.json', packageJsonText({ name, spec: spec || sdkSpec(sdkDir), db }));
+  write('varion.toml', varionTomlText({ name, title, engine, port, db, dbPort, csharp }));
+  write('package.json', packageJsonText({ name, spec: spec || sdkSpec(sdkDir), db, csharp }));
+  // pnpm 11 and newer end the install with an error until the build script of esbuild is allowed;
+  // the older ones do not need the file, and pnpm 9 does not take it without a list of packages
+  if (pm === 'pnpm' && pnpmMajor > 10 && (!csharp || db))
+    write('pnpm-workspace.yaml', 'allowBuilds:\n  esbuild: true\n');
   write('.env.example', envExampleText({ name, db, dbPort }));
-  written.push(...writeProjectTypes(dir, types ?? bundledDeclarations(sdkDir)).written);
+  if (!csharp)
+    written.push(...writeProjectTypes(dir, types ?? bundledDeclarations(sdkDir)).written);
   return written.sort();
 }

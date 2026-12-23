@@ -178,6 +178,69 @@ test('Russian: the README and the varion.toml comments follow the language', () 
   }
 });
 
+const DEPLOY = '.github/workflows/deploy.yml';
+
+// The deploy workflow and the other files of a project kept with this package manager.
+function projectFor(options) {
+  const dir = path.join(tempDir(), 'city');
+  const files = generateProject({
+    dir,
+    name: 'city',
+    title: 'City',
+    engine: ENGINE,
+    port: 7788,
+    sdkDir: CLI_DIR,
+    spec: 'x',
+    ...options,
+  });
+  const workflow = files.includes(DEPLOY) && read(dir, DEPLOY);
+  return { dir, files, workflow };
+}
+
+test('npm: the workflow is the one of the template, and there are no pnpm settings', () => {
+  const npm = projectFor({ pm: 'npm' });
+  assert.equal(npm.workflow, read(CLI_DIR, 'templates/mode/_github/workflows/deploy.yml'));
+  assert.equal(npm.files.includes('pnpm-workspace.yaml'), false);
+  assert.match(read(npm.dir, 'README.md'), /`npm run dev`/);
+  assert.deepEqual(projectFor({}).files, npm.files);
+});
+
+test('pnpm: the workflow installs pnpm first, and esbuild may run its install script', () => {
+  const pnpm = projectFor({ pm: 'pnpm', pnpmMajor: 11 });
+  const at = (text) => {
+    const index = pnpm.workflow.indexOf(text);
+    assert.notEqual(index, -1, text);
+    return index;
+  };
+  // setup-node looks for pnpm to find its cache
+  assert.ok(at('- uses: pnpm/action-setup@') < at('- uses: actions/setup-node@'));
+  assert.match(
+    pnpm.workflow,
+    /^ {6}- uses: pnpm\/action-setup@v\d+\r?\n {8}with:\r?\n {10}version: 11\r?$/m,
+  );
+  assert.ok(at('cache: pnpm') < at('run: pnpm install --frozen-lockfile'));
+  assert.ok(at('npx varion deploy') > 0);
+  assert.doesNotMatch(pnpm.workflow, /npm ci|cache: npm/);
+  assert.equal(read(pnpm.dir, 'pnpm-workspace.yaml'), 'allowBuilds:\n  esbuild: true\n');
+  assert.match(read(pnpm.dir, 'README.md'), /`pnpm run dev`/);
+  assert.doesNotMatch(read(pnpm.dir, 'README.md'), /\bnpm (run|install)/);
+
+  // older ones do not need the settings, and a C# mode has no esbuild
+  for (const options of [{ pnpmMajor: 10 }, { pnpmMajor: 12, csharp: true }]) {
+    const { files } = projectFor({ pm: 'pnpm', ...options });
+    assert.equal(files.includes('pnpm-workspace.yaml'), false);
+  }
+  assert.equal(projectFor({ pm: 'pnpm' }).files.includes('pnpm-workspace.yaml'), true);
+});
+
+test('yarn: the workflow installs from yarn.lock', () => {
+  const yarn = projectFor({ pm: 'yarn' });
+  assert.match(yarn.workflow, /cache: yarn\b/);
+  assert.match(yarn.workflow, /run: yarn install --frozen-lockfile/);
+  assert.doesNotMatch(yarn.workflow, /npm ci|cache: npm|pnpm/);
+  assert.equal(yarn.files.includes('pnpm-workspace.yaml'), false);
+});
+
 test('names, folders and placeholders', () => {
   const generate = (dir, name) =>
     generateProject({
