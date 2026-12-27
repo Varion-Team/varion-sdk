@@ -7,8 +7,12 @@ public static partial class Program
 {
     static void Start(dynamic varion)
     {
-        Events.OnPlayerReady(player =>
-            player.Spawn("mp_m_freemode_01", new { x = 211, y = -816.3, z = 30.7 }));
+        Events.OnPlayerReady(Spawn);
+        // A killed player stays on the ground until the server spawns them again.
+        Events.OnPlayerDeath((player, killer, weapon) => Api.SetTimeout((Action)(() =>
+        {
+            if (player.Valid && player.IsDead) Spawn(player);
+        }), 5000));
         Events.OnPlayerEnteredVehicle((player, vehicle, seat) =>
         {
             if (seat == 1) Api.Log(player.Name + " took the wheel");
@@ -19,4 +23,7 @@ public static partial class Program
                 Api.EmitClient(player, "driver:welcome", "Welcome, " + player.Name);
         }));
     }
+
+    static void Spawn(Player player) =>
+        player.Spawn("mp_m_freemode_01", new { x = 211, y = -816.3, z = 30.7 });
 }

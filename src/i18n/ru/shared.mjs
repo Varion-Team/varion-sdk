@@ -11,6 +11,8 @@ export default {
 
   // Files
   '{path}: not a file or a folder (a link?)': '{path}: не файл и не папка (ссылка?)',
+  '{path} is a link to a folder, and links are not copied: put the files there instead':
+    '{path} — ссылка на папку, а ссылки не копируются: положи туда сами файлы',
   '{file}: broken JSON ({reason})': '{file}: испорченный JSON ({reason})',
 
   // HTTP

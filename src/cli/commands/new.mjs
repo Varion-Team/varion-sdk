@@ -43,9 +43,9 @@ function initRepository(dir, output) {
   return { initialized: true, committed };
 }
 
-// Undefined when pnpm is not here to say it.
-async function pnpmMajorVersion(cwd) {
-  const { output } = await runPackageManager('pnpm', ['--version'], { cwd, stdio: 'pipe' });
+// Undefined when the package manager is not here to say it.
+async function majorVersion(pm, cwd) {
+  const { output } = await runPackageManager(pm, ['--version'], { cwd, stdio: 'pipe' });
   const [major] = /^\d+(?=\.\d+\.\d+)/m.exec(output) ?? [];
   return major && Number(major);
 }
@@ -142,7 +142,7 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     spec: options.sdk || sdkSpec(cliDir),
     types,
     pm,
-    pnpmMajor: pm === 'pnpm' ? await pnpmMajorVersion(base) : undefined,
+    pnpmMajor: pm === 'pnpm' ? await majorVersion(pm, base) : undefined,
   });
   output.event(
     'new',
@@ -166,13 +166,15 @@ export async function run(argv, { output: root, cliDir, serverIndex = serverInde
     return dev.run(['--cwd', dir, ...(options.play ? ['--play'] : [])], { output: root, cliDir });
   }
 
-  output.line(nextSteps({ dir, pm, port, installLater: options.noInstall, csharp }));
+  output.line(nextSteps({ dir, name, pm, port, installLater: options.noInstall, csharp }));
   return 0;
 }
 
 async function installDependencies(dir, pm, output) {
   output.info(t('installing dependencies ({pm} install)', { pm }));
-  const installed = await runPackageManager(pm, ['install'], {
+  // Inside a workspace npm reads only the .npmrc of its root, not the one of the new project.
+  const permission = pm === 'npm' && (await majorVersion(pm, dir)) > 11 ? ['--allow-git=root'] : [];
+  const installed = await runPackageManager(pm, ['install', ...permission], {
     cwd: dir,
     stdio: output.json ? 'pipe' : 'inherit',
   });
@@ -188,7 +190,7 @@ async function installDependencies(dir, pm, output) {
   }
 }
 
-function nextSteps({ dir, pm, port, installLater, csharp }) {
+function nextSteps({ dir, name, pm, port, installLater, csharp }) {
   const relative = path.relative(process.cwd(), dir) || '.';
   const runScript = pm === 'npm' ? 'npm run' : pm;
   return [
@@ -198,8 +200,14 @@ function nextSteps({ dir, pm, port, installLater, csharp }) {
     ...(installLater ? [`  ${pm} install`] : []),
     `  ${runScript} dev      # ${t('server on 127.0.0.1:{port}, restarts on save', { port })}`,
     '',
-    csharp
-      ? t('Build with the .NET 10 SDK. Edit src/server/Main.cs and src/client/Main.cs.')
-      : t('Events live in src/shared/events.ts, settings in varion.toml, details in README.md'),
+    ...(csharp
+      ? [
+          t('Build with the .NET 10 SDK. Edit src/server/Main.cs and src/client/Main.cs.'),
+          t('For an editor: run {command} once, then open {file}.', {
+            command: `${runScript} check`,
+            file: `${name}.slnx`,
+          }),
+        ]
+      : [t('Events live in src/shared/events.ts, settings in varion.toml, details in README.md')]),
   ].join('\n');
 }

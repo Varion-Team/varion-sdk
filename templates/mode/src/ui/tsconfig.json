@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "lib": ["es2022", "dom", "dom.iterable"] },
-  "include": ["./**/*.ts", "../shared/**/*.ts"]
+  "compilerOptions": { "lib": ["es2022", "dom", "dom.iterable"], "jsx": "react-jsx" },
+  "include": ["./**/*.ts", "./**/*.tsx", "../shared/**/*.ts"]
 }

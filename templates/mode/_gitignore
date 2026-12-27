@@ -1,5 +1,7 @@
 .varion/
 node_modules/
+assets-source/
+.vs/
 
 # secrets stay on this machine
 .env

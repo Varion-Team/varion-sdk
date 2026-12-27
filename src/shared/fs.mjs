@@ -198,6 +198,15 @@ export function linkTree(source, target) {
 
 export function copyIfChanged(from, to) {
   const source = fs.statSync(from);
+  // walkFiles gives a link as a file: a copy of the folder behind it ends with a bare EPERM
+  if (source.isDirectory()) {
+    throw new VarionError(
+      t('{path} is a link to a folder, and links are not copied: put the files there instead', {
+        path: from,
+      }),
+      { code: 'not-a-file' },
+    );
+  }
   let target = null;
   try {
     target = fs.statSync(to);

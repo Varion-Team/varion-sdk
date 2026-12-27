@@ -4,6 +4,8 @@ import { checkEntryPath } from '../shared/zip.mjs';
 import { HostError } from './errors.mjs';
 
 const INSTANCE_NAME = /^[a-z0-9][a-z0-9._-]{0,159}$/;
+// by name they stand in the order they were begun
+export const SERVER_LOG = /^server-\d{8}-\d{6}.*\.log$/;
 
 export function defaultRoot(env = process.env, platform = process.platform) {
   if (env.VARION_HOST_ROOT) return path.resolve(env.VARION_HOST_ROOT);

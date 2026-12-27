@@ -46,13 +46,17 @@ function listedResources(serverDir, lists) {
   return names;
 }
 
+// The server takes a folder with a resource.toml, and one with nothing but a dlc.rpf.
+const isResource = (dir) =>
+  ['resource.toml', 'dlc.rpf'].some((file) => fs.existsSync(path.join(dir, file)));
+
 export function syncExtraResources(project, serverDir) {
   const missing = [];
   for (const name of project.config.resources.extra) {
     const from = path.join(project.config.resources.dir, name);
     const to = path.join(serverDir, 'resources', name);
-    if (fs.existsSync(path.join(from, 'resource.toml'))) mirrorDir(from, to);
-    else if (!fs.existsSync(path.join(to, 'resource.toml'))) missing.push(name);
+    if (isResource(from)) mirrorDir(from, to);
+    else if (!isResource(to)) missing.push(name);
   }
   return missing;
 }
@@ -76,6 +80,9 @@ export function writeServerFolder(
     serverTomlText(settings, { resources: ordered, gamemode }),
     'utf8',
   );
+  // Node takes "type" from the nearest package.json above a file. Without one here it would be the
+  // project's "type": "module", and a resource written with require would not start.
+  fs.writeFileSync(path.join(serverDir, 'package.json'), '{ "private": true }\n', 'utf8');
   fs.writeFileSync(
     path.join(serverDir, '.env'),
     stringifyDotenv(envValues, {

@@ -18,7 +18,17 @@ export function commandFlags(argv) {
   return { json, help };
 }
 
+// Thrown in place of parsed arguments when help is asked for: every command parses its
+// arguments before anything else, and what it takes is known only there.
+export class HelpRequest extends Error {
+  constructor(spec) {
+    super('help');
+    this.spec = spec;
+  }
+}
+
 export function parseArgs(argv, spec = {}) {
+  if (commandFlags(argv).help) throw new HelpRequest(spec);
   const options = {};
   const positionals = [];
   const known = spec.options || {};

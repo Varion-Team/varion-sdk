@@ -45,10 +45,18 @@ test(
       entry: path.join(root, 'src/server/Main.cs'),
       resourceDir,
     });
+    // the solution of the project names the file this build has made
+    assert.ok(fs.existsSync(path.join(root, '.varion/csharp/server/VarionScript.csproj')));
+    assert.match(
+      fs.readFileSync(path.join(root, 'visits.slnx'), 'utf8'),
+      /"\.varion\/csharp\/server\/VarionScript\.csproj"/,
+    );
     const script = fs.readFileSync(path.join(resourceDir, 'server/index.js'), 'utf8');
     const events = {},
       messages = [],
       errors = [],
+      warnings = [],
+      timers = [],
       queries = [];
     let total = 0,
       opens = 0,
@@ -95,11 +103,18 @@ test(
         };
       },
       varion: {
+        CloudAuthResult: { Success: 0 },
         on(name, callback) {
           events[name] = callback;
         },
         onClient() {},
+        setTimeout(callback) {
+          timers.push(callback);
+        },
         log() {},
+        logWarning(message) {
+          warnings.push(message);
+        },
         logError(message) {
           errors.push(message);
         },
@@ -112,7 +127,17 @@ test(
       timeout: 5000,
       contextCodeGeneration: { strings: false, wasm: false },
     });
-    const player = { name: "O'Neil", id: 12, valid: true, isReady: true, spawn() {} };
+    const spawned = [];
+    const player = {
+      name: "O'Neil",
+      id: 12,
+      ip: '::ffff:127.0.0.1',
+      cloudAuthResult: 1,
+      cloudID: '',
+      valid: true,
+      isReady: true,
+      spawn: (...at) => spawned.push(JSON.stringify(at)),
+    };
     await events.resourceStart(false);
     await events.playerReady(player);
     await events.playerReady(player);
@@ -124,11 +149,34 @@ test(
     assert.equal(queries.length, 6);
     assert.deepEqual(queries.slice(0, 2), [
       [
-        'INSERT INTO visits (player, total) VALUES (?, 1) ON DUPLICATE KEY UPDATE total = total + 1',
-        player.name,
+        'INSERT INTO visits (account, total) VALUES (?, 1) ON DUPLICATE KEY UPDATE total = total + 1',
+        "local:O'Neil",
       ],
-      ['SELECT total FROM visits WHERE player = ?', player.name],
+      ['SELECT total FROM visits WHERE account = ?', "local:O'Neil"],
     ]);
+    // A verified account is the key from anywhere; without one nothing is saved.
+    player.valid = true;
+    Object.assign(player, { ip: '::ffff:203.0.113.7', cloudAuthResult: 0, cloudID: 'account' });
+    await events.playerReady(player);
+    assert.equal(queries.at(-1)[1], 'account');
+    const saved = queries.length;
+    player.cloudAuthResult = 2;
+    await events.playerReady(player);
+    assert.equal(queries.length, saved);
+    assert.equal(warnings.length, 1);
+    assert.equal(messages.at(-1), "Welcome, O'Neil!");
+    player.cloudAuthResult = 0;
+
+    // A killed player comes back unless they left or already live again.
+    const before = spawned.length;
+    for (const after of [{ isDead: true }, { isDead: false }, { isDead: true, valid: false }]) {
+      events.playerDeath(player, null, 0);
+      Object.assign(player, after);
+      timers.shift()();
+    }
+    assert.equal(spawned.length, before + 1);
+    assert.equal(new Set(spawned).size, 1);
+
     player.valid = true;
     offline = true;
     await events.playerReady(player);

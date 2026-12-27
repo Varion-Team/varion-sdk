@@ -37,6 +37,8 @@ test('new --csharp generates two C# entry points and no TypeScript or UI project
   assert.deepEqual(event.files, [
     '.env.example',
     '.gitignore',
+    '.npmrc',
+    'drive.slnx',
     'package.json',
     'src/client/Main.cs',
     'src/server/Main.cs',
@@ -53,6 +55,13 @@ test('new --csharp generates two C# entry points and no TypeScript or UI project
     assert.equal(
       read(config.build[side]),
       fs.readFileSync(path.join(CLI_DIR, 'templates', 'csharp', `${side}.cs`), 'utf8'),
+    );
+    // Both projects are named VarionScript: outside of folders a solution refuses the second one.
+    assert.match(
+      read('drive.slnx'),
+      new RegExp(
+        `<Folder Name="/${side}/">\\s*<Project Path="\\.varion/csharp/${side}/VarionScript\\.csproj" />\\s*</Folder>`,
+      ),
     );
   }
   const pkg = JSON.parse(read('package.json'));
@@ -77,6 +86,7 @@ test('new --csharp accepts a local engine without TypeScript declarations and gi
       assert.match(text, /\.NET 10 SDK/);
       assert.match(text, /src\/server\/Main\.cs/);
       assert.match(text, /src\/client\/Main\.cs/);
+      assert.match(text, / check\b.* drive\.slnx\./);
       assert.doesNotMatch(text, /events\.ts|README\.md/);
       const config = parseToml(fs.readFileSync(path.join(dir, 'varion.toml'), 'utf8'));
       assert.equal(path.resolve(config.engine.path), engine);

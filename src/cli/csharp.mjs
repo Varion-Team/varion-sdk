@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
+import { createRequire, isBuiltin } from 'node:module';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { Script } from 'node:vm';
@@ -8,6 +9,7 @@ import {
   copyIfChanged,
   ensureDir,
   isInside,
+  readJson,
   readText,
   sha256,
   sleep,
@@ -15,7 +17,8 @@ import {
   walkFiles,
   writeFileAtomic,
 } from '../shared/fs.mjs';
-import { t } from '../i18n/index.mjs';
+import { getLocale, t } from '../i18n/index.mjs';
+import { toolsDir } from './paths.mjs';
 import { loadEsbuild } from './tools.mjs';
 
 const run = promisify(execFile);
@@ -27,17 +30,56 @@ export function isCSharp(entry) {
 
 // The compiler prints each error twice, inside a long MSBuild log. Return them in
 // the shape of esbuild errors, which the build and the check already report.
-function compileErrors(log, files) {
+export function compileErrors(log, files) {
   const found = new Map();
+  const explained = new Set();
   const line = /^\s*(.+?\.cs)\((\d+),(\d+)\): error (\w+): (.+?)(?: \[[^\]]+\])?\s*$/gm;
-  for (const [, named, row, column, code, text] of log.matchAll(line)) {
+  for (const [, named, row, column, code, said] of log.matchAll(line)) {
     const file = sourceNamed(named, files);
-    found.set([file, row, column, code].join('|'), {
-      text: code + ': ' + text,
-      location: { file, line: Number(row), column: Number(column) - 1 },
-    });
+    const key = [file, row, column, code].join('|');
+    if (found.has(key)) continue;
+    let text = code + ': ' + forScript(said);
+    const note = explanation(code, said, () => readText(file).split('\n')[row - 1] ?? '');
+    if (note && !explained.has(note)) text = text.replace(/\.?$/, '. ') + note;
+    explained.add(note);
+    found.set(key, { text, location: { file, line: Number(row), column: Number(column) - 1 } });
   }
   return [...found.values()];
+}
+
+// The compiler's advice is for an ordinary project: a script has no references to add.
+function forScript(said) {
+  return said
+    .replace(' (are you missing an assembly reference?)', '')
+    .replace(' or an assembly reference?)', '?)')
+    .replace('in the browser environment', 'in C# scripts');
+}
+
+function explanation(code, said, source) {
+  if (code === 'CS0128') {
+    return t(
+      'If two examples are pasted into one method, put each into its own and call it from Start.',
+    );
+  }
+  if (code === 'CS0161') {
+    return t('Add a return, for example at the end of the method.');
+  }
+  if (
+    /^(File I\/O|Threading primitives|Sockets) \(/.test(said) ||
+    (code === 'CS0234' && /namespace '(System|Microsoft)\b/.test(said)) ||
+    (code === 'CS0246' && /^\s*using\b/.test(source()))
+  ) {
+    return t(
+      'C# scripts have only a part of .NET, and NuGet packages cannot be added. What to use instead: {url}',
+      { url: `https://docs.varionmp.net/${getLocale()}/csharp` },
+    );
+  }
+  return '';
+}
+
+function compileFailure(errors, cause) {
+  const message = errors.map(({ text, location: at }) => `${at.file}(${at.line}): ${text}`);
+  return Object.assign(new Error(message.join('\n'), { cause }), { errors });
 }
 
 // On Windows MSBuild reads the UTF-8 output of the compiler in the old console
@@ -71,10 +113,7 @@ async function dotnet(args, cwd, files = []) {
       throw new Error(t('Building C# scripts requires the .NET 10 SDK.'), { cause: error });
     }
     const errors = compileErrors(details, files);
-    if (errors.length) {
-      const message = errors.map(({ text, location: at }) => `${at.file}(${at.line}): ${text}`);
-      throw Object.assign(new Error(message.join('\n'), { cause: error }), { errors });
-    }
+    if (errors.length) throw compileFailure(errors, error);
     // An older SDK fails to read the tool manifest with a stack trace.
     const found = await run('dotnet', ['--version'], options).catch(() => null);
     const version = found?.stdout.trim();
@@ -141,18 +180,22 @@ function sources(root, work, part, entry, entries) {
 async function exclusive(work, action) {
   const lock = path.join(work, '.lock');
   const deadline = Date.now() + 240_000;
+  let refusals = 0;
   for (;;) {
     try {
       fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
       break;
     } catch (error) {
-      if (!['EEXIST', 'EPERM', 'EBUSY'].includes(error.code)) throw error;
+      // Windows refuses for a moment while the last owner deletes the file, and for good in a
+      // folder without the right to write.
+      const refused = ['EPERM', 'EBUSY'].includes(error.code) && ++refusals <= 20;
+      if (error.code !== 'EEXIST' && !refused) throw error;
       if (Date.now() > deadline) {
         throw new Error(t('Another build of this C# part is running.'), { cause: error });
       }
     }
-    if (lockHeld(lock)) await sleep(100);
-    else fs.rmSync(lock, { force: true });
+    if (!lockHeld(lock)) fs.rmSync(lock, { force: true });
+    await sleep(100);
   }
   const refresh = setInterval(() => {
     const now = new Date();
@@ -179,7 +222,7 @@ function lockHeld(lock) {
 
 // What a page can load. Notes, sources and project files next to it stay private.
 const pageAsset =
-  /\.(?:css|js|mjs|json|html|svg|png|jpe?g|gif|webp|avif|bmp|ico|cur|woff2?|ttf|otf|mp3|ogg|wav|m4a|aac|flac|webm|mp4|wasm|glb|gltf|xml|csv)$/i;
+  /\.(?:css|js|mjs|json|html|svg|png|jpe?g|gif|webp|avif|bmp|ico|cur|woff2?|ttf|otf|mp3|ogg|wav|m4a|aac|flac|webm|mp4|wasm|glb|gltf|xml|csv|rml|rcss)$/i;
 
 function pageFiles(entry) {
   return walkFiles(path.dirname(entry), {
@@ -288,24 +331,27 @@ function plainClient(entry) {
   const start =
     'Transpose.assembly("VarionScript",function($asm,globals){"use strict";Transpose.define("Program",';
   const end = ')});';
+  // Only an async Start gives a promise, and it needs the library anyway.
+  const call = 'Program.Start(Program.RuntimeApi,Program.RuntimeApi.natives)';
+  const watched = `Transpose.toPromise(${call})`;
   const fields =
-    '},statics:{fields:{RuntimeApi:null,PackedHandlers:null},ctors:{init:function(){Program.PackedHandlers=new WeakMap}},methods:{';
+    '},statics:{fields:{RuntimeApi:null,PackedHandlers:null},ctors:{init:function(){Program.RuntimeApi=';
+  const ready = ';Program.PackedHandlers=new WeakMap}},methods:{';
   const tail = '}},ctors:{ctor:function(){this.$initialize()}}}';
   const body = entry.replace(loader, '').trimEnd();
   if (!body.startsWith(start) || !body.endsWith(end)) return null;
   const type = body.slice(start.length, -end.length);
   const split = type.indexOf(fields);
-  if (split < 0 || !type.endsWith(tail)) return null;
-  const main = type.slice(0, split);
+  const readyAt = type.indexOf(ready, split);
+  if (split < 0 || readyAt < 0 || !type.endsWith(tail)) return null;
   if (
-    !main.startsWith('{main:function(){Program.RuntimeApi=') ||
-    !main.includes(
-      'typeof Transpose=="undefined"||!Transpose.is(result,System.Threading.Tasks.Task)',
-    ) ||
-    !main.endsWith('Program.Start(Program.RuntimeApi,Program.RuntimeApi.natives)')
+    type.slice(0, split) !== `{main:function(){${watched}` ||
+    !type
+      .slice(split, readyAt)
+      .includes('typeof Transpose=="undefined"||!Transpose.is(result,System.Threading.Tasks.Task)')
   )
     return null;
-  const methods = type.slice(split + fields.length, -tail.length);
+  const methods = type.slice(readyAt + ready.length, -tail.length);
   // Non-ASCII escapes (e.g. localized strings) cannot spell ASCII runtime
   // names. Keep the emitted source intact and inspect only the dependency scan.
   // Event values arrive in a tagged object[], which needs only the small stand-in below.
@@ -328,7 +374,7 @@ function plainClient(entry) {
     values.$type = { $elementType };
     return values;
   } } };
-  const descriptor = ${type};
+  const descriptor = ${type.replace(watched, call)};
   const Program = Object.assign(descriptor.statics.fields, descriptor.statics.methods);
   descriptor.statics.ctors.init();
   descriptor.main();
@@ -349,7 +395,7 @@ const reserved = new Set(
   (
     'Array BigInt Boolean Date Error Function JSON Math Number Object Promise Proxy Reflect RegExp ' +
     'String Symbol System Transpose TransposeR TypeError WeakMap globalThis __proto__ constructor ' +
-    '$$classes $$v'
+    '$$classes'
   ).split(' '),
 );
 
@@ -374,21 +420,19 @@ function topLevelNames(entry) {
 }
 
 // QuickJS shares its global object across resources. Bind Transpose's runtime
-// and all top-level classes or namespaces locally on every start.
+// and all top-level classes or namespaces locally on every start. The classes stay
+// the accessors that Transpose makes: the first use of one starts its static fields.
 function clientScript(runtime, entry) {
   const plain = plainClient(entry);
   if (plain) return plain;
-  const bindings = [...topLevelNames(entry)]
-    .map((name) => '    let ' + name + '; $$classes.' + name + ' = $$v => { ' + name + ' = $$v; };')
-    .join('\n');
+  const names = [...topLevelNames(entry)].map((name) => name + ': undefined').join(', ');
   return `(function(host) {
   let Transpose, TransposeR, System;
-  const $$classes = Object.create(null);
+  const $$classes = { __proto__: null, ${names} };
   const local = new Proxy(Object.create(host), {
     defineProperty(target, key, desc) {
-      const ok = Reflect.defineProperty(target, key, desc);
-      if (ok && $$classes[key]) $$classes[key](target[key]);
-      return ok;
+      if (key in $$classes) Reflect.defineProperty($$classes, key, desc);
+      return Reflect.defineProperty(target, key, desc);
     }
   });
   Object.defineProperties(local, {
@@ -407,8 +451,7 @@ function clientScript(runtime, entry) {
   });
   (function(globalThis, Object) {
 ${runtime}
-    {
-${bindings}
+    with ($$classes) {
 ${entry}
     }
   }).call(local, local, localObject);
@@ -416,37 +459,79 @@ ${entry}
 `;
 }
 
-// The database template imports mysql2 in server code. Package the driver with
-// the script, leaving process.env reads for the server and the runtime intact.
-async function bundleDatabase(root, entry, script) {
-  if (!/\brequire\(["']mysql2\/promise["']\)/.test(script)) return script;
-  const { module: esbuild } = await loadEsbuild(root);
-  const result = await esbuild.build({
-    absWorkingDir: root,
-    stdin: { contents: script, resolveDir: path.dirname(entry), sourcefile: 'entry.js' },
-    platform: 'node',
-    target: 'node22',
-    format: 'cjs',
-    bundle: true,
-    write: false,
-    charset: 'utf8',
-    logLevel: 'silent',
-    legalComments: 'none',
-  });
-  return result.outputFiles[0].text;
+// Transpose lets these through and only leaves out the assembly: a name taken twice in a method,
+// a branch without a return, an await outside an async method. Such a script does not load or
+// gives undefined, so the C# compiler of the .NET SDK is asked where the mistake is.
+const UNSAID = /^CS(0128|0161|4032):/;
+
+async function reportUnsaid(project, work, files) {
+  const args = ['build', project, '-c', 'Release', '--nologo', '-t:Compile', '-p:WarningLevel=0'];
+  const failure = await dotnet(args, work, files).catch((error) => error);
+  const errors = (failure?.errors ?? []).filter(({ text }) => UNSAID.test(text));
+  if (errors.length) throw compileFailure(errors, failure);
+}
+
+// require("name") or import("name") of a package: not "./file", "node:os" or varion.require("hud")
+const PACKAGE_CALL =
+  /(?<![\w$.])(?:require|import)\(\s*(["'`])((?:@[\w.~-]+\/)?[\w~-][\w.~-]*)(?:\/[^"'`]*)?\1\s*\)/g;
+
+// A release has no node_modules, so the npm packages of the script go into the script itself.
+// process.env reads are left for the server, and the runtime stays intact.
+export async function bundlePackages(root, entry, script, external = []) {
+  const names = [...script.matchAll(PACKAGE_CALL)]
+    .map(([, , name]) => name)
+    .filter((name) => !isBuiltin(name) && !external.includes(name));
+  if (!names.length) return script;
+  const { resolve } = createRequire(entry);
+  const missing = [...new Set([...names, 'esbuild'])].filter(
+    (name) => !resolve.paths(name).some((folder) => fs.existsSync(path.join(folder, name))),
+  );
+  try {
+    const { module: esbuild } = await loadEsbuild(root);
+    const result = await esbuild.build({
+      absWorkingDir: root,
+      stdin: { contents: script, resolveDir: path.dirname(entry), sourcefile: 'entry.js' },
+      platform: 'node',
+      target: 'node22',
+      format: 'cjs',
+      bundle: true,
+      external,
+      write: false,
+      charset: 'utf8',
+      logLevel: 'silent',
+      legalComments: 'none',
+    });
+    return result.outputFiles[0].text;
+  } catch (error) {
+    if (!missing.length) throw error;
+    const { dependencies, devDependencies } = readJson(path.join(root, 'package.json'), {});
+    const known = { ...dependencies, ...devDependencies };
+    throw new Error(
+      t(
+        'The script uses npm packages, and esbuild puts them into the resource. The project does not have {names}: run {command}',
+        {
+          names: missing.join(', '),
+          command: ['npm install', ...missing.filter((name) => !known[name])].join(' '),
+        },
+      ),
+      { cause: error },
+    );
+  }
 }
 
 // Compile on the developer machine. The game receives an ordinary script in
 // its existing JS runtime. Neither a DLL nor the compiler is sent to players.
-export async function buildCSharp({ root, part, entry, entries = {}, resourceDir }) {
+export async function buildCSharp({ root, part, entry, entries = {}, resourceDir, external = [] }) {
   const work = path.join(root, '.varion', 'csharp', part);
   ensureDir(work);
   if (!isInside(fs.realpathSync(root), fs.realpathSync(work)))
     throw new Error(t('{path}: the C# build folder leads outside the project', { path: work }));
-  return exclusive(work, () => compile({ root, work, part, entry, entries, resourceDir }));
+  return exclusive(work, () =>
+    compile({ root, work, part, entry, entries, resourceDir, external }),
+  );
 }
 
-async function compile({ root, work, part, entry, entries, resourceDir }) {
+async function compile({ root, work, part, entry, entries, resourceDir, external }) {
   let inputs = sources(root, work, part, entry, entries);
   // Keep the addressable SDK on the build machine. The generated externs
   // compile directly to calls against the same objects as TypeScript.
@@ -473,20 +558,30 @@ async function compile({ root, work, part, entry, entries, resourceDir }) {
     .replace('VARION_SIDE', part.toUpperCase())
     .replace('<!-- VARION_SOURCES -->', () => inputs);
   update(path.join(work, project), Buffer.from(projectFile));
-  await dotnet(['tool', 'restore', '--configfile', 'NuGet.Config'], work);
-  await dotnet(['build', project, '-c', 'Release', '--nologo'], work, sourceFiles(entry));
-  const out = path.join(work, 'bin', 'Release', 'netstandard2.0', 'tps');
+  // The first build on a computer downloads the compiler. Two builds that do it at the same moment,
+  // of two parts or of two projects, open one package file, and dotnet stops at that.
+  await exclusive(ensureDir(toolsDir()), () =>
+    dotnet(['tool', 'restore', '--configfile', 'NuGet.Config'], work),
+  );
+  // an error can lie in the generated files next to the project too
+  const files = [...sourceFiles(entry), ...sourceFiles(path.join(work, project))];
+  await dotnet(['build', project, '-c', 'Release', '--nologo'], work, files);
+  const out = path.join(work, 'bin', 'Release', 'netstandard2.0');
+  if (!fs.existsSync(path.join(out, 'VarionScript.dll'))) await reportUnsaid(project, work, files);
   const chunks = ['tps', 'tps.shim', 'entry'].map((name) => {
-    const code = fs.readFileSync(path.join(out, name + '.min.js'), 'utf8');
+    const code = fs.readFileSync(path.join(out, 'tps', name + '.min.js'), 'utf8');
     if (!code.trim())
       throw new Error(t('the C# compiler produced an empty {file}', { file: name + '.min.js' }));
     return code;
   });
   let script = stableEntry(chunks.pop());
-  if (part === 'server') script = await bundleDatabase(root, entry, script);
+  if (part === 'server') script = await bundlePackages(root, entry, script, external);
   const runtime = [...chunks, wireValues].join('\n;\n');
   if (part !== 'client') topLevelNames(script);
-  const bundle = part === 'client' ? clientScript(runtime, script) : runtime + script;
+  // The runtime puts itself on module.exports. Exports() writes there too, so the resource gets an object of its own.
+  const own =
+    part === 'server' ? '\n;if (typeof module !== "undefined") module.exports = {};\n' : '';
+  const bundle = part === 'client' ? clientScript(runtime, script) : runtime + own + script;
   if (!resourceDir) return; // varion check keeps the last working bundle intact.
   const target = path.join(resourceDir, part);
   ensureDir(target);

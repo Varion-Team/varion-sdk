@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import { typecheck } from '../../src/cli/typecheck.mjs';
@@ -43,4 +44,35 @@ test('a tsc that never exits twice ends the check with an error', async () => {
   assert.equal(runs(root), 2);
   assert.equal(ok, false);
   assert.match(results[0].errors.at(-1).text, /tsc did not finish in 1 s, twice in a row/);
+});
+
+test('an edit of a tsconfig, or of one it extends, is seen by the next check', async () => {
+  const root = tempDir();
+  const real = createRequire(import.meta.url).resolve('typescript/bin/tsc');
+  const base = (options) =>
+    JSON.stringify({ compilerOptions: { noEmit: true, types: [], ...options } });
+  writeFiles(root, {
+    'node_modules/typescript/package.json':
+      '{ "name": "typescript", "version": "5.9.3", "bin": { "tsc": "tsc.cjs" } }',
+    'node_modules/typescript/tsc.cjs': `require(${JSON.stringify(real)});`,
+    'tsconfig.base.json': base({}),
+    'src/tsconfig.json': '{ "extends": "../tsconfig.base", "include": ["./*.ts"] }',
+    'src/one.ts': 'const hud = 1;\n',
+    'src/two.ts': 'const hud = 2;\n',
+  });
+  const cacheDir = path.join(root, 'cache');
+  const sides = [{ name: 'server', tsconfig: path.join(root, 'src', 'tsconfig.json') }];
+  const check = async () => {
+    const { results } = await typecheck({ root }, sides, { cacheDir });
+    return results[0].errors.map(({ code }) => code);
+  };
+  assert.deepEqual(await check(), ['TS2451', 'TS2451']);
+  const saved = fs.readdirSync(cacheDir);
+  assert.equal(saved.length, 1);
+  assert.deepEqual(await check(), ['TS2451', 'TS2451']);
+  assert.deepEqual(fs.readdirSync(cacheDir), saved);
+
+  fs.writeFileSync(path.join(root, 'tsconfig.base.json'), base({ moduleDetection: 'force' }));
+  assert.deepEqual(await check(), []);
+  assert.equal(fs.readdirSync(cacheDir).length, 1);
 });

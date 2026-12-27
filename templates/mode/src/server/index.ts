@@ -1,5 +1,6 @@
 import type { Player } from '../../types/varion-server';
 import { chatText } from '../shared/events';
+import { accountOf } from './account';
 import { emitAllClients, emitClient, onClient, onRpc } from './net';
 import { addVisit, closeStorage, openStorage } from './storage';
 
@@ -21,9 +22,6 @@ const spawnPoint = {
   z: config.spawnZ ?? 30.7,
 };
 
-// The demo counts visits by name. Use a verified account ID for persistent player data.
-const visitKey = (player: Player): string => player.name || `player-${player.id}`;
-
 // Rate limits follow the connection, even if two players share a name.
 const recentMessages = new Map<number, number[]>();
 
@@ -40,10 +38,16 @@ function welcome(player: Player): void {
   if (player.valid && player.isReady) emitClient(player, '__NAME__:welcome');
 }
 
+function spawn(player: Player): void {
+  const heading = ((config.spawnHeading ?? 157) * Math.PI) / 180;
+  player.rot = { x: 0, y: 0, z: heading };
+  player.spawn(config.spawnModel ?? 'mp_m_freemode_01', spawnPoint);
+}
+
 varion.on(varion.Event.resourceStart, () => {
   void openStorage().then(
     (where) => varion.log(`[${RESOURCE}] storage: ${where}`),
-    (error) => varion.logError(`[${RESOURCE}] storage is unavailable: ${error}`),
+    (error) => varion.logError(`[${RESOURCE}] ${error.message}`),
   );
   varion.log(`[${RESOURCE}] mode started: ${TITLE}`);
   // A resource restart leaves existing players in the world.
@@ -51,22 +55,32 @@ varion.on(varion.Event.resourceStart, () => {
 });
 
 varion.on(varion.Event.playerReady, async (player) => {
-  const heading = ((config.spawnHeading ?? 157) * Math.PI) / 180;
-  player.rot = { x: 0, y: 0, z: heading };
-  player.spawn(config.spawnModel ?? 'mp_m_freemode_01', spawnPoint);
+  spawn(player);
   welcome(player);
 
   const name = player.name;
   let greeting = `Welcome, ${name}!`;
-  try {
-    const visits = await addVisit(visitKey(player));
-    if (visits > 1) greeting = `Welcome back, ${name}! Visit ${visits}.`;
-  } catch (error) {
-    varion.logError(`[${RESOURCE}] visits are not counted: ${error}`);
+  const account = accountOf(player);
+  if (account) {
+    try {
+      const visits = await addVisit(account);
+      if (visits > 1) greeting = `Welcome back, ${name}! Visit ${visits}.`;
+    } catch (error) {
+      varion.logError(`[${RESOURCE}] visits are not counted: ${error}`);
+    }
+  } else {
+    varion.logWarning(`[${RESOURCE}] ${name}: __NO_ACCOUNT__`);
   }
   // The player may have disconnected while the database was responding.
   if (!player.valid || !player.isReady) return;
   emitClient(player, '__NAME__:chat', { at: Date.now(), from: '', text: greeting });
+});
+
+// A killed player stays on the ground until the server spawns them again.
+varion.on(varion.Event.playerDeath, (player) => {
+  varion.setTimeout(() => {
+    if (player.valid && player.isDead) spawn(player);
+  }, 5000);
 });
 
 varion.on(varion.Event.playerDisconnect, (player, reason) => {

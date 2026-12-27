@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
-import { t } from '../i18n/index.mjs';
+import { getLocale, t } from '../i18n/index.mjs';
 import { SERVER_ID } from '../shared/deploy-format.mjs';
 import { sleep } from '../shared/fs.mjs';
 import { isLoopbackHost } from '../shared/http.mjs';
@@ -48,14 +48,14 @@ export const serverPath = (serverId) => `/api/panel/servers/${encodeURIComponent
 export function checkTarget({ serverId, token }) {
   if (typeof serverId !== 'string' || !SERVER_ID.test(serverId)) {
     throw new DeployError(
-      t('server "{serverId}" must be a cabinet server number (or preview)', { serverId }),
+      t('server "{serverId}" must be the ID of a server in the cabinet (or preview)', { serverId }),
       { code: 'bad_request' },
     );
   }
   if (typeof token !== 'string' || !DEPLOY_TOKEN.test(token)) {
     throw new DeployError(
       t(
-        "the developer token (VARION_DEPLOY_TOKEN) must look like varion_dev_...: the server's cabinet issues it",
+        'the developer token (VARION_DEPLOY_TOKEN) must look like varion_dev_...; without it the deploy uses the sign-in of varion login',
       ),
       { code: 'bad_token' },
     );
@@ -116,6 +116,7 @@ export function send({
   const all = {
     Accept: 'application/json',
     'User-Agent': `varion-deploy-client/1 node/${process.versions.node}`,
+    'X-Varion-Lang': getLocale(),
     ...headers,
     ...(token && { Authorization: `Bearer ${token}` }),
     ...(payload && { 'Content-Type': 'application/json', 'Content-Length': payload.length }),

@@ -8,7 +8,11 @@ function hostWith(instances) {
     instances: new Map(instances.map((instance) => [instance.name, instance])),
     log: { info: (text, data, code) => said.push(code) },
   });
-  return { said, settle: (instance, settings) => ports.settle(instance, settings) };
+  return {
+    said,
+    settle: (instance, settings) => ports.settle(instance, settings),
+    checkFree: (instance, settings) => ports.checkFree(instance, settings),
+  };
 }
 
 function instance(name, env, ports, { preview = false, running = true } = {}) {
@@ -68,5 +72,20 @@ describe('ports of a test server next to the main one', () => {
     });
     await hostWith([test, preview]).settle(preview, { port: 47788, httpPort: 47789 });
     assert.equal(preview.meta.ports, undefined);
+  });
+
+  it('a test server that came first is named, with the way out', () => {
+    const wanted = { port: 47788, httpPort: 47789 };
+    const prod = instance('mode-prod', 'prod', null, { running: false });
+    const test = instance('mode-test', 'test', wanted);
+    assert.throws(
+      () => hostWith([test, prod]).checkFree(prod, wanted),
+      /port 47788 is already taken by the test server mode-test .* \[env\.test\]/,
+    );
+    const city = instance('city-prod', 'prod', wanted);
+    assert.throws(
+      () => hostWith([city, prod]).checkFree(prod, wanted),
+      /port 47788 is already taken by instance city-prod of this host$/,
+    );
   });
 });

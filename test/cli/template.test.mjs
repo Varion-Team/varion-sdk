@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import ts from 'typescript';
 import { setLocale } from '../../src/i18n/index.mjs';
 import { main } from '../../src/cli/cli.mjs';
 import { normalizeConfig, serverSettings } from '../../src/cli/config.mjs';
@@ -15,7 +16,7 @@ import {
 } from '../../src/cli/scaffold.mjs';
 import { parseToml } from '../../src/cli/toml.mjs';
 import { walkFiles } from '../../src/shared/fs.mjs';
-import { CLI_DIR, cleanupTempDirs, tempDir } from './helpers.mjs';
+import { CLI_DIR, cleanupTempDirs, tempDir, writeFiles } from './helpers.mjs';
 
 after(cleanupTempDirs);
 
@@ -70,6 +71,7 @@ test('a new project: every file, no placeholder left, a varion.toml the CLI acce
     'varion.toml',
     'tsconfig.base.json',
     'src/shared/events.ts',
+    'src/server/account.ts',
     'src/server/index.ts',
     'src/server/net.ts',
     'src/server/storage.ts',
@@ -91,7 +93,7 @@ test('a new project: every file, no placeholder left, a varion.toml the CLI acce
 
   for (const relative of walkFiles(dir)) {
     const text = read(dir, relative);
-    assert.ok(!/__(NAME|TITLE)[A-Z_]*__/.test(text), `${relative}: placeholder left`);
+    assert.ok(!/__[A-Z]+(_[A-Z]+)*__/.test(text), `${relative}: placeholder left`);
     assert.ok(!/<!-- (if|end) db -->/.test(text), `${relative}: db marker left`);
   }
   assert.match(read(dir, 'src/shared/events.ts'), /'my-mode:welcome': \[\]/);
@@ -130,7 +132,62 @@ test('a new project: every file, no placeholder left, a varion.toml the CLI acce
   for (const tool of ['esbuild', 'vite', 'typescript']) assert.ok(pkg.devDependencies[tool], tool);
   assert.equal(pkg.dependencies, undefined);
   assert.match(read(dir, '.gitignore'), /^\.varion\/$/m);
+  assert.match(read(dir, '.gitignore'), /^assets-source\/$/m);
   assert.ok(read(dir, 'types/varion-server.d.ts').includes('declare global'));
+});
+
+test('the commented setting of a new project works as it is once uncommented', () => {
+  const { dir } = projectFor({ db: true });
+  const text = read(dir, 'varion.toml').replace('# entityLockdown = ', 'entityLockdown = ');
+  const { config, warnings } = normalizeConfig(parseToml(text), { root: dir });
+  assert.deepEqual(warnings, []);
+  const local = serverSettings(config);
+  const prod = serverSettings(config, { envName: 'prod', release: true });
+  assert.deepEqual([local.entityLockdown, prod.entityLockdown], ['relaxed', 'relaxed']);
+});
+
+test('only the main server of a new project checks accounts', () => {
+  // the others are joined by address, and the platform vouches for nobody there
+  for (const options of [{}, { db: true }, { csharp: true }, { csharp: true, db: true }]) {
+    const { dir } = projectFor(options);
+    const { config, warnings } = normalizeConfig(parseToml(read(dir, 'varion.toml')), {
+      root: dir,
+    });
+    const label = JSON.stringify(options);
+    assert.deepEqual(warnings, [], label);
+    assert.equal(serverSettings(config).useCloudAuth, undefined, `${label}: varion dev`);
+    for (const envName of ['test', 'preview', 'prod']) {
+      const { useCloudAuth } = serverSettings(config, { envName, release: true });
+      assert.equal(useCloudAuth, envName === 'prod' ? true : undefined, `${label}: ${envName}`);
+    }
+  }
+});
+
+test('the type check sees pages in .tsx and keeps equal names of two files apart', () => {
+  const { dir } = projectFor({});
+  const sides = ['server', 'client', 'ui'];
+  for (const part of [...sides, 'shared']) {
+    writeFiles(dir, {
+      [`src/${part}/one.ts`]: 'const shop = 1;\nvoid shop;\n',
+      [`src/${part}/two.ts`]: 'const shop = 2;\nvoid shop;\n',
+    });
+  }
+  writeFiles(dir, { 'src/ui/page.tsx': "const total: number = 'text';\nvoid total;\n" });
+  const errors = sides.flatMap((side) => {
+    const file = path.join(dir, 'src', side, 'tsconfig.json');
+    const { config } = ts.readConfigFile(file, ts.sys.readFile);
+    const { fileNames, options } = ts.parseJsonConfigFileContent(
+      config,
+      ts.sys,
+      path.dirname(file),
+    );
+    // the packages of the project are not installed here
+    return ts
+      .getPreEmitDiagnostics(ts.createProgram(fileNames, { ...options, types: [], noEmit: true }))
+      .filter((found) => /[\\/](one|two|page)\.tsx?$/.test(found.file?.fileName ?? ''))
+      .map((found) => `${path.basename(found.file.fileName)}: ${found.messageText}`);
+  });
+  assert.deepEqual(errors, ["page.tsx: Type 'string' is not assignable to type 'number'."]);
 });
 
 test('--db: the managed database, its seed, the MariaDB storage and mysql2', () => {
@@ -154,10 +211,13 @@ test('--db: the managed database, its seed, the MariaDB storage and mysql2', () 
   assert.match(read(dir, 'src/server/storage.ts'), /mysql2\/promise/);
   assert.match(read(dir, '.env.example'), /^DB_PORT=3399$/m);
   assert.match(read(dir, 'README.md'), /MariaDB/);
+  // the whole .varion is safe to delete only without a database in it
+  assert.match(read(dir, 'varion.toml'), /^# .*Do not delete \.varion\/db/m);
+  assert.doesNotMatch(read(dir, 'varion.toml'), /safe to delete/);
   assert.ok(JSON.parse(read(dir, 'package.json')).dependencies.mysql2.startsWith('^3'));
 });
 
-test('Russian: the README and the varion.toml comments follow the language', () => {
+test('Russian: the README, the comments of varion.toml and of the code follow the language', () => {
   setLocale('ru');
   try {
     const dir = path.join(tempDir(), 'ru-mode');
@@ -167,12 +227,21 @@ test('Russian: the README and the varion.toml comments follow the language', () 
       title: 'Режим',
       engine: ENGINE,
       port: 7788,
+      db: true,
       sdkDir: CLI_DIR,
       spec: 'x',
     });
     assert.match(read(dir, 'README.md'), /## Локальный запуск/);
     assert.match(read(dir, 'varion.toml'), /^# Режим: режим для Varion/m);
     assert.match(read(dir, 'varion.toml'), /^language = "ru"$/m);
+    assert.match(
+      read(dir, 'src/server/account.ts'),
+      /^\/\/ Сохраняй данные игрока под этим ключом/m,
+    );
+    assert.match(
+      read(dir, 'src/server/storage.ts'),
+      /база недоступна, данные игроков не сохраняются/,
+    );
   } finally {
     setLocale('en');
   }
@@ -202,6 +271,8 @@ test('npm: the workflow is the one of the template, and there are no pnpm settin
   assert.equal(npm.workflow, read(CLI_DIR, 'templates/mode/_github/workflows/deploy.yml'));
   assert.equal(npm.files.includes('pnpm-workspace.yaml'), false);
   assert.match(read(npm.dir, 'README.md'), /`npm run dev`/);
+  // npm 12 stops at the SDK, which comes from Git, unless the project allows it
+  assert.match(read(npm.dir, '.npmrc'), /^allow-git=root$/m);
   assert.deepEqual(projectFor({}).files, npm.files);
 });
 
@@ -216,7 +287,7 @@ test('pnpm: the workflow installs pnpm first, and esbuild may run its install sc
   assert.ok(at('- uses: pnpm/action-setup@') < at('- uses: actions/setup-node@'));
   assert.match(
     pnpm.workflow,
-    /^ {6}- uses: pnpm\/action-setup@v\d+\r?\n {8}with:\r?\n {10}version: 11\r?$/m,
+    /^ {6}- uses: pnpm\/action-setup@v\d+\r?\n {8}if: .+\r?\n {8}with:\r?\n {10}version: 11\r?$/m,
   );
   assert.ok(at('cache: pnpm') < at('run: pnpm install --frozen-lockfile'));
   assert.ok(at('npx varion deploy') > 0);
@@ -231,6 +302,7 @@ test('pnpm: the workflow installs pnpm first, and esbuild may run its install sc
     assert.equal(files.includes('pnpm-workspace.yaml'), false);
   }
   assert.equal(projectFor({ pm: 'pnpm' }).files.includes('pnpm-workspace.yaml'), true);
+  assert.equal(pnpm.files.includes('.npmrc'), false);
 });
 
 test('yarn: the workflow installs from yarn.lock', () => {

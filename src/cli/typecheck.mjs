@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { t } from '../i18n/index.mjs';
-import { ensureDir, toPosix } from '../shared/fs.mjs';
+import { ensureDir, readText, sha256, toPosix } from '../shared/fs.mjs';
 import { findTsc } from './tools.mjs';
 import { runProgramAsync } from './proc.mjs';
 
@@ -41,6 +42,43 @@ export function parseTscOutput(text, root) {
   return errors;
 }
 
+// The text of a tsconfig and of every config it extends.
+function configText(file, seen = new Set()) {
+  if (seen.has(file)) return '';
+  seen.add(file);
+  const text = readText(file);
+  const extended = [...text.matchAll(/"extends"\s*:\s*(\[[^\]]*\]|"[^"]*")/g)]
+    .flatMap(([, value]) => [...value.matchAll(/"([^"]+)"/g)])
+    .map(([, name]) => extendedConfig(file, name));
+  return [text, ...extended.map((next) => (next ? configText(next, seen) : ''))].join('\0');
+}
+
+// A path from the config that names it, or a package. One that is not there is tsc's to report.
+function extendedConfig(file, name) {
+  const { resolve } = createRequire(file);
+  for (const id of [`${name}/tsconfig.json`, name]) {
+    try {
+      return resolve(id);
+    } catch {
+      // the other form of the name
+    }
+  }
+  return null;
+}
+
+// tsc trusts its saved result even after some edits of the tsconfig (moduleDetection is one of
+// them), so the result is kept under the config it was made with.
+function savedResult(cacheDir, name, tsconfig) {
+  const config = sha256(configText(tsconfig)).slice(0, 12);
+  const file = path.join(ensureDir(cacheDir), `${name}-${config}.tsbuildinfo`);
+  if (!fs.existsSync(file)) {
+    for (const old of fs.readdirSync(cacheDir)) {
+      if (old.startsWith(name)) fs.rmSync(path.join(cacheDir, old), { force: true });
+    }
+  }
+  return file;
+}
+
 // On Linux node sometimes never exits after tsc has done its work. The limit is only for that:
 // a check that is merely slow must not reach it.
 const TSC_TIMEOUT_MS = 5 * 60_000;
@@ -56,8 +94,7 @@ export async function typecheck(project, sides, { cacheDir, timeoutMs = TSC_TIME
       const started = Date.now();
       const args = [tsc.script, '-p', tsconfig, '--noEmit', '--pretty', 'false'];
       if (cacheDir && major < 7) {
-        ensureDir(cacheDir);
-        args.push('--incremental', '--tsBuildInfoFile', path.join(cacheDir, `${name}.tsbuildinfo`));
+        args.push('--incremental', '--tsBuildInfoFile', savedResult(cacheDir, name, tsconfig));
       }
       const run = () => runProgramAsync(tsc.node, args, { cwd: project.root, timeout: timeoutMs });
       let result = await run();

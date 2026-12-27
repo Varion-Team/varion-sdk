@@ -236,6 +236,29 @@ test('varion publish sends the package up, varion install brings the open part d
   );
   assert.equal(unknown.code, 1);
   assert.match(unknown.text, /the resource was not installed: Такого ресурса нет\./);
+
+  // where the owner turns it on: a server run by hand has server.toml, a project varion.toml
+  assert.match(installed.text, /add "garages" to resources in server\.toml/);
+  const project = tempDir();
+  const settings = (extra) => ({
+    'varion.toml': `[project]\nname = "city"\n\n[engine]\nversion = "1.0.97"\n\n[resources]\nextra = ${extra}\n`,
+  });
+  writeFiles(project, { ...settings('["cars"]'), 'src/server/index.ts': '' });
+  const inProject = () =>
+    varion(
+      ['install', 'garages', '-C', path.join(project, 'src'), '--cabinet', shop.url, '--force'],
+      home,
+    );
+  const added = await inProject();
+  assert.equal(added.code, 0, added.text);
+  assert.ok(fs.existsSync(path.join(project, 'resources', 'garages', 'resource.toml')));
+  assert.match(
+    added.text,
+    /\[resources\] section of varion\.toml.*: extra = \["cars", "garages"\]/,
+  );
+  assert.doesNotMatch(added.text, /server\.toml/);
+  writeFiles(project, settings('["cars", "garages"]'));
+  assert.doesNotMatch((await inProject()).text, /varion\.toml|server\.toml/);
 });
 
 test('an answer that is not from the cabinet installs nothing', async (t) => {

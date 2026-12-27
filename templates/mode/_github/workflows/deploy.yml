@@ -1,5 +1,6 @@
 # main -> test, tags v* -> prod, any other branch -> its own preview server.
-# Configure VARION_DEPLOY_TOKEN and VARION_DEPLOY_KEY in each GitHub environment.
+# Configure VARION_DEPLOY_TOKEN and VARION_DEPLOY_KEY in each GitHub environment. Without them
+# nothing is deployed.
 name: Deploy
 
 on:
@@ -61,28 +62,44 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
+      - name: Look for the secrets
+        id: secrets
+        shell: pwsh
+        env:
+          TOKEN: ${{ secrets.VARION_DEPLOY_TOKEN }}
+          KEY: ${{ secrets.VARION_DEPLOY_KEY }}
+        run: |
+          if ($env:TOKEN -and $env:KEY) {
+            'ready=yes' | Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8
+          } elseif ($env:TOKEN -or $env:KEY) {
+            throw 'Set both VARION_DEPLOY_TOKEN and VARION_DEPLOY_KEY in this GitHub environment.'
+          } else {
+            Write-Output '::notice::Nothing is deployed: this GitHub environment has no VARION_DEPLOY_TOKEN and VARION_DEPLOY_KEY.'
+          }
+
       - uses: actions/checkout@v7
+        if: steps.secrets.outputs.ready
 
       - uses: actions/setup-node@v7
+        if: steps.secrets.outputs.ready
         with:
           node-version: 22
           cache: npm
 
       - run: npm ci
+        if: steps.secrets.outputs.ready
 
       - uses: actions/cache@v6
+        if: steps.secrets.outputs.ready
         with:
           path: .varion/engine
           key: varion-engine-${{ hashFiles('varion.toml') }}
 
       - name: Deploy the release
+        if: steps.secrets.outputs.ready
         shell: pwsh
         env:
           VARION_TARGET: ${{ needs.target.outputs.varion }}
           VARION_DEPLOY_TOKEN: ${{ secrets.VARION_DEPLOY_TOKEN }}
           VARION_DEPLOY_KEY: ${{ secrets.VARION_DEPLOY_KEY }}
-        run: |
-          if (-not $env:VARION_DEPLOY_TOKEN -or -not $env:VARION_DEPLOY_KEY) {
-            throw 'Set VARION_DEPLOY_TOKEN and VARION_DEPLOY_KEY in this GitHub environment.'
-          }
-          npx varion deploy $env:VARION_TARGET
+        run: npx varion deploy $env:VARION_TARGET

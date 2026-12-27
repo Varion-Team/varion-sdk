@@ -39,18 +39,18 @@ public static partial class Program
         }
         catch (Exception error)
         {
-            Api.LogError("Storage is unavailable: " + error.Message);
+            Api.LogError("MariaDB: __DB_DOWN__ (" + error.Message + ")");
         }
     }
 
-    static async Task<int> AddVisit(string key)
+    static async Task<int> AddVisit(string account)
     {
         dynamic db = Database();
-        object[] args = { key };
+        object[] args = { account };
         await db.execute(
-            "INSERT INTO visits (player, total) VALUES (?, 1) ON DUPLICATE KEY UPDATE total = total + 1",
+            "INSERT INTO visits (account, total) VALUES (?, 1) ON DUPLICATE KEY UPDATE total = total + 1",
             args);
-        dynamic result = await db.execute("SELECT total FROM visits WHERE player = ?", args);
+        dynamic result = await db.execute("SELECT total FROM visits WHERE account = ?", args);
         return result[0][0].total;
     }
 

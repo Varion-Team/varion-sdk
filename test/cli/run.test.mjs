@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import dgram from 'node:dgram';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -30,6 +31,7 @@ import {
   sourceLocation,
   stopLeftoverServer,
 } from '../../src/cli/server.mjs';
+import { sleep } from '../../src/shared/fs.mjs';
 import { isAlive } from '../../src/shared/process.mjs';
 import { cleanupTempDirs, tempDir, writeFiles } from './helpers.mjs';
 
@@ -119,8 +121,60 @@ test('nothing is stopped when no server of an earlier run is left', async () => 
   assert.deepEqual(output.lines, []);
 });
 
+test(
+  'a left server gets its time to save, also one that Ctrl+Z has put to sleep',
+  { skip: process.platform === 'win32' && 'on Windows only the real server can be asked' },
+  async (t) => {
+    const dir = tempDir();
+    writeFiles(dir, {
+      'server.mjs': `
+        import fs from 'node:fs';
+        setInterval(() => {}, 1000);
+        process.on('SIGTERM', () => setTimeout(() => {
+          fs.writeFileSync('saved', '');
+          process.exit();
+        }, 300));
+        console.log('ready');`,
+    });
+    const child = spawn(node, ['server.mjs', path.join(dir, 'server.toml')], {
+      cwd: dir,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    t.after(() => child.kill('SIGKILL'));
+    await once(child.stdout, 'data');
+    child.kill('SIGSTOP');
+    writePidFile(path.join(dir, 'server.pid'), { pid: child.pid, exe: node });
+    const output = createMemoryOutput({ json: false, prefix: 'dev' });
+    assert.equal(await stopLeftoverServer(dir, output), true);
+    assert.ok(fs.existsSync(path.join(dir, 'saved')));
+    assert.equal(
+      output.lines.at(-1),
+      '[dev] waiting for its game mode to save its data: 45 s at most',
+    );
+  },
+);
+
+test(
+  'a process that has ended is not alive, though its parent has not noticed',
+  { skip: process.platform !== 'linux' && 'only Linux keeps such a process' },
+  async (t) => {
+    // by its end the long sleep has taken the place of the shell, and it asks nothing of a child
+    const parent = spawn('sh', ['-c', 'sleep 0.3 & echo $!; exec sleep 30'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    t.after(() => parent.kill());
+    const pid = Number(String(await once(parent.stdout, 'data')));
+    assert.equal(isAlive(pid), true);
+    for (let i = 0; i < 100 && isAlive(pid); i++) await sleep(50);
+    assert.equal(isAlive(pid), false);
+    assert.ok(process.kill(pid, 0));
+  },
+);
+
 test('a server left by an earlier run is gone once it is stopped', async (t) => {
-  const dir = tempDir();
+  // the system names the process by this path, and its letters have to come through
+  const dir = path.join(tempDir(), 'Мой режим');
+  fs.mkdirSync(dir);
   const child = spawn(node, ['-e', 'setInterval(() => {}, 1000)', path.join(dir, 'server.toml')], {
     stdio: 'ignore',
     windowsHide: true,
@@ -138,7 +192,10 @@ test('a server left by an earlier run is gone once it is stopped', async (t) => 
       throw error;
     }
   });
-  assert.equal(await stopLeftoverServer(dir, createMemoryOutput()), true);
+  const output = createMemoryOutput({ json: false, prefix: 'dev' });
+  assert.equal(await stopLeftoverServer(dir, output), true);
+  // Windows cannot ask this one to stop
+  assert.equal(/ending it by force/.test(output.lines.at(-1)), process.platform === 'win32');
   assert.equal(isAlive(child.pid), false);
   assert.equal(fs.existsSync(path.join(dir, 'server.pid')), false);
 });
@@ -184,6 +241,22 @@ test('a port is free until something listens on it', async () => {
   assert.equal(await udpPortFree(udpPort), false);
   await new Promise((resolve) => socket.close(resolve));
   assert.equal(await udpPortFree(udpPort), true);
+});
+
+test('a server open to the network holds its port on this computer too', async () => {
+  const server = net.createServer((socket) => socket.destroy());
+  await new Promise((resolve) => server.listen(0, '0.0.0.0', resolve));
+  const { port } = server.address();
+  try {
+    assert.equal(await tcpPortFree('127.0.0.1', port), false);
+    await assert.rejects(
+      ensurePortsFree({ port: await freeUdpPort(), httpPort: port }),
+      new RegExp(`TCP port ${port} is in use`),
+    );
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  assert.equal(await tcpPortFree('127.0.0.1', port), true);
 });
 
 test('varion dev refuses to start on ports another program holds', async () => {

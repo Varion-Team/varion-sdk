@@ -22,8 +22,8 @@ export default {
     'запрос выкладки: в project «{project}» допустимы только латинские буквы, цифры и . _ -',
   'deploy request: releaseId "{releaseId}" must look like YYYYMMDD-HHMMSS-<8 hex digits>':
     'запрос выкладки: releaseId «{releaseId}» должен иметь вид YYYYMMDD-HHMMSS-<8 hex>',
-  'deploy request: serverId "{serverId}" must be a cabinet server number or preview':
-    'запрос выкладки: serverId «{serverId}» — номер сервера в кабинете или preview',
+  'deploy request: serverId "{serverId}" must be the ID of a server in the cabinet or preview':
+    'запрос выкладки: serverId «{serverId}» — нужен ID сервера в кабинете или preview',
   'deploy request: sha256 must be the SHA-256 of the release bundle (64 hex digits)':
     'запрос выкладки: sha256 — SHA-256 архива выпуска (64 hex)',
   'deploy request: serverId preview is only for preview-<branch> environments':
@@ -41,10 +41,10 @@ export default {
     'в адресе кабинета не пишут имя пользователя и пароль',
   'http:// is only for a cabinet on this computer: {host} needs https://, or the token would travel in clear text':
     'http:// — только для кабинета на этом компьютере: для {host} нужен https://, иначе токен уйдёт открытым текстом',
-  'server "{serverId}" must be a cabinet server number (or preview)':
-    'сервер «{serverId}» — номер сервера в кабинете (или preview)',
-  "the developer token (VARION_DEPLOY_TOKEN) must look like varion_dev_...: the server's cabinet issues it":
-    'токен разработчика (VARION_DEPLOY_TOKEN) должен выглядеть как varion_dev_...: его выдаёт кабинет сервера',
+  'server "{serverId}" must be the ID of a server in the cabinet (or preview)':
+    'сервер «{serverId}» — нужен ID сервера в кабинете (или preview)',
+  'the developer token (VARION_DEPLOY_TOKEN) must look like varion_dev_...; without it the deploy uses the sign-in of varion login':
+    'токен разработчика (VARION_DEPLOY_TOKEN) должен выглядеть как varion_dev_...; без него для выкладки нужен вход через varion login',
   'the cabinet {host} broke off its answer: {reason}': 'кабинет {host} оборвал ответ: {reason}',
   'the cabinet {host} is out of reach: {reason}': 'кабинет {host} недоступен: {reason}',
   'the cabinet answered HTTP {status}': 'кабинет ответил HTTP {status}',

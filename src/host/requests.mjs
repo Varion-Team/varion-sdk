@@ -85,6 +85,7 @@ async function carryOut(host, item, { request, signer }) {
         : await rollbackRequest(host, deployId, request);
     await host.journal.finish(deployId, outcome.phase, {
       port: outcome.port,
+      mode: outcome.mode,
       signature: item.signature,
     });
   } catch (error) {
@@ -269,7 +270,7 @@ async function activateOn(host, instance, deployId, request) {
       },
       'deploy-active',
     );
-    return { phase: 'active', port: instance.ports()?.port };
+    return { phase: 'active', port: instance.ports()?.port, mode: result.mode };
   });
 }
 
@@ -337,6 +338,6 @@ async function rollbackRequest(host, deployId, request) {
       },
       'deploy-rolled-back',
     );
-    return { phase: 'rolled-back', port: instance.ports()?.port };
+    return { phase: 'rolled-back', port: instance.ports()?.port, mode: result.mode };
   });
 }

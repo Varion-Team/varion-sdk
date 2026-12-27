@@ -107,15 +107,17 @@ export class Ports {
       const ports = other.ports();
       if (!ports || !other.currentId) continue;
       for (const port of [ports.port, ports.httpPort]) {
-        if (mine.has(port)) {
-          throw new HostError(
-            t('port {port} is already taken by instance {name} of this host', {
-              port,
-              name: other.name,
-            }),
-            'port-conflict',
-          );
-        }
+        if (!mine.has(port)) continue;
+        const words = { port, name: other.name };
+        // a test server that came first holds the ports of the same varion.toml
+        const message =
+          instance.meta.env === 'prod' && other.meta.env === 'test'
+            ? t(
+                'port {port} is already taken by the test server {name} of this host: give it its own port and httpPort in [env.test] of varion.toml, deploy it, then deploy the main server again',
+                words,
+              )
+            : t('port {port} is already taken by instance {name} of this host', words);
+        throw new HostError(message, 'port-conflict');
       }
     }
   }

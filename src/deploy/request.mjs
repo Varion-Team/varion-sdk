@@ -49,9 +49,10 @@ export function buildDeployRequest({
   }
   if (typeof serverId !== 'string' || !SERVER_ID.test(serverId)) {
     bad(
-      t('deploy request: serverId "{serverId}" must be a cabinet server number or preview', {
-        serverId,
-      }),
+      t(
+        'deploy request: serverId "{serverId}" must be the ID of a server in the cabinet or preview',
+        { serverId },
+      ),
     );
   }
   if (typeof sha256 !== 'string' || !SHA256.test(sha256)) {

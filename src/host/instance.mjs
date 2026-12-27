@@ -15,12 +15,13 @@ import {
   writeFileAtomic,
   writeJsonAtomic,
 } from '../shared/fs.mjs';
-import { commandLineOf } from '../shared/process.mjs';
+import { askServerToStop, commandLineOf } from '../shared/process.mjs';
+import { readEnvFile } from './env.mjs';
 import { HostError } from './errors.mjs';
-import { instanceLayout } from './paths.mjs';
+import { instanceLayout, SERVER_LOG } from './paths.mjs';
 import { reapPids, serverEnvironment, ServerProcess } from './process.mjs';
 import { readReleaseDir, RELEASE_MARKER, verifyReleaseDir } from './release.mjs';
-import { writeSecret } from './secrets.mjs';
+import { restrictToOwner, writeSecret } from './secrets.mjs';
 import { effectiveServerToml, readResourceSettings, readServerSettings } from './servertoml.mjs';
 
 const STACK_LIMIT = 30;
@@ -33,7 +34,7 @@ function rotateServerLogs(dir, keep) {
   try {
     const logs = fs
       .readdirSync(dir)
-      .filter((name) => /^server-\d{8}-\d{6}.*\.log$/.test(name))
+      .filter((name) => SERVER_LOG.test(name))
       .sort();
     for (const name of logs.slice(0, Math.max(0, logs.length - keep + 1)))
       fs.rmSync(path.join(dir, name), { force: true });
@@ -76,6 +77,8 @@ export class Instance {
     this.startedAt = 0;
     this.lastExit = null;
     this.lastError = '';
+    // the variables of the .env the server was started with, to notice a change
+    this.startedWith = '';
     this.queue = Promise.resolve();
   }
 
@@ -89,6 +92,8 @@ export class Instance {
 
   static create(host, { name, project, env, serverId, preview, ports }) {
     const paths = instanceLayout(host.root, name);
+    const template =
+      preview && !fs.existsSync(paths.env) && readEnvFile(host.layout.previewEnv, host.root);
     const createdByHost = !fs.existsSync(paths.dir);
     ensureDir(paths.releases);
     ensureDir(paths.logs);
@@ -105,17 +110,14 @@ export class Instance {
       ports: ports || null,
       stack: [],
     };
-    writeJsonAtomic(paths.meta, meta);
-    if (preview && fs.existsSync(host.layout.previewEnv) && !fs.existsSync(paths.env)) {
-      fs.copyFileSync(host.layout.previewEnv, paths.env);
-      try {
-        fs.chmodSync(paths.env, 0o600);
-      } catch {
-        // Windows has no file modes
-      }
+    if (template) {
+      // never into a file that another user of the computer has put there meanwhile
+      fs.writeFileSync(paths.env, '', { mode: 0o600, flag: 'wx' });
+      restrictToOwner(paths.env);
+      fs.writeFileSync(paths.env, template.text);
       meta.envFromTemplate = true;
-      writeJsonAtomic(paths.meta, meta);
     }
+    writeJsonAtomic(paths.meta, meta);
     return new Instance(host, name, meta);
   }
 
@@ -153,14 +155,18 @@ export class Instance {
     });
   }
 
-  // What the resource.toml of a resource says, in the current release unless another is named.
-  resourceSettings(name, releaseId = null) {
+  // The resource.toml of a resource, in the current release unless another is named.
+  resourceToml(name, releaseId = null) {
     try {
       const dir = path.join(this.releaseDir(releaseId ?? this.currentId), 'resources', name);
-      return readResourceSettings(fs.readFileSync(path.join(dir, 'resource.toml'), 'utf8'));
+      return fs.readFileSync(path.join(dir, 'resource.toml'), 'utf8');
     } catch {
-      return readResourceSettings('');
+      return '';
     }
+  }
+
+  resourceSettings(name, releaseId = null) {
+    return readResourceSettings(this.resourceToml(name, releaseId));
   }
 
   releaseMarker(releaseId) {
@@ -206,6 +212,15 @@ export class Instance {
     );
   }
 
+  // The variables of this server alone; the server gets them over those of the host.
+  ownVariables() {
+    const file = this.paths.env;
+    const env = readEnvFile(file, this.host.root);
+    if (env && !env.restricted)
+      this.log.warn(t('could not limit who may read {file}: check its permissions', { file }));
+    return env?.values ?? {};
+  }
+
   settings() {
     const text = readText(this.paths.serverToml, '');
     return text ? readServerSettings(text) : null;
@@ -220,6 +235,11 @@ export class Instance {
 
   isRunning() {
     return !!this.proc && !this.proc.exited && this.state === 'running';
+  }
+
+  // Why the running server lets nobody in, or ''.
+  modeError() {
+    return this.isRunning() ? this.proc.modeError() : '';
   }
 
   get lastDeployAt() {
@@ -252,7 +272,7 @@ export class Instance {
       startedAt: this.startedAt ? new Date(this.startedAt).toISOString() : null,
       lastDeployAt: this.meta.lastDeployAt,
       expiresAt: this.expiresAt(),
-      lastError: this.lastError || null,
+      lastError: this.lastError || this.modeError() || null,
     };
   }
 
@@ -298,7 +318,10 @@ export class Instance {
 
   // ---- the process ----
 
-  async startServer(engine, reason) {
+  // With `modeMustRun` a server whose game mode failed counts as one that did not start. A
+  // release that already worked here is not held to that: its server stays up.
+  async startServer(engine, reason, { modeMustRun = !this.hasWorked(this.currentId) } = {}) {
+    const own = this.ownVariables();
     await this.writeListingToken();
     ensureDir(this.paths.logs);
     rotateServerLogs(this.paths.logs, SERVER_LOGS_KEPT);
@@ -310,10 +333,13 @@ export class Instance {
       command,
       args,
       cwd: this.paths.dir,
-      env: serverEnvironment(),
+      env: serverEnvironment(process.env, own),
       logFile,
+      gamemode: this.settings()?.gamemode,
+      own,
     });
     this.proc = proc;
+    this.startedWith = JSON.stringify(own);
     this.state = 'starting';
     this.wantRunning = true;
     proc.on('exit', (info) => this.onExit(proc, info));
@@ -322,6 +348,7 @@ export class Instance {
         readyTimeoutMs: this.host.options.readyTimeoutMs,
         settleMs: this.host.options.settleMs,
       });
+      if (modeMustRun && proc.modeError()) throw new HostError(proc.modeError(), 'mode-down');
     } catch (error) {
       await proc.stop({ graceful: false, timeoutMs: 5000 }).catch(() => {});
       if (this.proc === proc) this.proc = null;
@@ -367,6 +394,14 @@ export class Instance {
       },
       'server-started',
     );
+    const error = this.modeError();
+    if (error) {
+      this.log.warn(
+        t('{name}: the server runs, but lets no player in: {error}', { name: this.name, error }),
+        { instance: this.name },
+        'mode-down',
+      );
+    }
   }
 
   forgetPid() {
@@ -439,7 +474,13 @@ export class Instance {
       const release = this.readRelease(releaseId);
       const engine = await this.host.engines.ensure(release.engine, { recheck: false });
       if (this.installPending) await this.installStopped(releaseId);
-      await this.startServer(engine, t('restart after crash #{count}', { count: this.restarts }));
+      await this.startServer(
+        engine,
+        this.restarts
+          ? t('restart after crash #{count}', { count: this.restarts })
+          : t('another attempt'),
+      );
+      this.rememberCurrent();
     } catch (error) {
       this.lastError = errorMessage(error);
       this.backoffMs = Math.min(
@@ -511,12 +552,9 @@ export class Instance {
         { instance: this.name, pid: record.pid },
         'leftover',
       );
-      try {
-        process.kill(record.pid, 'SIGTERM');
-      } catch {
-        // already gone
-      }
-      await reapPids([record.pid], 15_000, { mustInclude: config });
+      // its players are saved in resourceStop, as when the host stops it
+      const wait = askServerToStop(record.pid) ? this.host.options.stopTimeoutMs : 0;
+      await reapPids([record.pid], wait, { mustInclude: config });
     }
     this.forgetPid();
   }
@@ -550,6 +588,7 @@ export class Instance {
     try {
       await this.installStopped(releaseId);
       await this.startServer(engine, t('host start'));
+      this.rememberCurrent();
     } catch (error) {
       this.lastError = errorMessage(error);
       this.backoffMs = this.host.options.backoffInitialMs;
@@ -562,6 +601,19 @@ export class Instance {
   }
 
   // ---- history and cleanup ----
+
+  hasWorked(releaseId) {
+    return this.meta.stack.some((entry) => entry.releaseId === releaseId);
+  }
+
+  // A release that failed its deploy and came up later has worked too: a rollback finds it.
+  rememberCurrent() {
+    const releaseId = this.currentId;
+    if (this.hasWorked(releaseId)) return;
+    const sha256 = this.releaseMarker(releaseId)?.zipSha256;
+    this.pushStack({ releaseId, sha256, action: 'activate', at: new Date().toISOString() });
+    this.saveMeta();
+  }
 
   pushStack(entry) {
     const top = this.meta.stack[this.meta.stack.length - 1];

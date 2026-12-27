@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { t } from '../i18n/index.mjs';
 import { VarionError } from '../shared/errors.mjs';
-import { readJson } from '../shared/fs.mjs';
+import { readJson, toPosix } from '../shared/fs.mjs';
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
@@ -26,6 +26,16 @@ export function decodeVlq(text) {
     shift = 0;
   }
   return values;
+}
+
+// The names in a map are URLs. A map of an older esbuild has them as they are, and there a % is
+// only a %.
+function sourcePath(name) {
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
 }
 
 // the lookup takes a 1-based line and a 0-based column, and answers 1-based ones
@@ -59,14 +69,42 @@ export function createSourceMapper(map, base) {
     const sourceName = map.sources?.[best[1]];
     if (!sourceName) return null;
     return {
-      file: path.resolve(base, map.sourceRoot || '', sourceName),
+      file: path.resolve(base, map.sourceRoot || '', sourcePath(sourceName)),
       line: best[2] + 1,
       column: best[3] + 1,
     };
   };
 }
 
-export function loadSourceMap(file, base) {
-  const map = readJson(file, null);
-  return map ? createSourceMapper(map, base) : null;
+function loadSourceMap(file, base) {
+  try {
+    const map = readJson(file, null);
+    return map ? createSourceMapper(map, base) : null;
+  } catch {
+    return null;
+  }
+}
+
+// Puts a source file of the project where a line names a place in its bundle, and gives the first
+// such place, unless it is in a package. `place` finds a place in the bundle and captures its line
+// and column. The map is read for the first such line, and again after a reset.
+export function bundleMapper({ mapFile, mapBase, root, place }) {
+  let mapper;
+  return {
+    map(line) {
+      let location;
+      const text = line.replace(place, (whole, at, column) => {
+        if (mapper === undefined) mapper = loadSourceMap(mapFile, mapBase);
+        const hit = mapper?.(Number(at), Number(column || 1) - 1);
+        if (!hit) return whole;
+        const file = toPosix(path.relative(root, hit.file));
+        if (!/^\.\.\/|node_modules/.test(file)) location ??= { ...hit, file };
+        return `${file}:${hit.line}:${hit.column}`;
+      });
+      return { text, location };
+    },
+    reset() {
+      mapper = undefined;
+    },
+  };
 }

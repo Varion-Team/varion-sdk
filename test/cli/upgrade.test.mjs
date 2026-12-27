@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
-import { addDevDependency, newerThan, withEngineVersion } from '../../src/cli/commands/upgrade.mjs';
+import {
+  addDevDependency,
+  addSdk,
+  newerThan,
+  withEngineVersion,
+} from '../../src/cli/commands/upgrade.mjs';
 import { main } from '../../src/cli/cli.mjs';
 import { SDK_REPOSITORY, projectSdkSpec, upgradeSpec } from '../../src/cli/sdk-dependency.mjs';
 import { parseToml } from '../../src/cli/toml.mjs';
@@ -47,6 +52,25 @@ describe('varion upgrade: npm', () => {
     const answer = await runPackageManager('npm', ['--version'], { stdio: 'pipe' });
     assert.equal(answer.code, 0, answer.output);
     assert.match(answer.output.trim(), /^\d+\.\d+\.\d+/);
+  });
+
+  it('is allowed to take the SDK from Git only after npm 12 has refused it', async () => {
+    const spec = `${SDK_REPOSITORY}#v1.0.9`;
+    const add = async (pm, output) => {
+      const calls = [];
+      const run = async (args) => {
+        calls.push(args.slice(3).join(' '));
+        return calls.length === 1 && output ? { code: 1, output } : { code: 0, output: '' };
+      };
+      return { code: (await addSdk(pm, spec, run)).code, calls };
+    };
+    assert.deepEqual(await add('npm'), { code: 0, calls: [''] });
+    assert.deepEqual(await add('npm', 'npm error code EALLOWGIT'), {
+      code: 0,
+      calls: ['', '--allow-git=all'],
+    });
+    assert.deepEqual(await add('npm', 'npm error code E404'), { code: 1, calls: [''] });
+    assert.deepEqual(await add('pnpm', 'EALLOWGIT'), { code: 1, calls: [''] });
   });
 });
 

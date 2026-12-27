@@ -19,6 +19,7 @@ import { resourceConfig } from './config.mjs';
 import { engineGarblesConfigText } from './engine.mjs';
 import { runShell } from './proc.mjs';
 import { buildCSharp, isCSharp } from './csharp.mjs';
+import { droppedPages, unconnectedFiles, warnAll } from './unused-sources.mjs';
 
 const UI_STATIC_SKIP = /(^|\/)(node_modules|dist)(\/|$)/;
 const CSHARP_SOURCE = /\.cs$|(^|\/)(bin|obj)(\/|$)/i;
@@ -177,6 +178,9 @@ class Builder {
     this.warnedConfig = false;
     // the files of the page, once Vite has made them
     this.pageFiles = null;
+    // the files in the bundles of the server and of the client
+    this.bundled = new Map();
+    this.saidUnused = '';
     // varion dev with the live UI adds the [dev-ui] table through this
     this.declare = null;
 
@@ -216,6 +220,7 @@ class Builder {
       entryPoints: [this.entries[part]],
       bundle: true,
       absWorkingDir: this.root,
+      metafile: true,
       logLevel: 'silent',
       charset: 'utf8',
       legalComments: 'none',
@@ -258,7 +263,12 @@ class Builder {
       context = await this.esbuild.context(this.esbuildOptions(part));
       this.contexts.set(part, context);
     }
-    await context.rebuild();
+    const result = await context.rebuild();
+    const inputs = Object.keys(result?.metafile?.inputs ?? {});
+    this.bundled.set(
+      part,
+      inputs.map((file) => path.resolve(this.root, file)),
+    );
     if (part !== 'client' || !this.mapsDir) return;
     // the map is kept beside the build, not inside the resource
     const map = path.join(this.resourceDir, 'client', 'index.js.map');
@@ -340,9 +350,11 @@ class Builder {
     for (const item of this.config.build.copy) {
       const from = path.resolve(this.root, item);
       const to = path.join(this.resourceDir, item);
+      // a package needs all of its folders: its code may be in dist, its own packages beside it
+      const isPackage = /(^|\/)node_modules(\/|$)/.test(toPosix(item));
       // the C# code of a part does not go to the players
       const skip = (relative) =>
-        UI_STATIC_SKIP.test(relative) ||
+        (!isPackage && UI_STATIC_SKIP.test(relative)) ||
         (CSHARP_SOURCE.test(relative) &&
           code.some((dir) => isInside(dir, path.join(from, relative))));
       if (!fs.existsSync(from)) {
@@ -425,6 +437,7 @@ class Builder {
           entries: this.entries,
           part,
           resourceDir: this.resourceDir,
+          external: this.config.build.external,
         });
       } else if (part === 'ui') await this.vitePart();
       else await this.esbuildPart(part);
@@ -495,11 +508,21 @@ class Builder {
     for (const result of results) {
       if (result.stage !== 'typecheck') this.reportPart(result);
     }
-    return {
-      ok: results.length > 0 && results.every((result) => result.ok),
-      results,
-      ms: Date.now() - started,
-    };
+    const ok = results.length > 0 && results.every((result) => result.ok);
+    if (ok && this.standard) await this.warnAboutUnused();
+    return { ok, results, ms: Date.now() - started };
+  }
+
+  // Sources that the resource goes without. varion dev builds on every save: the same list is
+  // not repeated.
+  async warnAboutUnused() {
+    const { project, entries, pageFiles } = this;
+    const warnings = await unconnectedFiles(project, entries, [...this.bundled.values()].flat());
+    if (pageFiles) warnings.push(...(await droppedPages(project, entries, pageFiles)));
+    const said = warnings.join('\n');
+    if (said === this.saidUnused) return;
+    this.saidUnused = said;
+    warnAll(this.output, warnings);
   }
 
   reportPart({ part, ok, ms, errors = [], output: said }) {
@@ -599,7 +622,8 @@ export function formatErrors(title, errors, output, note = '') {
     count === 1 ? t('{title}: 1 error', { title }) : t('{title}: {count} errors', { title, count });
   const head = `[${output.prefix}] ${counted}${note ? `; ${note}` : ''}`;
   const lines = errors.slice(0, 20).map((error) => {
-    const where = error.file ? `${error.file}:${error.line}:${error.column}` : '';
+    const place = error.line ? `:${error.line}:${error.column}` : '';
+    const where = error.file ? `${error.file}${place}` : '';
     return `  ${where}  ${error.text}`;
   });
   if (errors.length > 20)

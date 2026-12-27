@@ -3,7 +3,7 @@ import path from 'node:path';
 import { t } from '../../i18n/index.mjs';
 import { formatBytes } from '../../shared/format.mjs';
 import { parseArgs } from '../args.mjs';
-import { assetsActive, lockAssets, obtainAsset, readAssetsLock } from '../assets.mjs';
+import { assetsActive, findAssets, lockAssets, obtainAsset, readAssetsLock } from '../assets.mjs';
 import { CliError } from '../output.mjs';
 import { assetCacheDir } from '../paths.mjs';
 import { openProject } from '../prepare.mjs';
@@ -30,6 +30,8 @@ export async function run(argv, { output: root }) {
     );
   }
   const lock = readAssetsLock(project.config.assets.lock);
+  // names what cannot be used in the source folder
+  await findAssets(project, output);
   if (action === 'status') {
     const cache = assetCacheDir();
     for (const asset of lock.assets) {

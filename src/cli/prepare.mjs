@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../i18n/index.mjs';
+import { toPosix } from '../shared/fs.mjs';
 import { ensureAssets } from './assets.mjs';
 import { loadDotenv, loadProject } from './config.mjs';
 import { createManagedDatabase } from './database.mjs';
@@ -30,7 +31,7 @@ export async function prepareDotenv(project, output, { envName = null, dotenvFil
   const { database } = project.config;
   if (database?.managed && !dotenv.baseExists) {
     output.info(
-      t('no {file}: creating the project database and writing it', {
+      t('no {file}: setting up the project database and writing it', {
         file: path.relative(project.root, dotenv.baseFile) || dotenv.baseFile,
       }),
     );
@@ -43,16 +44,16 @@ export async function prepareDotenv(project, output, { envName = null, dotenvFil
 export async function ensurePortsFree(settings, table = '[server]') {
   if (!(await udpPortFree(settings.port))) {
     throw new CliError(
-      t('UDP port {port} is in use (another server on this computer?): change port in {table}', {
-        port: settings.port,
-        table,
-      }),
+      t(
+        'UDP port {port} is in use (another server on this computer?): change port in {table} and httpPort with it, httpPort is port + 1',
+        { port: settings.port, table },
+      ),
     );
   }
   if (!(await tcpPortFree('127.0.0.1', settings.httpPort))) {
     throw new CliError(
       t(
-        'TCP port {port} is in use (another server on this computer?): change httpPort in {table}',
+        'TCP port {port} is in use (another server on this computer?): change httpPort in {table} and port with it, httpPort is port + 1',
         { port: settings.httpPort, table },
       ),
     );
@@ -70,8 +71,8 @@ export async function populateServerFolder(
     output.warn(
       t('[resources] extra: resource {name} is neither in {dir}/ nor in {serverDir}/resources', {
         name,
-        dir: path.relative(project.root, config.resources.dir) || 'resources',
-        serverDir: path.relative(project.root, serverDir),
+        dir: toPosix(path.relative(project.root, config.resources.dir)) || 'resources',
+        serverDir: toPosix(path.relative(project.root, serverDir)),
       }),
     );
   }

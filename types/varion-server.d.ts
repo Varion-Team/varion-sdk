@@ -803,7 +803,7 @@ export class BaseObject {
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key, as this host keeps them. */
     hasSyncedMeta(key: string): boolean;
-    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
+    /** Players, vehicles, NPCs and objects never share a number, and a removed one's number may be given again; native vehicles and NPCs have theirs from 65536. Blips, markers, colshapes, checkpoints and text labels share a counter of their own, voice channels another. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
@@ -2955,7 +2955,7 @@ export class Colshape {
     playersOnly: boolean;
     /** A polygon's corners as Vector2; undefined for every other kind. */
     readonly points: Vector2[] | undefined;
-    /** Centre of the shape (the base of a cylinder; z does not count for circles and rectangles; polygons do not use it). Assigning moves it; a non-finite component becomes 0. */
+    /** Centre of the shape (the base of a cylinder; z does not count for circles and rectangles). Assigning moves it, a polygon together with its corners, minZ and maxZ; a non-finite component becomes 0. */
     get pos(): Vector3;
     set pos(value: Vector3Like);
     /** The radius of a sphere, cylinder or circle; undefined for every other kind. */
@@ -3641,7 +3641,7 @@ export class Entity {
     hasSyncedMeta(key: string): boolean;
     /** Another name of hasSyncedMeta: the same function. */
     hasSyncedMetaData(key: string): boolean;
-    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
+    /** Players, vehicles, NPCs and objects never share a number, and a removed one's number may be given again; native vehicles and NPCs have theirs from 65536. Blips, markers, colshapes, checkpoints and text labels share a counter of their own, voice channels another. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
@@ -4595,7 +4595,7 @@ export class NativeVehicle {
     readonly kind: "vehicle";
     /** -1 without one. */
     livery: number;
-    /** VehicleLockState (GET_VEHICLE_DOOR_LOCK_STATUS). */
+    /** VehicleLockState (GET_VEHICLE_DOOR_LOCK_STATUS): 1 unlocked, 2 locked. */
     lockState: number;
     /** Model hash; 0 until the server read it. */
     readonly model: number;
@@ -5716,7 +5716,7 @@ export class Player {
     addWeaponComponent(weapon: number | string, component: number | string): void;
     /** The server's id of this player's admission, a uint64 as decimal text. Every player call carries it; a reconnect is a new admission and a new Player. */
     readonly admissionEpoch: string;
-    /** The point the client reports 80 m along the camera view while aiming or firing. With an entity target, returns a zero vector. See `entityAimOffset`. */
+    /** The point where the player's crosshair meets the world while he aims or fires, up to 1000 m along the camera view. With an entity target, returns a zero vector. See `entityAimOffset`. */
     readonly aimPos: Vector3;
     /** Ammo of the weapon in his hands: 0–65535 as his client reports; after the server changes that ammo type, its count (-1: infinite). */
     readonly ammo: number;
@@ -6107,7 +6107,7 @@ export class Player {
     readonly socialClubName: string;
     /** Always "0": the server gives the host no Social Club id. */
     readonly socialID: string;
-    /** (pos, delay in ms), (x, y, z, delay in ms) and (model, pos), told apart by their arguments' types. There is no heading argument: the player faces player.rot when the spawn runs (set it before the spawn). A bad position, delay or model, or a third argument after pos, throws and sends nothing. */
+    /** Puts the player into the world at this point, alive, with full health and no armour, also after a death. The forms are (pos, delay in ms), (x, y, z, delay in ms) and (model, pos), told apart by their arguments' types. There is no heading argument: the player faces player.rot when the spawn runs (set it before the spawn). A bad position, delay or model, or a third argument after pos, throws and sends nothing. */
     spawn(pos: Vector3Like, delay?: number): void;
     spawn(x: number, y: number, z: number, delay?: number): void;
     spawn(model: number | string, pos: Vector3Like): void;
@@ -7083,7 +7083,7 @@ export class Vehicle {
     hasSyncedMetaData(key: string): boolean;
     /** True after setTimedExplosion(true, ...) until it is set false; the server holds it, its owner does not report it. */
     readonly hasTimedExplosion: boolean;
-    /** Requires a finite value, clamped to 0..255 and truncated to an integer. */
+    /** Requires a finite value, clamped to 0..255 and truncated to an integer. The colour of xenon headlights, 0 to 12 in GTA, 0 for a new vehicle; toggleMod(22, true) switches xenon on. 255 leaves the colour as it is. */
     headlightColor: number;
     /** Main rotor health as its owner reports it, 1000 by default. The server takes only lower values from the owner; repair() sets it back to 1000. A vehicle that is no helicopter reads 0 once its owner synced. */
     readonly heliMainRotorHealth: number;
@@ -7139,7 +7139,7 @@ export class Vehicle {
     lightState: number;
     /** Livery index, -1 for none (the default); assigning sends it to the clients that have it (a negative value is none, the server caps others at 254). It reads back as the server keeps it: -1 for a negative value, others capped at 254. */
     livery: number;
-    /** Requires a finite value, clamped to 0..10 and truncated to an integer. */
+    /** Requires a finite value, clamped to 0..10 and truncated to an integer. VehicleLockState: 1 unlocked, 2 locked. */
     lockState: number;
     /** The server's record only (false by default): no client applies it. Only scripts change it: an owner's sync keeps it. */
     manualEngineControl: boolean;
@@ -7363,7 +7363,7 @@ export class Vehicle {
     readonly wheelsCount: number;
     /** Wheel type, -1 by default; assigning sends it to the clients that have it (a negative value is none, the server caps others at 255). It reads back as the server keeps it: -1 for a negative value, others capped at 254. */
     wheelType: number;
-    /** Window tint index, -1 for none (the default); assigning sends it to the clients that have it (a negative value is none, the server caps others at 255). It reads back as the server keeps it: -1 for a negative value, others capped at 254. */
+    /** Window tint index (WindowTint), 0 for a new vehicle; assigning sends it to the clients that have it. A negative value reads back as -1 and leaves the tint as it is; others are capped at 254. */
     windowTint: number;
 }
 
@@ -7909,7 +7909,7 @@ export class WorldObject {
     hasMeta(key: string): boolean;
     /** Whether setSyncedMeta stored a value under the key, as this host keeps them. */
     hasSyncedMeta(key: string): boolean;
-    /** Unique within its kind. Network IDs may be reused. Native vehicle and NPC script IDs start at 65536. Blips, markers, colshapes, checkpoints and text labels share a counter. Voice channels use a separate counter. */
+    /** Players, vehicles, NPCs and objects never share a number, and a removed one's number may be given again; native vehicles and NPCs have theirs from 65536. Blips, markers, colshapes, checkpoints and text labels share a counter of their own, voice channels another. */
     readonly id: number;
     /** Its kind by name; native vehicles and NPCs read "vehicle" and "ped". "entity" only while the server has not named an entity's kind yet. */
     readonly kind: "player" | "vehicle" | "ped" | "object" | "virtualEntity" | "blip" | "marker" | "colshape" | "checkpoint" | "textlabel" | "voiceChannel" | "virtualEntityGroup" | "entity";
@@ -8106,7 +8106,7 @@ export interface VarionEvents {
     playerChangeVehicleSeat(player: Player, vehicleId: number, oldSeat: number, newSeat: number): void;
     /** The server accepted the player. `name` matches `player.name`. Spawn the character in `playerReady`. */
     playerConnect(player: Player, name: string): void;
-    /** The server rejected the connection during client checks. `reason` is a ConnectDeniedReason. `cdnUrl` is an empty string. `discordId` is the Discord ID as text, or an empty string if unavailable. Calling `info.decline()` in the queue triggers `connectionQueueRemove`. */
+    /** The server rejected the connection during client checks. `reason` is a ConnectDeniedReason. `cdnUrl` is an empty string. `discordId` is an empty string too. Calling `info.decline()` in the queue triggers `connectionQueueRemove`. */
     playerConnectDenied(reason: number, name: string, ip: string, passwordHash: string, isDebug: boolean, branch: string, clientBuild: number, cdnUrl: string, discordId: string): void;
     /** The player lost health or armour. `attacker` is null when the server does not know who did it. */
     playerDamage(player: Player, attacker: Player | null, healthDamage: number, armourDamage: number, weaponHash: number): void;
@@ -8252,7 +8252,7 @@ declare const varion: {
     createMarker(options: MarkerOptions): Marker;
     /** An NPC on the native path: the nearest player in range that can own one creates it as its own and runs its tasks; until then it waits without an owner. When its last owner leaves with nobody in range, it waits where it was left and the next player near gets it with its health, armour, clothes and weapons, on foot and without a task: a new netId (fetch()) means a new lifetime, give it its task again. Resolves to its NativePed, null when refused. Destroyed when the resource stops. */
     createNativePed(model: number | string, pos: Vector3Like, heading?: number, dimension?: number): Promise<NativePed | null>;
-    /** The nearest eligible player creates the train on the nearest track using `variation` from trains.xml (base game 0–28). The train changes owner as a unit. Resolves to the engine (`engine.train.carriages` lists its cars) or `null` if creation fails or nobody is in range. Resource stop removes it. */
+    /** The nearest eligible player creates the train on the nearest track using `variation` from trains.xml (base game 0–28). The train changes owner as a unit; if its owner disconnects with nobody else in range, it disappears. Resolves to the engine (`engine.train.carriages` lists its cars) or `null` if creation fails, nobody is in range or the entity lockdown is `relaxed` or `strict`. Resource stop removes it. */
     createNativeTrain(variation: number, pos: Vector3Like, direction?: boolean, dimension?: number): Promise<NativeVehicle | null>;
     /** Creates a native vehicle through the nearest eligible player. Without an owner it waits in place, retaining state but getting a new `netId` when re-created. Pass `trailer` for custom trailers. Resolves to a NativeVehicle or `null` on refusal. Resource stop removes it. */
     createNativeVehicle(model: number | string, pos: Vector3Like, heading?: number, dimension?: number, kind?: 'trailer'): Promise<NativeVehicle | null>;

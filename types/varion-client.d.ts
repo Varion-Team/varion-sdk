@@ -18,12 +18,21 @@ export interface NativeEntity {
     hasSyncedMeta(key: string): boolean; hasStreamSyncedMeta(key: string): boolean;
     getSyncedMetaKeys(): string[]; getStreamSyncedMetaKeys(): string[];
 }
-export interface NativeVehicle extends NativeEntity {
-    readonly type: 1; indicatorLights: number;
-    /** Burnout mode, as Vehicle#setBurnout: while it is on, accelerating spins the driven wheels and the vehicle stays where it is. */
-    setBurnout(toggle: boolean): void;
+/** A network vehicle of GTA (createNativeVehicle on the server). Its members are those of Vehicle, read from its copy in this game: 0, false or empty while there is none. The client does not know its owner, and alpha, collision, frozen, isDead, nativeModel and visible do not read the game for it, so they are left out. isDestroyed tells a wreck. */
+export interface NativeVehicle extends Omit<Vehicle, "isNative" | "type"
+    | "netOwner" | "alpha" | "collision" | "frozen" | "isDead" | "nativeModel" | "visible"> {
+    readonly isNative: true; readonly type: 1;
+    /** The network id of its GTA object. */
+    readonly netId: number;
 }
-export interface NativePed extends NativeEntity, Pick<Ped, "scale" | "bodyWidth" | "bodyDepth" | "bodyShape" | "setBodyScale"> { readonly type: 2; }
+/** A network NPC of GTA (createNativePed on the server). Its members are those of Ped, read from its copy in this game: 0, false or empty while there is none. Left out are the same ones as of NativeVehicle, and speed, getSpeedAsync and isDeadAsync: ask GTA for these with the natives and scriptID. */
+export interface NativePed extends Omit<Ped, "isNative" | "type"
+    | "netOwner" | "alpha" | "collision" | "frozen" | "isDead" | "nativeModel" | "visible"
+    | "speed" | "getSpeedAsync" | "isDeadAsync"> {
+    readonly isNative: true; readonly type: 2;
+    /** The network id of its GTA object. */
+    readonly netId: number;
+}
 type MValueFields<T, K extends string, Value> = keyof T extends "t" | K ? Value : T;
 type MValueResult<T> =
     T extends { t: "nil" } ? MValueFields<T, never, null> :
@@ -68,6 +77,13 @@ export interface WebViewWorld {
     height: number;
     /** Maximum distance from the local player in metres. Defaults to 150. */
     distance: number;
+}
+/** What takeScreenshotGameOnly keeps of the frame. */
+export interface FrameCapture {
+    /** The part to keep, in shares of the frame's width and height from its top left corner. Defaults to the whole frame. */
+    area?: { x: number; y: number; width: number; height: number };
+    /** Picture size in pixels, 1 to 4096 a side. Defaults to the pixels the area has on the player's screen; a larger picture is enlarged and shows no more detail. */
+    size?: { width: number; height: number };
 }
 /** WebView.create options. World and headless views share a limit of 16. */
 export interface WebViewOptions {
@@ -509,7 +525,7 @@ export class Audio {
     setMeta(values: CustomMetaValues<ICustomAudioMeta>): void;
     /** The same as assigning volume. */
     setVolume(volume: number): void;
-    /** The URL or path given, "" for none. A path is a file of the resource that made the Audio ("/sounds/a.ogg" and "sounds/a.ogg" alike), "@name/path" a file of resource name. Assigning another pauses the audio and drops what was loaded; the next play() loads the new source and checks its host then. */
+    /** The URL or path given, "" for none. A path is a file of the resource that made the Audio ("/sounds/a.mp3" and "sounds/a.mp3" alike), "@name/path" a file of resource name. Assigning another pauses the audio and drops what was loaded; the next play() loads the new source and checks its host then. */
     source: string;
     /** Pauses and rewinds to the start. Does nothing before the first play() or after destroy(). */
     stop(): void;
@@ -1111,7 +1127,7 @@ export class Blip {
     /** Stores the value under the key in the blip's own metadata on this client and fires metaChange (blip, key, value, old value); an object sets each of its entries. The server's blip has metadata of this client's own too, gone with the blip. */
     setMeta<K extends string>(key: K, value: CustomMetaValue<ICustomBlipMeta, K, unknown>): void;
     setMeta(values: CustomMetaValues<ICustomBlipMeta, unknown>): void;
-    /** Shown on the minimap only nearby (SET_BLIP_AS_SHORT_RANGE): false by default for a local blip, true for the server's ones. On the server's blip, assigning changes it for this client only. */
+    /** Shown on the minimap only nearby (SET_BLIP_AS_SHORT_RANGE), false by default. On the server's blip, assigning changes it for this client only. */
     shortRange: boolean;
     /** Draws the blip's sight cone (SET_BLIP_SHOW_CONE, in the blip's colour, again when the colour changes); sent again when a blipType change makes the blip anew, false until assigned. The server's blip reads what this client applies to GTA's blip, and assigning changes this client's copy. */
     showCone: boolean;
@@ -3071,7 +3087,7 @@ export class Colshape {
 }
 
 export class ColshapeCircle {
-    /** Creates a circle colshape of `radius` metres around x, y at any height, only for this client, in dimension 0; the client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. There are no defaults: a missing or negative radius is 0 and a missing coordinate leaves the shape empty. */
+    /** Creates a circle colshape of `radius` metres around x, y at any height, only for this client, in dimension 0. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. There are no defaults: a missing or negative radius is 0 and a missing coordinate leaves the shape empty. */
     constructor(x: number, y: number, radius: number);
     /** The circles: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
     static readonly all: Array<ColshapeCircle | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] }>;
@@ -3121,7 +3137,7 @@ export class ColshapeCircle {
     readonly min: Vector3;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Always []: only a polygon has points. */
     readonly points: Vector2[];
@@ -3143,7 +3159,7 @@ export class ColshapeCircle {
 }
 
 export class ColshapeCuboid {
-    /** Creates a box colshape between two opposite corners given in any order, only for this client, in dimension 0; the client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. There are no defaults: a missing coordinate leaves the shape empty. */
+    /** Creates a box colshape between two opposite corners given in any order, only for this client, in dimension 0. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. There are no defaults: a missing coordinate leaves the shape empty. */
     constructor(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number);
     /** The cuboids: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
     static readonly all: Array<ColshapeCuboid | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] }>;
@@ -3193,7 +3209,7 @@ export class ColshapeCuboid {
     readonly min: Vector3;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Always []: only a polygon has points. */
     readonly points: Vector2[];
@@ -3215,7 +3231,7 @@ export class ColshapeCuboid {
 }
 
 export class ColshapeCylinder {
-    /** Creates a cylinder colshape of `radius` metres around x, y, from z up to z + `height`, only for this client, in dimension 0; the client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. There are no defaults: a missing or negative size is 0 and a missing coordinate leaves the shape empty. */
+    /** Creates a cylinder colshape of `radius` metres around x, y, from z up to z + `height`, only for this client, in dimension 0. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. There are no defaults: a missing or negative size is 0 and a missing coordinate leaves the shape empty. */
     constructor(x: number, y: number, z: number, radius: number, height: number);
     /** The cylinders: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
     static readonly all: Array<ColshapeCylinder | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] }>;
@@ -3265,7 +3281,7 @@ export class ColshapeCylinder {
     readonly min: Vector3;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Always []: only a polygon has points. */
     readonly points: Vector2[];
@@ -3287,7 +3303,7 @@ export class ColshapeCylinder {
 }
 
 export class ColshapePolygon {
-    /** Creates a polygon colshape from its corners (objects with x, y, or a flat list x1, y1, x2, y2, … as the server takes them) between `minZ` and `maxZ` given in any order, only for this client, in dimension 0; non-numeric values count as 0, an odd last number is dropped, and fewer than 3 corners contain nothing. The client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. */
+    /** Creates a polygon colshape from its corners (objects with x, y, or a flat list x1, y1, x2, y2, … as the server takes them) between `minZ` and `maxZ` given in any order, only for this client, in dimension 0; non-numeric values count as 0, an odd last number is dropped, and fewer than 3 corners contain nothing. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. */
     constructor(minZ: number, maxZ: number, points: Vector2Like[]);
     constructor(minZ: number, maxZ: number, points: number[]);
     /** The polygons: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
@@ -3338,7 +3354,7 @@ export class ColshapePolygon {
     readonly min: Vector3;
     /** The bottom of the height range: the smaller of the two heights given. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Its corners as {x, y} copies; a non-numeric value became 0. */
     readonly points: Vector2[];
@@ -3360,7 +3376,7 @@ export class ColshapePolygon {
 }
 
 export class ColshapeRectangle {
-    /** Creates a rectangle colshape between two opposite corners given in any order, at any height, only for this client, in dimension 0; the client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. There are no defaults: a missing coordinate leaves the shape empty. */
+    /** Creates a rectangle colshape between two opposite corners given in any order, at any height, only for this client, in dimension 0. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. There are no defaults: a missing coordinate leaves the shape empty. */
     constructor(x1: number, y1: number, x2: number, y2: number);
     /** The rectangles: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
     static readonly all: Array<ColshapeRectangle | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] }>;
@@ -3410,7 +3426,7 @@ export class ColshapeRectangle {
     readonly min: Vector2;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Always []: only a polygon has points. */
     readonly points: Vector2[];
@@ -3432,7 +3448,7 @@ export class ColshapeRectangle {
 }
 
 export class ColshapeSphere {
-    /** Creates a sphere colshape of `radius` metres around x, y, z, only for this client, in dimension 0; the client checks the local player alone and raises `entityEnterColshape`/`entityLeaveColshape`. There are no defaults: a missing or negative radius is 0 and a missing coordinate leaves the shape empty. */
+    /** Creates a sphere colshape of `radius` metres around x, y, z, only for this client, in dimension 0. `entityEnterColshape`/`entityLeaveColshape` report the local player and the players, vehicles, NPCs and objects streamed in, `playerEnterColShape`/`playerExitColShape` the local player alone; `playersOnly = true` leaves players only, other players too. There are no defaults: a missing or negative radius is 0 and a missing coordinate leaves the shape empty. */
     constructor(x: number, y: number, z: number, radius: number);
     /** The spheres: the server's ones (as read-only plain objects) first, then every resource's local ones. A new array on each read. */
     static readonly all: Array<ColshapeSphere | { type: 7; id: number; remoteId: number; remoteID: number; isRemote: true; valid: boolean; pos: Vector3Like; dimension: number; kind: "sphere" | "cylinder" | "circle" | "box" | "rectangle" | "polygon"; colshapeType: number; playersOnly: boolean; radius: number; height: number; halfExtents: Vector3Like; min: Vector3Like; max: Vector3Like; points: Vector2Like[]; minZ: number; maxZ: number; isPointIn(point: Vector3Like): boolean; isEntityIn(entity: { valid: boolean; pos: Vector3Like; dimension?: number; type?: number } | number): boolean; getSyncedMeta(key: string): unknown; hasSyncedMeta(key: string): boolean; getSyncedMetaKeys(): string[] }>;
@@ -3482,7 +3498,7 @@ export class ColshapeSphere {
     readonly min: Vector3;
     /** Always 0: only a polygon has a height range. */
     readonly minZ: number;
-    /** Whether isEntityIn counts players only, false by default for a local colshape; the runtime's own enter and leave events check the local player anyway. */
+    /** Whether only players count, false by default: for isEntityIn and for the enter and leave events of a colshape of this client's scripts. A server's colshape reads the flag the server gave it. */
     playersOnly: boolean;
     /** Always []: only a polygon has points. */
     readonly points: Vector2[];
@@ -4431,7 +4447,7 @@ export class Keybind {
     enableInUi: boolean;
     /** By default, the binding requires game controls to be enabled. Set to `false` to skip this check. */
     gameControlsOnly: boolean;
-    /** Allow repeated keydown events to fire `pressed` while held. Defaults to `false`. */
+    /** No effect: the client reports a held key once. Set `repeatIntervalMs` to repeat `pressed`. Defaults to `false`. */
     hold: boolean;
     /** Numeric ID of this binding. */
     readonly id: number;
@@ -4563,7 +4579,7 @@ export class LocalObject {
     set model(value: string | number);
     /** null: a local entity has no network owner. */
     readonly netOwner: null;
-    /** The noOffset the object was made with; kept for reading only, the object is placed at pos either way. */
+    /** The noOffset the object was made with: true puts the model's origin at pos, false the bottom of the model. */
     noOffset: boolean;
     /** Places its GTA object on the ground on this client (PLACE_OBJECT_ON_GROUND_PROPERLY), at once or once it is created; the pos property does not change. */
     placeOnGroundProperly(): void;
@@ -4855,7 +4871,7 @@ export class LocalVehicle {
     getMetaDataKeys(): string[];
     /** The same as getMetaDataKeys. */
     getMetaKeys(): string[];
-    /** Resolves at once with speed: m/s from the state its GTA vehicle reports, 0 before the first report. */
+    /** Resolves at once with speed. */
     getSpeedAsync(): Promise<number | null>;
     /** undefined: the server syncs no data to an entity this client made. */
     getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
@@ -6626,7 +6642,7 @@ export class PlayerLocal {
     /** The non-spatial voice volume this client keeps for the local player's id, 0..2 (1 by default), as for every Player; a client never plays its own voice. */
     nonSpatialVolume: number;
     /** Position (GET_ENTITY_COORDS), updated every 50 ms while in the game; {0, 0, 0} before the first snapshot, and that read warns once. Assigning a vector of finite x, y and z (else a TypeError) moves the local ped there (SET_ENTITY_COORDS, as setPos), and the next read returns it. */
-    get pos(): Vector3Like;
+    get pos(): Vector3;
     set pos(value: Vector3Like);
     /** Previews height (0.1–10), width, depth and optional shape (0.85–1.15) locally. Omitting shape previews the default shape (1). parts gives single body sections their own shape (0.85–1.15); a section left out follows shape. Overrides server changes until cleared, the resource stops or the session ends. */
     previewBodyScale(size: { height: number; width: number; depth: number; shape?: number; parts?: { hips?: number; belly?: number; chest?: number; shoulders?: number; arms?: number; forearms?: number; thighs?: number; calves?: number } }): void;
@@ -6637,7 +6653,7 @@ export class PlayerLocal {
     /** Resets the alpha of the local player's ped (RESET_ENTITY_ALPHA); resolves true once the call ran, false without a ped or when it failed. */
     resetAlpha(): Promise<boolean>;
     /** Rotation in radians (GET_ENTITY_ROTATION gives degrees); {0, 0, 0} before the first snapshot, then updated every 50 ms while in the game. Assigning radians (finite x, y and z, else a TypeError) turns the local ped (SET_ENTITY_ROTATION in degrees, order 2), and the next read returns it. */
-    get rot(): Vector3Like;
+    get rot(): Vector3;
     set rot(value: Vector3Like);
     /** Visual height multiplier, 0.1–10. Defaults to 1. Keeps bodyWidth, bodyDepth and bodyShape unchanged. Values outside this range throw RangeError. A local assignment lasts until the next server size change or a new ped. */
     scale: number;
@@ -7977,7 +7993,7 @@ export class Vehicle {
     getMetaDataKeys(): string[];
     /** The same as getMetaDataKeys. */
     getMetaKeys(): string[];
-    /** Resolves at once with speed: GET_ENTITY_SPEED in m/s by the newest snapshot, 0 while it is not streamed in. */
+    /** Resolves at once with speed. */
     getSpeedAsync(): Promise<number | null>;
     /** The same as getStreamSyncedMetaData: the server's stream-synced value under the key, decoded; undefined for none. */
     getStreamSyncedMeta<K extends string>(key: K): CustomMetaValue<ICustomVehicleStreamSyncedMeta, K>;
@@ -8301,8 +8317,8 @@ export class VirtualEntity {
     readonly streamingDistance: number;
     /** A new plain object of its stream-synced metadata on each read. */
     readonly streamSyncedMetaData: CustomMetaValues<ICustomVirtualEntityStreamSyncedMeta, unknown>;
-    /** BaseObjectType.VirtualEntity (9). */
-    readonly type: 9;
+    /** BaseObjectType.VirtualEntity (20). */
+    readonly type: 20;
     /** Whether this client still has it: the newest snapshot lists it, which holds only streamed-in virtual entities; a kept object turns false once it streams out, and true again when it streams back in. */
     readonly valid: boolean;
     /** The server's visible flag of it, true by default. Assigning keeps a value for this client's scripts: a virtual entity has nothing in GTA to show or hide, so the value reads back until the server changes its flag or the entity leaves. */
@@ -8422,9 +8438,9 @@ export class VoiceChannel {
     isActive(): boolean;
     /** Hearing distance in metres of a spatial channel: voices fade to silence there. 50 by default (0 reads as 50). */
     readonly maxDistance: number;
-    /** Ids of its members, as of when this object was made. */
+    /** Ids of its members now; a new array on each read. */
     readonly members: number[];
-    /** Ids of the members the server muted in it, as of when this object was made. */
+    /** Ids of the members the server has muted in it now; a new array on each read. */
     readonly muted: number[];
     /** Whether voices in it fade with distance, up to maxDistance. */
     readonly spatial: boolean;
@@ -8745,7 +8761,7 @@ export class WebView {
     destroy(): void;
     /** Undoes attachTo: a view on the screen goes back to its pos and size, a view in the world stays where it is. */
     detach(): void;
-    /** Sends an event to the page, where alt.on(name, handler) and alt.once handlers get it; a page that set window.varion.trigger itself gets it there too. The event does not come back to this WebView. A message of up to 4 MB arrives whole; a larger one throws. */
+    /** Sends an event to the page: onClient(name, handler) of src/ui/net.ts gets it there. A page without that file gets it in the function it sets as window.varion.trigger, or with alt.on(name, handler). The event does not come back to this WebView. A message of up to 4 MB arrives whole; a larger one throws. */
     emit(eventName: string, ...args: unknown[]): void;
     /** The same as emit; there is no separate raw encoding. */
     emitRaw(eventName: string, ...args: unknown[]): void;
@@ -8782,9 +8798,9 @@ export class WebView {
     isVisible: boolean;
     /** Removes the handler from that page event: every registration of it this resource made with on or once. */
     off(eventName: string, handler: (...args: any[]) => void): void;
-    /** Events the page sends with alt.emit(name, ...), or window.varion.emit. Arguments come as JSON.stringify writes them: numbers with every digit, NaN and Infinity as null, a Date as its ISO text. One event carries up to 4 MB; a larger one, or data that JSON cannot hold (an object inside itself), throws an error in the page. */
+    /** Events the page sends with emitClient(name, ...) of src/ui/net.ts, or with window.varion.emit(name, ...) in a page without that file. Arguments come as JSON.stringify writes them: numbers with every digit, NaN and Infinity as null, a Date as its ISO text. One event carries up to 4 MB; a larger one, or data that JSON cannot hold (an object inside itself), throws an error in the page. */
     on(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
-    /** Like on, for the next event of that name the page sends with alt.emit (or window.varion.emit); then the handler is removed. */
+    /** Like on, for the next event of that name the page sends; then the handler is removed. */
     once(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
     /** How solid the view is drawn over the game, 0..1, 1 by default; an assigned value is clamped, a non-number gives 1. */
     opacity: number;
@@ -8908,19 +8924,19 @@ export const console: {
 };
 
 export const game: {
-    /** Calls a native by name or hash. Outside the game thread the result may be a placeholder. Use a bigint or a hex string for 64-bit hashes. */
+    /** Calls a native by name or hash and returns the game's result: with output parameters a tuple, the result first. Use a bigint or a hex string for 64-bit hashes. */
     invoke<H extends NativeHash>(native: H, ...args: unknown[]): NativeResult<H, 'sync'>;
     /** Waits for the game result, including output parameters. */
     invokeAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'auto'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeFloat<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'float', 0>;
     /** Converts a scalar result and preserves output tuples. */
     invokeFloatAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'float'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeString<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'string', ''>;
     /** Converts a scalar result and preserves output tuples. */
     invokeStringAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'string'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeVector3<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'vector3', Vector3Like>;
     /** Converts a scalar result and preserves output tuples. */
     invokeVector3Async<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'vector3'>>;
@@ -8930,19 +8946,19 @@ export const game: {
 };
 
 export const natives: {
-    /** Calls a native by name or hash. Outside the game thread the result may be a placeholder. Use a bigint or a hex string for 64-bit hashes. */
+    /** Calls a native by name or hash and returns the game's result: with output parameters a tuple, the result first. Use a bigint or a hex string for 64-bit hashes. */
     invoke<H extends NativeHash>(native: H, ...args: unknown[]): NativeResult<H, 'sync'>;
     /** Waits for the game result, including output parameters. */
     invokeAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'auto'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeFloat<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'float', 0>;
     /** Converts a scalar result and preserves output tuples. */
     invokeFloatAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'float'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeString<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'string', ''>;
     /** Converts a scalar result and preserves output tuples. */
     invokeStringAsync<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'string'>>;
-    /** Converts scalar results and preserves output tuples on the game thread. Use the async call for output parameters outside it. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     invokeVector3<H extends NativeHash>(native: H, ...args: unknown[]): NativeSyncResult<H, 'vector3', Vector3Like>;
     /** Converts a scalar result and preserves output tuples. */
     invokeVector3Async<H extends NativeHash>(native: H, ...args: unknown[]): Promise<NativeResult<H, 'vector3'>>;
@@ -9057,7 +9073,7 @@ export interface VarionEvents {
     connectionState(phase: "idle" | "connecting" | "authenticated" | "resources" | "waiting" | "spawning" | "ready" | "error", message?: string): void;
     /** A line typed in the F8 console: the command as typed and the words after it. Built-in commands (matched in any case) come here too. */
     consoleCommand(name: string, ...args: string[]): void;
-    /** The connection to the server ended. The resources keep running. */
+    /** The connection to the server ended; the client stops the resources next (resourceStop). When the player goes to another server, only resourceStop comes. */
     disconnect(): void;
     /** A script cleared the Discord status (Discord.clearActivity). */
     discordActivityCleared(): void;
@@ -9075,7 +9091,7 @@ export interface VarionEvents {
     entityEnterColshape(colshape: Colshape | Checkpoint, entity: Entity): void;
     /** The local player hit an entity. */
     entityHitEntity(source: Player, target: Entity, weaponHash: number): void;
-    /** An entity left a colshape or checkpoint (see entityEnterColshape). One that streams out while inside leaves too; destroying a colshape or checkpoint of this client's scripts makes whoever is inside leave, while it is still valid. */
+    /** An entity left a colshape or checkpoint (see entityEnterColshape). An entity of this client's scripts that streams out while inside leaves too, a server entity that streams out or is deleted leaves without this event; destroying a colshape or checkpoint of this client's scripts makes whoever is inside leave, while it is still valid. */
     entityLeaveColshape(colshape: Colshape | Checkpoint, entity: Entity): void;
     /** The server streamed an entity to this client. Raw data, not the entity: gameEntityCreate gives the entity once GTA has it. */
     entityStreamIn(info: { entityId: number; generation: number; entityType: number; model: number; scriptId: number }): void;
@@ -9131,11 +9147,11 @@ export interface VarionEvents {
     playerDimensionChange(player: Player, oldDimension: number, newDimension: number): void;
     /** The local player entered a checkpoint. Its id, not the Checkpoint. */
     playerEnterCheckpoint(info: { checkpointId: number }): void;
-    /** The twin of entityEnterColshape. */
+    /** The local player entered a colshape. entityEnterColshape, which reports others too, follows. */
     playerEnterColShape(colshape: Colshape): void;
     /** The local player left a checkpoint. Its id, not the Checkpoint. */
     playerExitCheckpoint(info: { checkpointId: number }): void;
-    /** The twin of entityLeaveColshape. */
+    /** The local player left a colshape. entityLeaveColshape, which reports others too, follows. */
     playerExitColShape(colshape: Colshape): void;
     /** The local player entered or left an interior; 0 is outside. */
     playerInteriorChange(player: Player, oldInterior: number, newInterior: number): void;
@@ -9479,7 +9495,7 @@ declare const varion: {
     isConnected(): boolean;
     /** Whether the F8 console is open, from the last snapshot. */
     isConsoleOpen(): boolean;
-    /** Whether the cursor the scripts asked for is on screen: some resource's showCursor count is above 0 (none at start) and a WebView is visible, as the client draws that cursor only over its web views. The client's own menus and console are not counted. */
+    /** Whether the cursor the scripts asked for is on screen: some resource's showCursor count is above 0 (none at start) and a WebView is visible. The cursor over an RmlDocument without a WebView, the client's own menus and the console are not counted. */
     isCursorVisible(): boolean;
     /** Whether the game window covers its whole monitor without a window frame, from the last snapshot; false before one. */
     isFullScreen(): boolean;
@@ -9570,7 +9586,7 @@ declare const varion: {
     onceServer(handler: (eventName: string, ...args: any[]) => void): VarionEventHandle;
     /** Like onServerUnreliable, for the next such event only. */
     onceServerUnreliable<K extends string>(eventName: K, handler: (...args: CustomEventArgs<ICustomServerClientEvent, K>) => void): VarionEventHandle;
-    /** The same as varion.once: the handler runs for the next local event of that name. Events a page sends (alt.emit) do not reach it; they arrive through WebView#on and WebView#once. */
+    /** The same as varion.once: the handler runs for the next local event of that name. Events a page sends (window.varion.emit) do not reach it; they arrive through WebView#on and WebView#once. */
     onceWebView(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
     /** Answers the server's player.emitRpc(rpcName, ...args) with what the handler returns, a Promise awaited; a throw, or a result that cannot be sent, rejects the server's call, and so does a returned Error. One handler per name in a resource: a second throws. With none the call fails with "unknown_rpc". */
     onRpc<K extends string>(rpcName: K, handler: (...args: CustomEventArgs<ICustomServerClientRpc, K>) => CustomRpcResult<ICustomServerClientRpc, K> | Promise<CustomRpcResult<ICustomServerClientRpc, K>>): VarionEventHandle;
@@ -9579,7 +9595,7 @@ declare const varion: {
     onServer(handler: (eventName: string, ...args: any[]) => void): VarionEventHandle;
     /** Adds a handler for an event the server sends unreliably (player.emitUnreliable, emitAllClientsUnreliable), which may never arrive; arguments arrive as with onServer. Returns a handle whose destroy() removes it. */
     onServerUnreliable<K extends string>(eventName: K, handler: (...args: CustomEventArgs<ICustomServerClientEvent, K>) => void): VarionEventHandle;
-    /** The same as varion.on: a handler for local events of that name. Events a page sends (alt.emit) do not reach it; they arrive through WebView#on. */
+    /** The same as varion.on: a handler for local events of that name. Events a page sends (window.varion.emit) do not reach it; they arrive through WebView#on. */
     onWebView(eventName: string, handler: (...args: any[]) => void): VarionEventHandle;
     Ped: typeof Ped;
     PedConfigFlag: typeof PedConfigFlag;
@@ -9690,7 +9706,7 @@ declare const varion: {
     setWeatherCycle(weathers: Array<string | number>, multipliers: number[]): void;
     /** true: GTA shows the cycle setWeatherCycle set instead of the server's weather; false (the default): the server's weather again. */
     setWeatherSyncActive(active: boolean): void;
-    /** Shows (true) or hides (false) the mouse cursor; while it shows, keyboard and mouse go to the WebViews instead of GTA. Each resource keeps its own count: true adds one, false takes one away, so a resource that showed the cursor twice hides it with two calls. The cursor shows while any resource's count is above 0, and a resource that stops takes its count away. false at 0 warns "Cursor state can't go < 0" and changes nothing. It needs a visible WebView to show. */
+    /** Shows (true) or hides (false) the mouse cursor; while it shows, keyboard and mouse go to the WebViews instead of GTA. Each resource keeps its own count: true adds one, false takes one away, so a resource that showed the cursor twice hides it with two calls. The cursor shows while any resource's count is above 0, and a resource that stops takes its count away. false at 0 warns "Cursor state can't go < 0" and changes nothing. It shows only while a WebView is visible or an RmlDocument takes the mouse (toggleRmlControls). */
     showCursor(state: boolean): void;
     /** Ends the server's loading screen (resource.toml `loadscreen`). With `loadscreen-manual-shutdown = true` the page stays after the player is in the game until this is called, 60 s at most; without it the page goes on entry by itself. */
     shutdownLoadingScreen(): void;
@@ -9701,10 +9717,10 @@ declare const varion: {
     streamUrl(resourceName: string, path: string): string;
     /** The SHA-256 of the text's UTF-8 bytes as 64 lowercase hex digits; anything else is turned into text first. */
     stringToSHA256(value: string): string;
-    /** A PNG of the next frame in base64; with gameOnly true it is taken before WebViews and overlays are drawn. Calls wait for each other, one capture at a time. Needs Permission.ScreenCapture (the player is asked once): rejects with "screen_capture_denied", a capture error, or 8 s after its own request goes out. */
+    /** A PNG of the next frame in base64, with the WebViews over it. Needs Permission.ScreenCapture (the player is asked once) and rejects with "screen_capture_denied" without it; with gameOnly true it is takeScreenshotGameOnly() and needs none. Allowed calls wait for each other, one capture at a time. Also rejects when the player does not answer for 60 s, with a capture error, or 8 s after its own request goes out. */
     takeScreenshot(gameOnly?: boolean): Promise<string>;
-    /** takeScreenshot(true): the next frame without WebViews and overlays. */
-    takeScreenshotGameOnly(): Promise<string>;
+    /** A PNG of the game's own next frame in base64, without the WebViews and overlays over the screen: needs no permission. A WebView in the world or on a game texture is in the picture, and an overlay another program draws in the game (Steam, Discord) can be. capture keeps a part of the frame and sets the size of the picture; a part outside the frame or a side outside 1..4096 rejects with a RangeError. Calls wait for each other, one capture at a time. Also rejects with a capture error, or 8 s after its own request goes out. */
+    takeScreenshotGameOnly(capture?: FrameCapture): Promise<string>;
     TextAlign: typeof TextAlign;
     TextLabel: typeof TextLabel;
     TextLabelAlignment: typeof TextLabelAlignment;

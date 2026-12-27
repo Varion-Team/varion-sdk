@@ -141,10 +141,11 @@ export class Cabinet {
     return cabinetTrust(answer);
   }
 
-  async reportStatus({ deployId, phase, error, port }) {
+  async reportStatus({ deployId, phase, error, port, mode }) {
     const body = { deployId, phase, hostId: this.hostId };
     if (error) body.error = String(error).slice(0, 1000);
     if (Number.isInteger(port)) body.port = port;
+    if (mode) body.mode = mode;
     await requestJson(this.endpoint('/api/servers/agent/deploy/status'), {
       method: 'POST',
       headers: this.headers(),

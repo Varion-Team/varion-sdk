@@ -4,14 +4,13 @@ declare module "@varion/natives" {
     /** Use a hexadecimal string or bigint to preserve all 64 bits. */
     export type NativeHash = string | number | bigint;
     export type NativeValue = boolean | number | bigint | string | Vector3 | null | undefined;
-    /** QuickJS returns the game result. Browser calls can return 0 or false before the game replies.
-     * Use invokeAsync for a result in either runtime. For argument checks use the named overload. */
+    /** Returns the game's result. For argument checks call the native by its own name. */
     export function invoke<H extends NativeHash>(hashOrName: H, ...args: NativeValue[]): NativeSyncResult<H>;
-    /** In QuickJS, output tuples pass through unchanged. In a browser use invokeFloatAsync to receive the tuple. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     export function invokeFloat<H extends NativeHash>(hashOrName: H, ...args: NativeValue[]): Converted<H, number>;
-    /** In QuickJS, output tuples pass through unchanged. In a browser use invokeStringAsync to receive the tuple. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     export function invokeString<H extends NativeHash>(hashOrName: H, ...args: NativeValue[]): Converted<H, string>;
-    /** In QuickJS, output tuples pass through unchanged. In a browser use invokeVector3Async to receive the tuple. */
+    /** Converts a scalar result; a tuple of output parameters stays as it is. */
     export function invokeVector3<H extends NativeHash>(hashOrName: H, ...args: NativeValue[]): Converted<H, Vector3>;
     /** Resolves to the native result, null for void, or [result, ...outputs]. Blocked calls reject. */
     export function invokeAsync<H extends NativeHash>(hashOrName: H, ...args: NativeValue[]): Promise<NativeResult<H>>;

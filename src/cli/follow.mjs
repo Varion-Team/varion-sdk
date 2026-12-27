@@ -2,9 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { t } from '../i18n/index.mjs';
-import { toPosix } from '../shared/fs.mjs';
 import { sourceLocation } from './server.mjs';
-import { loadSourceMap } from './sourcemap.mjs';
+import { bundleMapper } from './sourcemap.mjs';
 
 const GAME_FILES = {
   'varion_client_scripts.log': 'game',
@@ -41,9 +40,8 @@ function newLines(file, entry) {
   return lines;
 }
 
-// The source file of the project a line of the game points at, once the source map put its
-// path relative to the project into the line.
-function mappedLocation(text, root) {
+// The source file of the project that a line names by its path in the project.
+function namedLocation(text, root) {
   const at = /([\w.\\/-]+\.(?:tsx?|mts|cts|jsx?|mjs|cjs)):(\d+):(\d+)/.exec(text);
   return at ? sourceLocation(`${path.resolve(root, at[1])}:${at[2]}:${at[3]}`, root) : undefined;
 }
@@ -64,7 +62,8 @@ function reportLine(output, source, line, { resourceName, root, mapClient }) {
   // engine lines (WORDS_IN_CAPITALS) and the core's chatter are not the mode's
   if (level === 'info' && (resource === '(core)' || /^[A-Z][A-Z0-9_]{3,}(\s|$)/.test(match[3])))
     return;
-  const text = resource === resourceName ? mapClient(match[3]) : match[3];
+  const mapped = resource === resourceName ? mapClient(match[3]) : { text: match[3] };
+  const { text } = mapped;
   output.event(
     'log',
     {
@@ -72,7 +71,7 @@ function reportLine(output, source, line, { resourceName, root, mapClient }) {
       level,
       resource,
       text,
-      location: mappedLocation(text, root),
+      location: text === match[3] ? namedLocation(text, root) : mapped.location,
     },
     level === 'info' ? t('[game] {text}', { text }) : t('[game {level}] {text}', { level, text }),
   );
@@ -98,31 +97,22 @@ export function followGameLogs({
     // only what the game writes from now on
     state.set(name, { offset: size, rest: '', decoder: new StringDecoder('utf8') });
   }
-  let mapper;
-  const mapClient = (text) =>
-    text.replace(/(?:[\w.-]+[\\/])*index\.js:(\d+)(?::(\d+))?/g, (whole, line, column) => {
-      if (mapper === undefined) {
-        try {
-          mapper = loadSourceMap(mapFile, mapBase);
-        } catch {
-          mapper = null;
-        }
-      }
-      const hit = mapper?.(Number(line), Number(column || 1) - 1);
-      return hit ? `${toPosix(path.relative(root, hit.file))}:${hit.line}:${hit.column}` : whole;
-    });
+  const client = bundleMapper({
+    mapFile,
+    mapBase,
+    root,
+    place: /(?:[\w.-]+[\\/])*index\.js:(\d+)(?::(\d+))?/g,
+  });
 
   const timer = setInterval(() => {
     for (const [name, source] of Object.entries(GAME_FILES)) {
       for (const line of newLines(path.join(dir, name), state.get(name)))
-        reportLine(output, source, line, { resourceName, root, mapClient });
+        reportLine(output, source, line, { resourceName, root, mapClient: client.map });
     }
   }, intervalMs);
   timer.unref();
   return {
-    resetSourceMap() {
-      mapper = undefined;
-    },
+    resetSourceMap: client.reset,
     stop() {
       clearInterval(timer);
     },

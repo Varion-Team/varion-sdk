@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import {
   DeployError,
   deployTarget as askDeployTarget,
+  getDeploy,
   knownHost,
   listReleases,
   rememberHost,
@@ -164,18 +165,25 @@ export async function upload({ project, env, bundle, packs = [], output, target,
     whileWaiting: () =>
       sendPacksAsAsked({ target, releaseId, packs, boxKey: machine.boxKey, output }),
     // the cabinet keeps nothing: the bundle goes to the host while this command waits
-    afterRequest: async () => {
+    afterRequest: async (deployId) => {
       output.info(t('sending {releaseId} to server {serverId}', { releaseId, serverId }));
-      const sent = await cabinetCall(target, () =>
-        uploadRelease({
-          cabinetUrl,
-          serverId,
-          token,
-          bundlePath: bundle.zip,
-          releaseId,
-          boxKey: machine.boxKey,
-        }),
-      );
+      let sent;
+      try {
+        sent = await cabinetCall(target, () =>
+          uploadRelease({
+            cabinetUrl,
+            serverId,
+            token,
+            bundlePath: bundle.zip,
+            releaseId,
+            boxKey: machine.boxKey,
+          }),
+        );
+      } catch (error) {
+        // the host may have refused the request before the bundle: the status of the deploy says why
+        if (await hasFailed(target, deployId)) return;
+        throw error;
+      }
       output.event(
         'upload',
         { env, serverId, ...sent, uploaded: true },
@@ -183,6 +191,14 @@ export async function upload({ project, env, bundle, packs = [], output, target,
       );
     },
   });
+}
+
+async function hasFailed({ cabinetUrl, serverId, token }, deployId) {
+  try {
+    return (await getDeploy({ cabinetUrl, serverId, token, deployId })).status === 'failed';
+  } catch {
+    return false;
+  }
 }
 
 export async function rollback({ project, env, output, target }) {
@@ -258,7 +274,7 @@ async function sendRequest({
     },
     `[deploy] ${t('deploy request signed and sent ({deployId})', { deployId })}`,
   );
-  if (afterRequest) await afterRequest();
+  if (afterRequest) await afterRequest(deployId);
   const stop = whileWaiting ? whileWaiting() : null;
   let final;
   try {
@@ -277,7 +293,9 @@ async function sendRequest({
   }
   // the host reports its own successful rollback as rolled-back
   const done = final.phase === 'active' || (action === 'rollback' && final.phase === 'rolled-back');
-  const text = outcomeText(final, { done, action, releaseId, serverId });
+  const restart = done && restartText(final.mode);
+  if (restart) output.info(restart);
+  const text = outcomeText(final, { done, action, env, releaseId, serverId });
   output.event(
     'deployed',
     { env, serverId, releaseId, action, ...final },
@@ -286,7 +304,21 @@ async function sendRequest({
   return done ? 0 : 1;
 }
 
-function outcomeText({ phase, link, error }, { done, action, releaseId, serverId }) {
+// What the release did to the players; '' when the host or the cabinet is too old to say.
+function restartText(mode) {
+  if (mode === 'none') return t('nothing changed on the server, so nothing was restarted');
+  if (mode === 'hot') {
+    return t(
+      'only the changed resources were restarted: the server kept running, and the players stayed on it',
+    );
+  }
+  if (mode === 'full') {
+    return t('the whole server was restarted: any players on it were disconnected');
+  }
+  return '';
+}
+
+function outcomeText({ phase, link, port, error }, { done, action, env, releaseId, serverId }) {
   if (!done) {
     return error
       ? t('deploy ended: {phase} ({error})', { phase, error })
@@ -298,7 +330,14 @@ function outcomeText({ phase, link, error }, { done, action, releaseId, serverId
       serverId,
     });
   }
-  return link
+  // the platform vouches only for the main server, so the launcher would refuse the link of another
+  if (env !== 'prod' && port) {
+    return t(
+      '{releaseId} is running on {serverId}. Join from the computer of the server at 127.0.0.1:{port}, or over Radmin VPN',
+      { releaseId, serverId, port },
+    );
+  }
+  return link && env === 'prod'
     ? t('{releaseId} is running on {serverId}: {link}', { releaseId, serverId, link })
     : t('{releaseId} is running on {serverId}', { releaseId, serverId });
 }

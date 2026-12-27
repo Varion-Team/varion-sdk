@@ -92,15 +92,17 @@ export class DeployJournal {
     await this.report(deployId, phase, { port });
   }
 
-  // A deploy ended. Its last status is kept until the cabinet has it.
-  async finish(deployId, phase, { error, port, signature }) {
+  // A deploy ended. Its last status is kept until the cabinet has it. `mode` says how the release
+  // went in: nothing restarted ('none'), its resources ('hot') or the whole server ('full').
+  async finish(deployId, phase, { error, port, mode, signature }) {
     this.record(deployId, {
       phase,
       error: error || undefined,
       port: port ?? undefined,
+      mode,
       ...(signature ? { signature } : {}),
     });
-    await this.report(deployId, phase, { error, port, final: true });
+    await this.report(deployId, phase, { error, port, mode, final: true });
   }
 
   // Says again how a deploy stands: for a request the cabinet handed over a second time.
@@ -109,16 +111,18 @@ export class DeployJournal {
     return this.report(deployId, known.phase, {
       error: known.error,
       port: known.port,
+      mode: known.mode,
       final: FINAL.has(known.phase),
     });
   }
 
-  async report(deployId, phase, { error, port, final = false } = {}) {
+  async report(deployId, phase, { error, port, mode, final = false } = {}) {
     const status = {
       deployId,
       phase,
       ...(error ? { error } : {}),
       ...(Number.isInteger(port) ? { port } : {}),
+      ...(mode ? { mode } : {}),
     };
     let line = t('status {deployId}: {phase}', { deployId, phase });
     if (error) line += ` - ${error}`;

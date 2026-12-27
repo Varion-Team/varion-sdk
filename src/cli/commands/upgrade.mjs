@@ -42,16 +42,26 @@ export function addDevDependency(pm, spec) {
   return pm === 'npm' ? ['install', '--save-dev', spec] : ['add', '-D', spec];
 }
 
+// npm 12 takes nothing from Git without a permission, and a project made by an older SDK does not
+// give it. The "root" in .npmrc of the others is not enough here: while the lock file names another
+// version, npm does not see that the project itself asks for the new one.
+export async function addSdk(pm, spec, run) {
+  const args = addDevDependency(pm, spec);
+  const result = await run(args);
+  return pm === 'npm' && result.code !== 0 && result.output.includes('EALLOWGIT')
+    ? run([...args, '--allow-git=all'])
+    : result;
+}
+
 // Reload the CLI in a new process even when npm replaced the files in place.
 async function updateSdk(root, argv, output) {
   const spec = projectSdkSpec(root);
   if (!spec) return null;
   output.info(t('updating the SDK of the project'));
   const pm = projectPackageManager(root);
-  const installed = await runPackageManager(pm, addDevDependency(pm, spec), {
-    cwd: root,
-    stdio: 'pipe',
-  });
+  const installed = await addSdk(pm, spec, (args) =>
+    runPackageManager(pm, args, { cwd: root, stdio: 'pipe' }),
+  );
   if (installed.code !== 0 && installed.output.includes('ERR_PNPM_IGNORED_BUILDS')) {
     // the packages are installed by then: only their install scripts were not run
     output.warn(

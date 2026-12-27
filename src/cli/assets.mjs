@@ -9,17 +9,22 @@ import {
   removeTree,
   renameWithRetry,
   sha256File,
+  toPosix,
   tryReadJson,
+  walkFiles,
   writeJsonAtomic,
 } from '../shared/fs.mjs';
 import { download } from '../shared/http.mjs';
-import { extractZip } from '../shared/zip.mjs';
+import { extractZip, openZip } from '../shared/zip.mjs';
 import { CliError, downloadProgress } from './output.mjs';
 import { assetCacheDir } from './paths.mjs';
 
 const NAME = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const KINDS = ['dlc', 'resource'];
 const PLACED = '.varion-asset.json';
+// notes, pictures and system files next to the packs need no word about them
+const NOTE = /^(thumbs\.db|desktop\.ini)$|\.(txt|md|pdf|url|png|jpe?g)$/i;
+export const RPF7 = 0x52504637;
 
 export function assetsActive(project) {
   const { declared, lock, source } = project.config.assets;
@@ -41,7 +46,13 @@ export function readAssetsLock(file) {
     const fail = (message) => {
       throw new CliError(`${where}: ${message}`);
     };
-    if (!NAME.test(String(asset?.name))) fail(t('the name must be lowercase a-z, digits, _ . -'));
+    if (!NAME.test(String(asset?.name))) {
+      fail(
+        t(
+          'the name must be lowercase a-z, digits, _ . - and start with a letter or a digit. Delete this entry: varion records the pack again',
+        ),
+      );
+    }
     if (names.has(asset.name)) fail(t('the name is used twice'));
     names.add(asset.name);
     if (!KINDS.includes(asset.kind)) fail(t('kind must be "dlc" or "resource"'));
@@ -131,9 +142,10 @@ export async function obtainAsset(
   }
   if (!asset.url) {
     throw new CliError(
-      t('{name}: not in the cache or in [assets] source, and the lock has no url for it', {
-        name: asset.name,
-      }),
+      t(
+        '{name}: not in the cache or in [assets] source, and {lock} has no url for it. Put the pack back or delete its entry from {lock}',
+        { name: asset.name, lock: path.basename(project.config.assets.lock) },
+      ),
     );
   }
   const partial = `${cached}.download-${process.pid}`;
@@ -243,6 +255,109 @@ export async function ensureAssets(
   return names;
 }
 
+function isRpf7(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const magic = Buffer.alloc(4);
+    return fs.readSync(fd, magic) === 4 && magic.readUInt32LE() === RPF7;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+// Why a ZIP is not a ready resource, null when it is one. resource.toml lies where extractZip
+// takes it from: in the root or in the only folder there.
+async function resourceZipFault(file) {
+  let zip;
+  try {
+    zip = await openZip(file);
+  } catch (error) {
+    return error.message;
+  }
+  await zip.close();
+  const names = zip.entries
+    .filter((entry) => !entry.isDirectory)
+    .map((entry) => entry.name.replaceAll('\\', '/').toLowerCase());
+  const folder = `${names[0]?.split('/')[0]}/`;
+  const single = names.every((name) => name.startsWith(folder));
+  return names.includes(single ? `${folder}resource.toml` : 'resource.toml')
+    ? null
+    : t('the archive has no resource.toml');
+}
+
+// The packs of the source folder. What cannot be used stops the command before the lock is
+// written: a wrong entry there would break every next start.
+export async function findAssets(project, output) {
+  const { source } = project.config.assets;
+  if (!source || !fs.existsSync(source)) return [];
+  const folder = toPosix(path.relative(project.root, source));
+  const found = [];
+  const skipped = [];
+  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
+    // macOS puts ._urus.rpf next to urus.rpf
+    if (entry.name.startsWith('.')) continue;
+    if (entry.isFile() && /\.rpf$/i.test(entry.name))
+      found.push({ kind: 'dlc', file: entry.name, name: entry.name.replace(/\.rpf$/i, '') });
+    else if (entry.isFile() && /\.zip$/i.test(entry.name))
+      found.push({ kind: 'resource', file: entry.name, name: entry.name.replace(/\.zip$/i, '') });
+    else if (entry.isDirectory() && fs.existsSync(path.join(source, entry.name, 'dlc.rpf')))
+      found.push({ kind: 'dlc', file: `${entry.name}/dlc.rpf`, name: entry.name });
+    else if (entry.isDirectory() && !NOTE.test(entry.name)) {
+      const files = walkFiles(path.join(source, entry.name));
+      const deeper = files.find((file) => /\/dlc\.rpf$/i.test(file)) ?? '';
+      skipped.push(`${entry.name}/${deeper}`);
+    } else if (!NOTE.test(entry.name)) skipped.push(entry.name);
+  }
+  const files = new Map();
+  for (const item of found) {
+    const { file } = item;
+    const name = item.name.toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
+    if (!NAME.test(name)) {
+      throw new CliError(
+        t(
+          '{path}: the name of a pack must start with a Latin letter or a digit and have at most 64 characters. Rename the file or the folder.',
+          { path: `${folder}/${file.split('/')[0]}` },
+        ),
+      );
+    }
+    if (files.has(name)) {
+      throw new CliError(`${name} (${files.get(name)}, ${file}): ${t('the name is used twice')}`);
+    }
+    files.set(name, file);
+    item.name = name;
+    const shown = `${folder}/${file}`;
+    if (item.kind === 'dlc' && !isRpf7(path.join(source, file))) {
+      throw new CliError(
+        t(
+          '{path}: this is not an RPF7 archive. A web page or a ZIP may have been saved instead of the pack: download it again or remove the file.',
+          { path: shown },
+        ),
+      );
+    }
+    const reason = item.kind === 'resource' && (await resourceZipFault(path.join(source, file)));
+    if (reason) {
+      throw new CliError(
+        t(
+          '{path}: {reason}. Only a ZIP of a ready resource goes here. Unpack a mod archive and put its dlc.rpf here as <name>/dlc.rpf',
+          { path: shown, reason },
+        ),
+      );
+    }
+  }
+  if (skipped.length) {
+    const names = skipped.slice(0, 10);
+    const count = skipped.length - names.length;
+    if (count) names.push(t('... and {count} more', { count }));
+    output.warn(
+      t(
+        'skipped in {dir}: {names}. Put packs here as <name>.rpf or <name>/dlc.rpf, and a ready resource as a ZIP with resource.toml. Unpack a mod archive first.',
+        { dir: folder, names: names.join(', ') },
+      ),
+    );
+  }
+  return found;
+}
+
 export async function lockAssets(project, output, { quiet = false } = {}) {
   const { source, url, lock: lockFile } = project.config.assets;
   if (!source) {
@@ -255,25 +370,9 @@ export async function lockAssets(project, output, { quiet = false } = {}) {
   }
   const lock = readAssetsLock(lockFile);
   const known = new Map(lock.assets.map((asset) => [asset.name, asset]));
-  const found = [];
-  for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
-    if (entry.isFile() && /\.rpf$/i.test(entry.name))
-      found.push({ kind: 'dlc', file: entry.name, name: entry.name.replace(/\.rpf$/i, '') });
-    else if (entry.isFile() && /\.zip$/i.test(entry.name))
-      found.push({ kind: 'resource', file: entry.name, name: entry.name.replace(/\.zip$/i, '') });
-    else if (entry.isDirectory() && fs.existsSync(path.join(source, entry.name, 'dlc.rpf')))
-      found.push({ kind: 'dlc', file: `${entry.name}/dlc.rpf`, name: entry.name });
-  }
   let changed = 0;
-  const sources = new Map();
-  for (const item of found) {
-    const name = item.name.toLowerCase().replace(/[^a-z0-9_.-]/g, '_');
-    if (sources.has(name)) {
-      throw new CliError(
-        `${name} (${sources.get(name)}, ${item.file}): ${t('the name is used twice')}`,
-      );
-    }
-    sources.set(name, item.file);
+  for (const item of await findAssets(project, output)) {
+    const { name } = item;
     const asset = known.get(name) || { name, kind: item.kind };
     const file = path.join(source, item.file);
     const sha256 = await hashCached(project, file);

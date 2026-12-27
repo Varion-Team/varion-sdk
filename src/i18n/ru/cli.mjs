@@ -9,7 +9,8 @@ export default {
   'run engine, database and server; rebuild and restart on every edit':
     'запустить движок, базу и сервер; пересборка и перезапуск при каждой правке',
   'type check and build the game mode resource': 'проверить типы и собрать ресурс режима',
-  'type check only (server, client, page)': 'только проверить типы (сервер, клиент, страница)',
+  'check the code (server, client, page) and the packs, without a start':
+    'проверить код (сервер, клиент, страница) и паки, не запуская сервер',
   'pack a release, upload it and send a signed deploy request':
     'упаковать выпуск, загрузить его и отправить подписанный запрос выкладки',
   'go back to the release that was active before the current one':
@@ -66,13 +67,67 @@ export default {
   'done: the mode fits the new version': 'готово: режим сходится с новой версией',
   'the lines above no longer fit the new version: fix them and run varion check':
     'строки выше перестали сходиться с новой версией: поправь их и запусти varion check',
-  'common options': 'общие ключи',
-  'events as JSON lines, for tools and CI': 'события строками JSON — для инструментов и CI',
-  'the project folder': 'папка проекта',
+  'common options': 'общие параметры',
+  'this help; after a command, its options': 'эта справка; после команды — её параметры',
+  'the version of the SDK': 'версия SDK',
+  'All options: {url}': 'Все параметры: {url}',
   '"{command}" is not a varion command (see varion --help)':
     '«{command}» — не команда varion (список — varion --help)',
   'internal error in varion': 'внутренняя ошибка varion',
   '{name}: {received} of {total}': '{name}: {received} из {total}',
+
+  // options in varion <command> --help
+  'events as JSON lines, for tools and CI': 'события строками JSON — для инструментов и CI',
+  'the folder to run the command in': 'папка, в которой выполнить команду',
+  'use the settings of [env.<name>], for example test':
+    'взять настройки из [env.<name>], например test',
+  'read this file instead of .env': 'читать этот файл вместо .env',
+  'another address of the cabinet': 'другой адрес кабинета',
+  'print the link and do not open the browser': 'показать ссылку и не открывать браузер',
+  'this version instead of the one in [market]': 'эта версия вместо указанной в [market]',
+  'another folder for the project': 'другая папка проекта',
+  'the title of the game mode': 'заголовок режима',
+  'a project with a database (MariaDB)': 'проект с базой (MariaDB)',
+  'a project in C#': 'проект на C#',
+  'the game port; HTTP takes the next one': 'игровой порт; HTTP получает следующий',
+  'the port of the project database': 'порт базы проекта',
+  'pin this engine version': 'закрепить эту версию движка',
+  'the engine channel (rc, beta, ...)': 'канал движка (rc, beta, ...)',
+  'your own server build instead of a downloaded one': 'своя сборка сервера вместо скачанной',
+  'the package manager: npm, pnpm or yarn': 'менеджер пакетов: npm, pnpm или yarn',
+  'do not install the dependencies and do not start': 'не ставить зависимости и не запускать',
+  'no Git repository and no first commit': 'без Git-репозитория и первого коммита',
+  'where to take the package @varion/sdk from': 'откуда брать пакет @varion/sdk',
+  'run varion dev in the new project': 'запустить varion dev в новом проекте',
+  'run varion dev in the new project and open the game':
+    'запустить varion dev в новом проекте и открыть игру',
+  'start what is already built': 'запустить то, что уже собрано',
+  'do not follow the edits': 'не следить за правками',
+  'open the game once the game mode runs': 'открыть игру, когда запустится режим',
+  'update the page in the game without a rebuild': 'обновлять страницу в игре без пересборки',
+  'show the whole start log of the server': 'показывать весь журнал запуска сервера',
+  'answer yes to questions, for example about VARION_DEV_UI':
+    'отвечать «да» на вопросы, например о VARION_DEV_UI',
+  'a build for a release': 'сборка для выпуска',
+  'the server folder to build into; the resource goes to resources/<name>':
+    'папка сервера, в которую собирать; ресурс ляжет в resources/<name>',
+  'pack the release and send nothing': 'упаковать выпуск и ничего не отправлять',
+  'do not check the resources with the server': 'не проверять ресурсы сервером',
+  'go back to the previous release': 'вернуть предыдущий выпуск',
+  'accept the new key of the host after you have compared it':
+    'принять новый ключ хоста после сверки',
+  'check every file of the engine against its hash': 'сверить каждый файл движка с его хешем',
+  'the name of this computer in the cabinet': 'имя этого компьютера в кабинете',
+  'another file instead of server.toml': 'другой файл вместо server.toml',
+  'update the engine and the types, not the SDK': 'обновить движок и типы, а SDK не трогать',
+  'do not check the types afterwards': 'не проверять типы после обновления',
+  'where to write the package': 'куда записать пакет',
+  'publish it as a beta': 'выложить как бета-версию',
+  'a note to the version': 'заметка к версии',
+  'publish this .vpack file': 'выложить этот файл .vpack',
+  'another folder instead of resources/<name>': 'другая папка вместо resources/<name>',
+  'this version, not the newest one': 'эта версия, а не самая новая',
+  'replace the files that you have changed too': 'заменить и те файлы, которые ты правил',
 
   // arguments
   '{command}: unknown option {option}': '{command}: неизвестный ключ {option}',
@@ -195,8 +250,23 @@ export default {
     'порт {port} занят — задай базе проекта другой в [database] port',
   'database: creating a new one in {dir} (127.0.0.1:{port})':
     'база: завожу новую в {dir} (127.0.0.1:{port})',
-  'database: {file} (the root password) is missing; delete .varion/db to start over':
-    'база: нет {file} (пароль root) — удали .varion/db, чтобы завести базу заново',
+  'database: {file} (the root password) is missing: put it back from a copy, or delete .varion/db to start over with an empty database':
+    'база: нет {file} (пароль root) — верни его из копии или удали .varion/db, чтобы начать с пустой базы',
+  'database: the data in {dir} stays, only the password is new':
+    'база: данные в {dir} остаются, новый только пароль',
+  '127.0.0.1:{port} is the database of another project, {folder}. The database of this one is in {own}. Write another [database] port in varion.toml and run varion dev':
+    'на 127.0.0.1:{port} работает база другого проекта: {folder}. База этого проекта лежит в {own}. Укажи в varion.toml другой порт базы ([database] port) и запусти varion dev',
+  '127.0.0.1:{port} answers, but it is not the database of this project ({own}). Write another [database] port in varion.toml and run varion dev. If it is a MariaDB that you installed yourself, write managed = false in [database]':
+    'на 127.0.0.1:{port} отвечает не база этого проекта ({own}). Укажи в varion.toml другой порт базы ([database] port) и запусти varion dev. Если это MariaDB, которую ты установил сам, запиши в [database] строку managed = false',
+  '127.0.0.1:{port} is the database of another project, {folder}. To give this project its own, write another [database] port in varion.toml, rename {file} and run varion dev. If the projects share it on purpose, write managed = false in [database]':
+    'на 127.0.0.1:{port} работает база другого проекта: {folder}. Чтобы завести этому проекту свою базу, укажи в varion.toml другой порт базы ([database] port), переименуй {file} и запусти varion dev. Если база у проектов общая, запиши в [database] строку managed = false',
+  'the project database still runs on 127.0.0.1:{running}. Stop it with varion db stop and run varion dev: it starts on port {port}, as [database] port says':
+    'база проекта ещё работает на 127.0.0.1:{running}. Останови её командой varion db stop и запусти varion dev: база поднимется на порту {port} из [database] port',
+  '{file}: wrote {key}={port}': '{file}: записано {key}={port}',
+  '{file} has no {keys}: the game mode cannot log in to the project database. Rename {file} and run varion dev: the data stays, varion writes a new {file}, and you move your own lines into it':
+    'в {file} нет {keys}, поэтому режим не войдёт в базу проекта. Переименуй {file} и запусти varion dev: данные останутся, varion запишет новый {file}, а свои строки перенеси в него',
+  '{file} has changed, but it runs only when a database is made. Create a new table at the start of the game mode with CREATE TABLE IF NOT EXISTS, or run the query in varion db shell':
+    '{file} изменился, но выполняется он только при создании базы. Новую таблицу создай при запуске режима командой CREATE TABLE IF NOT EXISTS или выполни запрос в varion db shell',
   'database: setup failed ({reason})': 'база: не создалась ({reason})',
   'Written by varion: the project database is in .varion/db (MariaDB, this computer only).':
     'Записано командой varion: база проекта — в .varion/db (MariaDB, только этот компьютер).',
@@ -213,14 +283,18 @@ export default {
     'база {host}:{port} так и не ответила после {script}',
   'the start script {script} is not on this computer':
     'скрипта запуска {script} на этом компьютере нет',
-  'it is not the project database in .varion/db (delete .env to let varion set one up)':
-    'это не база проекта из .varion/db (удали .env, чтобы varion завёл её сам)',
+  '.varion/db has no project database. Put a copy of this folder back, or, without a copy, rename {file} and run varion dev: it makes a new empty database and a new {file}, and you move your own lines into it':
+    'в .varion/db нет базы проекта. Верни на место копию этой папки. Если копии нет, переименуй {file} и запусти varion dev: он заведёт новую пустую базу и запишет новый {file}, а свои строки перенеси в него',
+  '{file} names another database than the one of the project, 127.0.0.1:{port}. Correct {hostKey} and {portKey} there or start your own database':
+    '{file} указывает не на базу проекта, она на 127.0.0.1:{port}. Исправь в нём {hostKey} и {portKey} или запусти свою базу',
   'varion.toml has no [database] start': 'в varion.toml нет [database] start',
   'database {host}:{port} does not answer: {hint}': 'база {host}:{port} не отвечает: {hint}',
   'the project has no database of its own in .varion/db': 'у проекта нет своей базы в .varion/db',
   'the project database (127.0.0.1:{port}) is already stopped':
     'база проекта (127.0.0.1:{port}) уже остановлена',
   'project database stopped (127.0.0.1:{port})': 'база проекта остановлена (127.0.0.1:{port})',
+  'the project database is stopped: start it with varion db start':
+    'база проекта остановлена: запусти её командой varion db start',
   'varion.toml has no [database]': 'в varion.toml нет [database]',
   'the project database is not set up yet (varion dev sets it up when there is no .env)':
     'база проекта ещё не заведена (её заведёт varion dev, если нет .env)',
@@ -230,7 +304,8 @@ export default {
   '{file}: expected { "schemaVersion": 1, "assets": [...] }':
     '{file}: нужен { "schemaVersion": 1, "assets": [...] }',
   '(no name)': '(без имени)',
-  'the name must be lowercase a-z, digits, _ . -': 'имя — строчные латинские буквы, цифры, _ . -',
+  'the name must be lowercase a-z, digits, _ . - and start with a letter or a digit. Delete this entry: varion records the pack again':
+    'имя — строчные латинские буквы, цифры, _ . -, первой идёт буква или цифра. Удали эту запись: varion запишет пак заново',
   'the name is used twice': 'имя повторяется',
   'kind must be "dlc" or "resource"': 'kind — "dlc" или "resource"',
   'sha256 must be 64 hex digits': 'sha256 — 64 шестнадцатеричные цифры',
@@ -240,8 +315,8 @@ export default {
   '{name}: {file} does not match {lock}, using it as it is (update the lock: varion assets lock)':
     '{name}: файл {file} не сходится с {lock} — беру его как есть (обновить замок: varion assets lock)',
   '{name}: not in the cache {dir}': '{name}: нет в кэше {dir}',
-  '{name}: not in the cache or in [assets] source, and the lock has no url for it':
-    '{name}: нет ни в кэше, ни в [assets] source, а адреса (url) в замке нет',
+  '{name}: not in the cache or in [assets] source, and {lock} has no url for it. Put the pack back or delete its entry from {lock}':
+    '{name}: пака нет ни в кэше, ни в [assets] source, а адреса (url) в {lock} нет. Верни пак или удали его запись из {lock}',
   '{name}: downloading {size} from {url}': '{name}: скачиваю {size} с {url}',
   '{name}: the SHA-256 of the download ({sha256}) does not match the lock, file refused':
     '{name}: SHA-256 скачанного ({sha256}) не сходится с замком — файл не беру',
@@ -258,6 +333,19 @@ export default {
     'нечего хешировать: не задан [assets] source (папка с твоими паками)',
   '[assets] source: no folder {dir}': '[assets] source: нет папки {dir}',
   '{file}: {count} assets, {changed} changed': '{file}: ассетов — {count}, изменено — {changed}',
+  '{path}: the name of a pack must start with a Latin letter or a digit and have at most 64 characters. Rename the file or the folder.':
+    '{path}: имя пака должно начинаться с латинской буквы или цифры и быть не длиннее 64 знаков. Переименуй файл или папку.',
+  '{path}: this is not an RPF7 archive. A web page or a ZIP may have been saved instead of the pack: download it again or remove the file.':
+    '{path}: это не архив RPF7. Возможно, вместо пака сохранилась веб-страница или ZIP: скачай пак заново или убери файл.',
+  'the archive has no resource.toml': 'в архиве нет resource.toml',
+  '{path}: {reason}. Only a ZIP of a ready resource goes here. Unpack a mod archive and put its dlc.rpf here as <name>/dlc.rpf':
+    '{path}: {reason}. Сюда кладут только ZIP готового ресурса. Архив мода распакуй и положи его dlc.rpf сюда как <имя>/dlc.rpf',
+  'skipped in {dir}: {names}. Put packs here as <name>.rpf or <name>/dlc.rpf, and a ready resource as a ZIP with resource.toml. Unpack a mod archive first.':
+    'в папке {dir} пропущено: {names}. Клади сюда паки как <имя>.rpf или <имя>/dlc.rpf, а готовый ресурс — как ZIP с resource.toml. Архив мода сначала распакуй.',
+  'The file list of this pack is encrypted and varion does not read it. The pack is not broken by that: open it in OpenIV and take the model name from <modelName> in vehicles.meta.':
+    'Список файлов в этом паке зашифрован, varion его не читает. Пак от этого не сломан: открой его в OpenIV и возьми имя модели из <modelName> в vehicles.meta.',
+  'varion could not read the model names in this pack. Open it in OpenIV and take the model name from <modelName> in vehicles.meta.':
+    'varion не прочитал имена моделей в этом паке. Открой его в OpenIV и возьми имя модели из <modelName> в vehicles.meta.',
   'the project has no [assets] in varion.toml and no {file}':
     'у проекта нет [assets] в varion.toml и нет {file}',
   '{name} ({kind}, {size}): in the cache': '{name} ({kind}, {size}): в кэше',

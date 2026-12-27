@@ -67,7 +67,7 @@ varion.everyTick(() => {
 
 // Opening on key release keeps the initial T out of the input.
 varion.on(varion.Event.keyup, (key) => {
-  if (key === CHAT_KEY) setTyping(true);
+  if (key === CHAT_KEY && !varion.isCursorVisible()) setTyping(true);
 });
 
 varion.on(varion.Event.resourceStop, () => {

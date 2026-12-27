@@ -4,18 +4,41 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../i18n/index.mjs';
 import { errorMessage } from '../shared/errors.mjs';
-import { randomTag, readText, renameWithRetry, utcStamp, writeFileAtomic } from '../shared/fs.mjs';
+import {
+  randomTag,
+  readText,
+  renameWithRetry,
+  sleep,
+  utcStamp,
+  writeFileAtomic,
+} from '../shared/fs.mjs';
 import { HostError } from './errors.mjs';
-import { planChange } from './release.mjs';
+import { planChange, withoutNote } from './release.mjs';
 import { readServerSettings } from './servertoml.mjs';
 
 // names the folders one switch moves aside, so that two switches never collide
 const moveTag = () => `${utcStamp()}-${randomTag()}`;
 
-function revertedError(message, revertedTo) {
-  const error = new HostError(message, 'reverted');
+// The error of a release that was taken back. The previous one runs again, though its game mode
+// may fail too: when the database is down, both do.
+function revertedError(instance, message, revertedTo) {
+  const down = instance.modeError();
+  const error = new HostError(
+    down
+      ? `${message}; ${t('its server lets no player in either: {error}', { error: down })}`
+      : message,
+    'reverted',
+  );
   error.revertedTo = revertedTo;
   return error;
+}
+
+// What makes a running server start anew although the release itself could go in on the fly.
+function restartReasons(instance, variables) {
+  return [
+    instance.modeError() && t('the game mode was not running'),
+    variables !== instance.startedWith && t('.env changed'),
+  ].filter(Boolean);
 }
 
 function readPrevious(instance, previousId) {
@@ -30,6 +53,8 @@ function readPrevious(instance, previousId) {
 
 export async function activate(instance, targetId, { engine }) {
   const previousId = instance.currentId;
+  // an .env that cannot be used ends the deploy here, while the server still runs
+  const variables = JSON.stringify(instance.ownVariables());
   const next = instance.readRelease(targetId);
   const previous = previousId === targetId ? next : readPrevious(instance, previousId);
   const { ports } = instance.host;
@@ -39,8 +64,11 @@ export async function activate(instance, targetId, { engine }) {
   const previousToml = fs.existsSync(instance.paths.serverToml)
     ? readText(instance.paths.serverToml)
     : null;
-  const typeOf = (name) => instance.resourceSettings(name, targetId).type;
-  const plan = planChange(previous, next, previousToml, nextToml, typeOf);
+  const manifest = (name, releaseId) => withoutNote(instance.resourceToml(name, releaseId));
+  const plan = planChange(previous, next, previousToml, nextToml, {
+    typeOf: (name) => instance.resourceSettings(name, targetId).type,
+    sameManifest: (name) => manifest(name, previousId) === manifest(name, targetId),
+  });
   try {
     if (previousId === targetId) {
       return await switchFull(instance, targetId, {
@@ -49,11 +77,14 @@ export async function activate(instance, targetId, { engine }) {
         reasons: [t('the active release deployed again')],
       });
     }
-    if (!instance.isRunning() || plan.full) {
-      const reasons = instance.isRunning()
-        ? plan.reasons
-        : [t('the server was not running'), ...plan.reasons];
-      return await switchFull(instance, targetId, { revertTo: previousId, engine, reasons });
+    const more = instance.isRunning()
+      ? restartReasons(instance, variables)
+      : [t('the server was not running')];
+    if (more.length || plan.full) {
+      const reasons = [...more, ...plan.reasons];
+      // a release that never worked here is nothing to go back to
+      const revertTo = instance.hasWorked(previousId) ? previousId : null;
+      return await switchFull(instance, targetId, { revertTo, engine, reasons });
     }
     if (!plan.changed.length) {
       instance.writeCurrent(targetId);
@@ -65,7 +96,7 @@ export async function activate(instance, targetId, { engine }) {
   }
 }
 
-async function switchFull(instance, targetId, { revertTo, engine, reasons }) {
+async function switchFull(instance, targetId, { revertTo, engine, reasons, modeMustRun = true }) {
   instance.log.info(
     t('{name}: full restart for release {releaseId} ({reasons})', {
       name: instance.name,
@@ -110,7 +141,7 @@ async function switchFull(instance, targetId, { revertTo, engine, reasons }) {
     throw await revertFull(instance, running, { failed: targetId, error: failure, before, tag });
   }
   try {
-    await instance.startServer(engine, t('deploy'));
+    await instance.startServer(engine, t('deploy'), { modeMustRun });
   } catch (error) {
     if (revertTo) {
       throw await revertFull(instance, revertTo, { failed: targetId, error, before, tag });
@@ -158,6 +189,7 @@ async function revertFull(instance, revertTo, { failed, error, before, tag }) {
     );
   }
   return revertedError(
+    instance,
     t('the new release did not start: {error}; went back to {previous}', {
       error: errorMessage(error),
       previous: revertTo,
@@ -279,6 +311,7 @@ function restartOnConsole(instance, name) {
 }
 
 async function restartResources(instance, names) {
+  const { proc } = instance;
   const restarted = [];
   for (const name of names) {
     const part = await restartOnConsole(instance, name);
@@ -292,13 +325,19 @@ async function restartResources(instance, names) {
       'resource-restarted',
     );
     if (part === 'failed') {
-      throw new HostError(
-        t('resource {resource} did not restart (server part failed)', { resource: name }),
-        'restart-failed',
-      );
+      const message = t('resource {resource} did not restart (server part failed)', {
+        resource: name,
+      });
+      const reason = proc.failureOf(name);
+      throw new HostError(reason ? `${message}: ${reason}` : message, 'restart-failed');
     }
     restarted.push({ name, part });
   }
+  // a mode can still fall over in its first moments, or take the server down with it
+  if (names.length) await sleep(instance.host.options.settleMs);
+  if (proc.exited) throw proc.exitError();
+  const down = instance.modeError();
+  if (down) throw new HostError(down, 'mode-down');
   return restarted;
 }
 
@@ -332,6 +371,7 @@ async function revertHot(instance, previousId, { error, swapBack, toRestart }) {
         revertTo: null,
         engine: await engineOf(instance, previousId),
         reasons: [t('rollback')],
+        modeMustRun: false,
       });
     } catch (fatal) {
       // a server that runs again on the files it had is the previous release too
@@ -348,6 +388,7 @@ async function revertHot(instance, previousId, { error, swapBack, toRestart }) {
     }
   }
   return revertedError(
+    instance,
     t('the resource restart failed: {error}; went back to {previous}', {
       error: errorMessage(error),
       previous: previousId,
@@ -368,4 +409,7 @@ async function restartPrevious(instance, names) {
       );
     }
   }
+  // a mode that fell over because of another resource does not come back with it
+  const down = instance.modeError();
+  if (down) throw new HostError(down, 'mode-down');
 }

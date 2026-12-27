@@ -6,7 +6,9 @@ import { MARKET_NAME, MARKET_VERSION } from '../../market/pack.mjs';
 import { isInside, writeFileAtomic } from '../../shared/fs.mjs';
 import { cabinetOption, requireLogin, signInError } from '../account.mjs';
 import { parseArgs } from '../args.mjs';
+import { loadProject } from '../config.mjs';
 import { CliError } from '../output.mjs';
+import { tomlValue } from '../toml.mjs';
 
 // resource.toml that asks the platform for this version, not for the newest one
 function pinVersion(data, version) {
@@ -69,7 +71,9 @@ export async function run(argv, { output: root }) {
   const cabinet = cabinetOption(options);
   const login = await requireLogin(cabinet, { interactiveOutput: root });
   const base = path.resolve(options.cwd || process.cwd());
-  const dir = path.resolve(base, options.dir || path.join('resources', name));
+  const resources = loadProject(base, { requireRoot: false })?.config.resources;
+  const home = resources?.dir ?? path.join(base, 'resources');
+  const dir = options.dir ? path.resolve(base, options.dir) : path.join(home, name);
 
   let got;
   try {
@@ -94,13 +98,15 @@ export async function run(argv, { output: root }) {
       `  ${t('kept as they are here (--force replaces them): {list}', { list: kept.join(', ') })}`,
     );
   }
-  output.line(
-    `  ${t(
-      'add "{folder}" to resources in server.toml; the code itself comes to the server from the platform when it starts',
-      {
-        folder: path.basename(dir),
-      },
-    )}`,
-  );
+  const folder = path.basename(dir);
+  if (!resources || path.relative(home, path.dirname(dir)) !== '') {
+    output.line(`  ${t('add "{folder}" to resources in server.toml', { folder })}`);
+  } else if (!resources.extra.includes(folder)) {
+    const list = tomlValue([...resources.extra, folder]);
+    output.line(
+      `  ${t('write in the [resources] section of varion.toml (add it if there is none): extra = {list}', { list })}`,
+    );
+  }
+  output.line(`  ${t('the code itself comes to the server from the platform when it starts')}`);
   return 0;
 }

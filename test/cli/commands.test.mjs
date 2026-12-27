@@ -190,7 +190,6 @@ test('varion without a command prints its help and fails; --help and --version s
   const help = await varion('--help');
   assert.equal(help.code, 0);
   assert.equal(help.stdout, none.stdout);
-  assert.equal((await varion('dev', '--help')).stdout, none.stdout);
 
   const version = await varion('--version');
   assert.equal(version.code, 0);

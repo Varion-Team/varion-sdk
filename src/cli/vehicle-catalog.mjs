@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
+import { t } from '../i18n/index.mjs';
 import { tryReadJson, writeJsonAtomic } from '../shared/fs.mjs';
-import { readAssetsLock } from './assets.mjs';
+import { readAssetsLock, RPF7 } from './assets.mjs';
 
-const RPF7 = 0x52504637;
 const OPEN = 0x4e45504f;
 const DIRECTORY = 0x7fffff00;
 const MAX_TABLE_BYTES = 8 * 1024 * 1024;
@@ -156,7 +156,17 @@ export function writeDevVehicleCatalog(project, serverDir, enabled) {
         const file = path.join(serverDir, 'resources', asset.name, 'dlc.rpf');
         inspection = { models: inspectVehiclePack(file) };
       } catch (error) {
-        inspection = { models: [], issue: error instanceof Error ? error.message : String(error) };
+        inspection = {
+          models: [],
+          issue:
+            error.message === 'Encrypted RPF tables'
+              ? t(
+                  'The file list of this pack is encrypted and varion does not read it. The pack is not broken by that: open it in OpenIV and take the model name from <modelName> in vehicles.meta.',
+                )
+              : t(
+                  'varion could not read the model names in this pack. Open it in OpenIV and take the model name from <modelName> in vehicles.meta.',
+                ),
+        };
       }
     }
     if (!inspection.issue) cache[asset.sha256] = inspection;

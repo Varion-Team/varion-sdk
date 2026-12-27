@@ -84,9 +84,10 @@ export function verifySignedRequest(signed, { trusted, now = Date.now() }) {
   const signer = findTrusted(trusted, raw);
   if (!signer) {
     reject(
-      t('key {key} is not trusted on this host (varion host trust <key>)', {
-        key: raw.toString('base64'),
-      }),
+      t(
+        'the server does not take deploys signed with the key {key}: its owner has to press Allow in the cabinet → Team → Update access (or run varion host trust <key> on the server machine)',
+        { key: raw.toString('base64') },
+      ),
       'untrusted-key',
     );
   }

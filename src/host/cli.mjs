@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CABINET } from '../cli/config.mjs';
-import { t } from '../i18n/index.mjs';
+import { getLocale, t } from '../i18n/index.mjs';
 import { errorMessage, VarionError } from '../shared/errors.mjs';
 import { ensureDir, isInside, readJson, sleep, writeFileAtomic } from '../shared/fs.mjs';
 import { isAlive } from '../shared/process.mjs';
@@ -19,6 +19,7 @@ import { HostError } from './errors.mjs';
 import { DEFAULT_OPTIONS, Host, readHostJson } from './host.mjs';
 import { loadTrust, trustKey, untrustKey } from './keys.mjs';
 import { createLogger } from './log.mjs';
+import { otherOwner } from './owner.mjs';
 import { pairHost, readHostToken, saveHostToken } from './pairing.mjs';
 import { defaultRoot, hostCommand, hostLayout } from './paths.mjs';
 import { parsePortRange } from './ports.mjs';
@@ -165,12 +166,57 @@ function checkFolder(root) {
   fs.accessSync(root, fs.constants.W_OK);
 }
 
+// These write secrets that only their owner may read: made with sudo in the folder of the user of
+// the service, they would be closed to the host itself.
+const WRITES_SECRETS = new Set(['trust', 'untrust', 'pair']);
+
+const shellWord = (text) =>
+  /^[\w@%+=:,./-]+$/.test(text) ? text : `'${text.replaceAll("'", String.raw`'\''`)}'`;
+
+// The same command for another user of this Linux machine; a token is not repeated on the screen.
+function commandAs(user, { root, command, args }) {
+  const secret = args.some((arg) => arg.startsWith('--token'));
+  // sudo drops VARION_HOST_ROOT, and the command would work in the default folder
+  const unnamed = process.env.VARION_HOST_ROOT && !args.some((arg) => arg.startsWith('--root'));
+  const words = unnamed ? [...args, '--root', root] : args;
+  return ['sudo -u', shellWord(user), 'varion host', command]
+    .concat(secret ? '…' : words.map(shellWord))
+    .join(' ');
+}
+
+function checkUser({ root, command, args, owner }) {
+  const user = WRITES_SECRETS.has(command) ? owner(root) : '';
+  if (!user) return;
+  throw new HostError(
+    t(
+      'the host folder {dir} belongs to the user {user}, and the host could not read what another user writes there. Run the command as {user}: {command}',
+      { dir: root, user, command: commandAs(user, { root, command, args }) },
+    ),
+    'wrong-user',
+  );
+}
+
 // On Linux the default folder belongs to the user of the service. A rename is refused for another
 // reason: on Windows a program holds the file.
-function withoutAccess(error, root) {
+function withoutAccess(error, { root, command, args, owner }) {
   const refused = ['EACCES', 'EPERM'].includes(error?.code) && error.syscall !== 'rename';
   if (!refused || !error.path || !root) return error;
   if (!isInside(root, error.path) && !isInside(error.path, root)) return error;
+  const user = owner(root);
+  if (user && user !== 'root') {
+    return new HostError(
+      t(
+        'no access to the host folder {dir} ({reason}): it belongs to the user {user}. Run the command as {user}: {command}',
+        {
+          dir: root,
+          reason: errorMessage(error),
+          user,
+          command: commandAs(user, { root, command, args }),
+        },
+      ),
+      'no-access',
+    );
+  }
   return new HostError(
     t(
       'no access to the host folder {dir} ({reason}): run the command as the user the host runs as, or name another folder with --root or VARION_HOST_ROOT',
@@ -403,7 +449,8 @@ function needsWindows(system) {
   if (system.platform !== 'win32') {
     throw new HostError(
       t(
-        'varion host install sets up a Windows scheduled task; on Linux run varion host as a systemd service',
+        'varion host install sets up a Windows scheduled task; on Linux run varion host as a systemd service: {url}',
+        { url: `https://docs.varionmp.net/${getLocale()}/linux` },
       ),
       'usage',
     );
@@ -603,13 +650,13 @@ async function stopCommand(positionals, options, out) {
 
 export async function main(
   argv,
-  { out = process.stdout, err = process.stderr, system = windowsSystem } = {},
+  { out = process.stdout, err = process.stderr, system = windowsSystem, owner = otherOwner } = {},
 ) {
   const args = [...argv];
   // the word host in front is optional: `varion-host host run` works too
   if (args[0] === 'host') args.shift();
   const first = args[0];
-  if (first === 'help' || first === '--help' || first === '-h') {
+  if (first === 'help' || args.includes('--help') || args.includes('-h')) {
     out.write(usage());
     return 0;
   }
@@ -629,6 +676,7 @@ export async function main(
   try {
     const { options, positionals } = parseArgs(args, spec);
     root = rootOf(options);
+    if (!options.list) checkUser({ root, command, args, owner });
     if (command === 'trust') return trustCommand(positionals, options, out);
     if (command === 'untrust') return untrustCommand(positionals, options, out);
     if (command === 'run') return await runCommand(positionals, options, out);
@@ -638,7 +686,7 @@ export async function main(
     if (command === 'status') return statusCommand(positionals, options, out);
     return await stopCommand(positionals, options, out);
   } catch (caught) {
-    const error = withoutAccess(caught, root);
+    const error = withoutAccess(caught, { root, command, args, owner });
     err.write(`varion host ${command}: ${errorMessage(error)}\n`);
     if (!(error instanceof VarionError)) err.write(`${error?.stack || error}\n`);
     return error?.code === 'usage' ? 2 : 1;

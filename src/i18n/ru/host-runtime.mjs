@@ -9,6 +9,8 @@ export default {
   'the server console is closed': 'консоль сервера закрыта',
   'the server console refused "{command}": {reason}':
     'консоль сервера не приняла «{command}»: {reason}',
+  'the game mode {mode} failed: {reason}': 'режим {mode} упал с ошибкой: {reason}',
+  'the game mode {mode} is not running': 'режим {mode} не запущен',
 
   // Instances
   '{name}: server started ({reason}): pid {pid}, ports {port}/{httpPort}, release {releaseId}':
@@ -19,6 +21,7 @@ export default {
   rollback: 'откат',
   'rollback to {releaseId}': 'откат на {releaseId}',
   'restart after crash #{count}': 'перезапуск после падения №{count}',
+  'another attempt': 'ещё одна попытка',
   'the server crashed with code {code}': 'сервер упал с кодом {code}',
   '{name}: {error}; restarting in {seconds} s': '{name}: {error}, перезапуск через {seconds} с',
   '{name}: the server did not start ({error}); next attempt in {seconds} s':
@@ -28,10 +31,21 @@ export default {
   '{name}: release {releaseId} failed its check at host start ({error}); the server stays stopped until the next deploy':
     '{name}: выпуск {releaseId} не прошёл проверку при запуске хоста ({error}), сервер не запустится до следующей выкладки',
   '{dir}: could not remove it (a file is in use)': '{dir}: не удалось удалить (файл занят)',
+  '{name}: the server runs, but lets no player in: {error}':
+    '{name}: сервер работает, но игроков не пускает: {error}',
+
+  // The .env of a server
+  'its owner is not known': 'неизвестно, кому он принадлежит',
+  '{file} was not made by an administrator, and any user of this computer could have put it there. Delete it and make it again in a window opened as administrator':
+    '{file} создан не от имени администратора, такой файл мог подложить любой пользователь этого компьютера. Удали его и создай заново в окне, открытом от имени администратора',
+  '{file} is not in UTF-8: save it in that encoding':
+    '{file} сохранён не в UTF-8: сохрани его в этой кодировке',
 
   // Activation
   'the active release deployed again': 'повторная выкладка действующего выпуска',
   'the server was not running': 'сервер не работал',
+  'the game mode was not running': 'режим не работал',
+  '.env changed': 'изменился .env',
   'no resource files changed': 'файлы ресурсов не изменились',
   '{name}: full restart for release {releaseId} ({reasons})':
     '{name}: полный перезапуск на выпуск {releaseId} ({reasons})',
@@ -43,6 +57,7 @@ export default {
     'новый выпуск не запустился: {error}; прежний выпуск {previous} тоже: {again}',
   'the new release did not start: {error}; went back to {previous}':
     'новый выпуск не запустился: {error}; возвращён {previous}',
+  'its server lets no player in either: {error}': 'его сервер игроков тоже не пускает: {error}',
   'the release could not be put into {dir} (a program may have it open): {reason}':
     'выпуск не удалось положить в {dir} (возможно, папку держит другая программа): {reason}',
   'a resource could not be swapped while running: {error}': 'ресурс не подменить на ходу: {error}',

@@ -24,6 +24,10 @@ export default {
   '{title}: 1 error': '{title}: 1 ошибка',
   '{title}: {count} errors': '{title}: ошибок {count}',
   '... and {count} more': '… и ещё {count}',
+  "{file} is not imported anywhere: add import '{name}' to {entry}":
+    "файл {file} никуда не подключён: добавь import '{name}' в {entry}",
+  '{file} does not get into the resource: only index.html is built from {folder}. Move the page to {target}, which is copied to {page} as it is, or make it a part of index.html':
+    '{file} не попадёт в ресурс: из {folder} собирается только index.html. Перенеси страницу в {target}: она скопируется в {page} как есть. Или сделай её частью index.html',
   'typescript is not installed in the project': 'в проекте не установлен typescript',
   'tsc exited with code {code}': 'tsc завершился с кодом {code}',
   'tsc did not finish in {seconds} s, twice in a row: run the command again':
@@ -47,6 +51,14 @@ export default {
   '{path}: the C# build folder leads outside the project':
     '{path}: папка сборки C# ведёт за пределы проекта',
   'the C# compiler produced an empty {file}': 'компилятор C# выдал пустой {file}',
+  'If two examples are pasted into one method, put each into its own and call it from Start.':
+    'Это имя в методе уже занято. Если сюда вставлены два примера, помести каждый в свой метод и вызови его из Start.',
+  'Add a return, for example at the end of the method.':
+    'В одной из веток нет return: добавь его, например в конец метода.',
+  'C# scripts have only a part of .NET, and NuGet packages cannot be added. What to use instead: {url}':
+    'В скриптах на C# есть только часть .NET, а пакеты NuGet к ним не подключаются. Чем заменить: {url}',
+  'The script uses npm packages, and esbuild puts them into the resource. The project does not have {names}: run {command}':
+    'Скрипту нужны npm-пакеты, а в ресурс их собирает esbuild. В проекте нет {names}: выполни {command}',
 
   // varion deploy, varion keys
   'cannot write the release bundle: {reason}': 'архив выпуска не записан: {reason}',
@@ -61,14 +73,16 @@ export default {
   'the release build failed (errors above)': 'сборка выпуска не прошла (ошибки выше)',
   'the server refused the release resources (--pack-resources, exit code {code})':
     'сервер не принял ресурсы выпуска (--pack-resources, код {code})',
-  'the server itself checked the release resources (--pack-resources)':
-    'ресурсы выпуска проверены самим сервером (--pack-resources)',
+  'the server read the release resources and their settings; the code of the game mode was not run':
+    'сервер прочитал ресурсы выпуска и их настройки, код режима не запускался',
+  '[build] external: the release has no package {name}, and the game mode will not find it on the server. Add it and the packages it needs to [build] in varion.toml: copy = ["node_modules/{name}"]':
+    '[build] external: пакета {name} нет в выпуске, и на сервере режим его не найдёт. Добавь его и пакеты, которые ему нужны, в [build] в varion.toml: copy = ["node_modules/{name}"]',
   'release {releaseId} ({env}): {files} files, {size}, in {zip}; packs by hash: {assets}':
     'выпуск {releaseId} ({env}): файлов {files}, {size}, в {zip}; паков по хешу: {assets}',
   'release {releaseId} ({env}): {files} files, {size}, in {zip}':
     'выпуск {releaseId} ({env}): файлов {files}, {size}, в {zip}',
-  '[deploy.{env}] server is missing: the number of the cabinet server to deploy to':
-    'нет [deploy.{env}] server: номера сервера в кабинете, куда выкладывать',
+  '[deploy.{env}] server is missing: the server ID that varion whoami prints':
+    'нет [deploy.{env}] server: это ID сервера, его показывает varion whoami',
   'no developer token: sign in with {command}, or set VARION_DEPLOY_TOKEN (for CI; in .env or in the environment)':
     'нет токена разработчика: войди командой {command} или задай VARION_DEPLOY_TOKEN (для CI; в .env или в переменной окружения)',
   '{env} has no server: previews of a signed-in computer go to [deploy.test] server, which is not set (or set [deploy.{env}] server)':
@@ -118,8 +132,16 @@ export default {
     'у компьютера сервера {serverId} теперь другой ключ ({now}, был {was})',
   'deploy request signed and sent ({deployId})':
     'запрос выкладки подписан и отправлен ({deployId})',
+  'nothing changed on the server, so nothing was restarted':
+    'на сервере ничего не изменилось, перезапуска не было',
+  'only the changed resources were restarted: the server kept running, and the players stayed on it':
+    'перезапущены только изменённые ресурсы: сервер не останавливался, игроки остались на нём',
+  'the whole server was restarted: any players on it were disconnected':
+    'сервер перезапущен целиком: если на нём были игроки, их отключило',
   '{releaseId} is running on {serverId}: {link}': '{releaseId} работает на {serverId}: {link}',
   '{releaseId} is running on {serverId}': '{releaseId} работает на {serverId}',
+  '{releaseId} is running on {serverId}. Join from the computer of the server at 127.0.0.1:{port}, or over Radmin VPN':
+    '{releaseId} работает на {serverId}. Зайти можно с компьютера сервера по адресу 127.0.0.1:{port} или через Radmin VPN',
   'deploy ended: {phase} ({error})': 'выкладка закончилась: {phase} ({error})',
   'deploy ended: {phase}': 'выкладка закончилась: {phase}',
   'public key: {key}': 'открытый ключ: {key}',
@@ -136,8 +158,8 @@ export default {
     'ключ разработчика не добавлен в твою учётную запись ({error}) — выполни varion login ещё раз',
   'the developer key was not added to your account: {error}':
     'ключ разработчика не добавлен в твою учётную запись: {error}',
-  'the developer key {fingerprint} is added to your account; the owner of a server approves it in the cabinet before your deploys go there (your own servers trust it already)':
-    'ключ разработчика {fingerprint} добавлен в твою учётную запись; выкладки на чужой сервер пойдут после того, как его владелец одобрит ключ в кабинете (твои собственные серверы ему уже доверяют)',
+  'the developer key {fingerprint} is added to your account. Before the first deploy open your server in the cabinet → Team → Update access and press Allow next to this computer. On a server you do not own, its owner does this':
+    'ключ разработчика {fingerprint} добавлен в твою учётную запись. Перед первой выкладкой открой свой сервер в кабинете → «Команда» → «Доступ к обновлениям» и нажми «Разрешить» у этого компьютера. На чужом сервере это делает его владелец',
   'this computer forgot the sign-in to {cabinet}; to revoke the token itself, remove this device in the cabinet':
     'этот компьютер забыл вход в {cabinet}; чтобы отозвать сам токен, удали это устройство в кабинете',
   'this computer is not signed in to {cabinet}': 'с этого компьютера не выполнен вход в {cabinet}',
@@ -146,7 +168,7 @@ export default {
   'your account has no server yet: run varion host on the machine the server will run on and open the link it shows':
     'у твоей учётной записи ещё нет сервера: запусти varion host на компьютере, где будет работать сервер, и открой ссылку, которую он покажет',
   '[deploy.{env}] server is missing, and the account has several servers; put the id of one into varion.toml:':
-    'в varion.toml нет [deploy.{env}] server, а серверов у учётной записи несколько; впиши номер одного из них:',
+    'в varion.toml нет [deploy.{env}] server, а серверов у учётной записи несколько; впиши ID одного из них:',
   'which server does {env} go to?': 'на какой сервер выкладывать {env}?',
   number: 'номер',
   'no server was chosen': 'сервер не выбран',

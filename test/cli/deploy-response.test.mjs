@@ -73,7 +73,8 @@ function bundle() {
   return bundlePath;
 }
 
-test('CLI only marks a bundle uploaded once the host accepts it', async (t) => {
+// Sends the bundle as varion deploy does; `put` and `ended` answer its upload and its status.
+async function deployFromCli(t, { put, ended, env = release.env }) {
   const { privateKey } = crypto.generateKeyPairSync('ed25519');
   const previous = {
     VARION_CONFIG_DIR: process.env.VARION_CONFIG_DIR,
@@ -87,25 +88,31 @@ test('CLI only marks a bundle uploaded once the host accepts it', async (t) => {
   });
   process.env.VARION_CONFIG_DIR = tempDir();
   process.env.VARION_DEPLOY_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' });
-  let accept = false;
   const { options } = await cabinet(t, ({ url, method }) => {
     if (url.endsWith('/deploy-target'))
       return { online: true, hostId: 'host-1', boxKey: machine.publicKey };
     if (url.endsWith('/deploys')) return { deployId: 'deploy-1', status: 'queued' };
-    if (method === 'PUT')
-      return accept
-        ? { releaseId: release.releaseId, relayed: 1 }
-        : { http: 409, body: { code: 'refused', error: 'Host refused the bundle' } };
-    return { status: 'active' };
+    return method === 'PUT' ? put() : ended();
   });
-  const send = (output) =>
+  return (output) =>
     upload({
       project: { config: { project: { name: release.project } } },
-      env: release.env,
-      bundle: { ...release, zip: bundle() },
+      env,
+      bundle: { ...release, env, zip: bundle() },
       target: options,
       output,
     });
+}
+
+test('CLI only marks a bundle uploaded once the host accepts it', async (t) => {
+  let accept = false;
+  const send = await deployFromCli(t, {
+    put: () =>
+      accept
+        ? { releaseId: release.releaseId, relayed: 1 }
+        : { http: 409, body: { code: 'refused', error: 'Host refused the bundle' } },
+    ended: () => ({ status: 'active' }),
+  });
   const failed = createMemoryOutput();
   await assert.rejects(send(failed), (error) => error.code === 'refused');
   assert.equal(
@@ -124,6 +131,79 @@ test('CLI only marks a bundle uploaded once the host accepts it', async (t) => {
   assert.equal(events[0].releaseId, release.releaseId);
 });
 
+test('a request the host has refused ends with the reason of the host', async (t) => {
+  let upload;
+  const send = await deployFromCli(t, {
+    put: () => upload,
+    ended: () => ({ status: 'failed', error: 'press Allow in the cabinet' }),
+  });
+  for (const answer of [
+    { http: 409, body: { code: 'no_request', error: 'Send a request first' } },
+    // the bundle came before the refusal, and nobody was to take it
+    { http: 504, body: { code: 'host_did_not_take', error: 'Is the host running?' } },
+  ]) {
+    upload = answer;
+    const output = createMemoryOutput();
+    assert.equal(await send(output), 1);
+    const last = output.events().at(-1);
+    assert.deepEqual(
+      [last.type, last.phase, last.error],
+      ['deployed', 'failed', 'press Allow in the cabinet'],
+    );
+    assert.equal(
+      output.events().some((event) => event.uploaded),
+      false,
+    );
+  }
+});
+
+test('the deploy says what it did to the players, as far as the cabinet tells', async (t) => {
+  let ended;
+  const send = await deployFromCli(t, {
+    put: () => ({ releaseId: release.releaseId, relayed: 1 }),
+    ended: () => ended,
+  });
+  const said = async (status) => {
+    ended = status;
+    const output = createMemoryOutput();
+    await send(output);
+    return output.lines.join('\n');
+  };
+  assert.match(await said({ status: 'active', mode: 'none' }), /nothing was restarted/);
+  assert.match(await said({ status: 'active', mode: 'hot' }), /the players stayed on it/);
+  assert.match(
+    await said({ status: 'active', mode: 'full' }),
+    /any players on it were disconnected/,
+  );
+  for (const status of [
+    { status: 'active' },
+    { status: 'active', mode: '' },
+    { status: 'rolled-back', mode: 'full', error: 'did not start' },
+  ])
+    assert.doesNotMatch(await said(status), /restarted|players/);
+});
+
+test('a deploy ends with the way in: the link of the main server, the address of any other', async (t) => {
+  const lastWords = async (env, status) => {
+    const send = await deployFromCli(t, {
+      env,
+      put: () => ({ releaseId: release.releaseId, relayed: 1 }),
+      ended: () => ({ status: 'active', ...status }),
+    });
+    const output = createMemoryOutput({ json: false });
+    await send(output);
+    return output.lines.at(-1);
+  };
+  const ready = { link: 'varion://203.0.113.5:7789', port: 7789 };
+  assert.match(await lastWords('prod', ready), /srv-1: varion:\/\/203\.0\.113\.5:7789$/);
+  for (const env of ['test', 'preview-shop']) {
+    const said = await lastWords(env, ready);
+    assert.match(said, /at 127\.0\.0\.1:7789, or over Radmin VPN/);
+    assert.doesNotMatch(said, /varion:/);
+  }
+  assert.match(await lastWords('test', {}), /is running on srv-1$/);
+});
+
 test('where a deploy goes: the host and its key, and a key that is not one counts as none', async (t) => {
   const good = await cabinet(t, () => ({
     online: true,
@@ -136,6 +216,7 @@ test('where a deploy goes: the host and its key, and a key that is not one count
     boxKey: machine.publicKey,
   });
   assert.equal(good.seen[0].url, '/api/panel/servers/srv-1/deploy-target');
+  assert.equal(good.seen[0].headers['x-varion-lang'], 'en', 'the cabinet answers in this language');
   const bad = await cabinet(t, () => ({ online: 'yes', hostId: 7, boxKey: 'not a key' }));
   assert.deepEqual(await deployTarget(bad.options), { online: false, hostId: '', boxKey: '' });
   const older = await cabinet(t, () => ({ http: 404, body: { error: 'Not found' } }));

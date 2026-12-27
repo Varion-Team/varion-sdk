@@ -64,7 +64,7 @@ async function rollback({ env = 'test', ...options } = {}) {
 }
 
 const TRUSTED = /nothing to roll back/;
-const UNTRUSTED = /is not trusted on this host/;
+const UNTRUSTED = /does not take deploys signed with the key/;
 
 describe('keys approved in the cabinet', { timeout: 120_000 }, () => {
   it('nobody is trusted until the cabinet approves a key', async () => {

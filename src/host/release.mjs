@@ -433,8 +433,19 @@ export async function verifyReleaseDir(dir, release) {
 const sameTable = (a, b) =>
   a.size === b.size && [...a].every(([key, value]) => b.get(key) === value);
 
-// `typeOf(name)` is the type a resource of the next release has in its resource.toml.
-export function planChange(previous, next, previousToml, nextToml, typeOf = () => '') {
+// The files that varion makes begin with a note in the language of the developer. The server
+// does not read it, so another language there is no reason to restart.
+export const withoutNote = (text) => text.replace(/^#.*\n/, '');
+
+// `typeOf(name)` is the type a resource of the next release has in its resource.toml, and
+// `sameManifest(name)` tells that its resource.toml differs from the previous one in the note alone.
+export function planChange(
+  previous,
+  next,
+  previousToml,
+  nextToml,
+  { typeOf = () => '', sameManifest = () => false } = {},
+) {
   if (!previous) {
     return {
       full: true,
@@ -445,7 +456,8 @@ export function planChange(previous, next, previousToml, nextToml, typeOf = () =
     };
   }
   const reasons = [];
-  if (previousToml !== nextToml) reasons.push(t('server.toml changed'));
+  if (withoutNote(previousToml ?? '') !== withoutNote(nextToml))
+    reasons.push(t('server.toml changed'));
   if (
     previous.engine.version !== next.engine.version ||
     previous.engine.channel !== next.engine.channel
@@ -470,7 +482,7 @@ export function planChange(previous, next, previousToml, nextToml, typeOf = () =
   const manifests = changed.filter(
     (name) =>
       previous.resources.get(name).get('resource.toml') !==
-      next.resources.get(name).get('resource.toml'),
+        next.resources.get(name).get('resource.toml') && !sameManifest(name),
   );
   if (manifests.length) {
     reasons.push(t('resource.toml changed: {resources}', { resources: manifests.join(', ') }));

@@ -66,6 +66,11 @@ export interface SigningOptions {
 export interface DeployStatus {
   status: string;
   phase: string;
+  /**
+   * How the release went in: nothing was restarted ('none'), only the changed resources
+   * ('hot') or the whole server ('full'); empty when the host or the cabinet does not say.
+   */
+  mode?: 'none' | 'hot' | 'full' | '';
   [key: string]: unknown;
 }
 /** The bundle that reached the host: its size, and its size as it was sent, sealed. */

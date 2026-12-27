@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import test, { after } from 'node:test';
+import { startWatching } from '../../src/cli/commands/dev.mjs';
 import { followGameLogs, followSlowHandlers } from '../../src/cli/follow.mjs';
 import { createMemoryOutput } from '../../src/cli/output.mjs';
 import { watchProject } from '../../src/cli/watch.mjs';
@@ -72,6 +73,189 @@ test('editor leftovers and folders of tools are not watched', async () => {
   fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'after close');
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.equal(batches.length, seen);
+});
+
+test('a deleted folder does not keep the later saves from being seen', async () => {
+  const root = tempDir();
+  writeFiles(root, { 'src/a.ts': '1', 'sounds/horn.ogg': '1' });
+  const batches = [];
+  const watcher = watchProject(
+    root,
+    [path.join(root, 'src'), path.join(root, 'sounds')],
+    (files) => batches.push(files),
+    { debounceMs: 60 },
+  );
+  try {
+    fs.rmSync(path.join(root, 'sounds'), { recursive: true });
+    await until(() => batches.length, 'the deleted folder');
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), '2');
+    await until(() => batches.flat().includes('src/a.ts'), 'the saved file');
+  } finally {
+    watcher.close();
+  }
+});
+
+const deleted = (dir) => fs.rmSync(dir, { recursive: true });
+const renamed = (dir) => fs.renameSync(dir, `${dir}-old`);
+for (const [what, takeAway, slowly] of [
+  ['is deleted and later made again', deleted, true],
+  ['is deleted and made again at once', deleted],
+  ['is renamed and replaced', renamed],
+  ['is not there at the start', null],
+])
+  test(`a folder that ${what} is followed`, async () => {
+    const root = tempDir();
+    const dir = path.join(root, 'sounds');
+    if (takeAway) writeFiles(root, { 'sounds/horn.ogg': '1' });
+    const batches = [];
+    const watcher = watchProject(root, [dir], (files) => batches.push(files), { debounceMs: 60 });
+    const told = async (about) => {
+      await until(() => batches.length, about);
+      batches.length = 0;
+    };
+    try {
+      takeAway?.(dir);
+      if (slowly) await told('the folder that is gone');
+      writeFiles(root, { 'sounds/bell.ogg': '1' });
+      await told('the folder in its place');
+      writeFiles(root, { 'sounds/siren.ogg': '1' });
+      await until(() => batches.flat().includes('sounds/siren.ogg'), 'a file saved after that');
+    } finally {
+      watcher.close();
+    }
+  });
+
+// A project under varion dev, with a server that gives these answers to its commands.
+function watched(t, answers, { runs = true, json = true, ...options } = {}) {
+  const root = tempDir();
+  writeFiles(root, { 'src/server/index.ts': '1', 'src/client/index.ts': '1' });
+  const output = createMemoryOutput({ json });
+  const commands = [];
+  const server = {
+    mode: { runs, waits: false },
+    resetSourceMap() {},
+    async ask(command) {
+      commands.push(command);
+      return answers.shift();
+    },
+  };
+  const builder = {
+    watchDirs: () => [path.join(root, 'src')],
+    partsFor: (file) => ['server', 'client'].filter((part) => file.startsWith(`src/${part}/`)),
+    build: async () => ({ ok: true }),
+  };
+  const watcher = startWatching(
+    { root, file: path.join(root, 'varion.toml'), config: { project: { name: 'city' } } },
+    builder,
+    server,
+    output,
+    null,
+    {
+      partRestart: true,
+      // --env test --dotenv .env.test names one file twice
+      dotenvFiles: ['.env', '.env.test', '.env.test'].map((name) => path.join(root, name)),
+      ...options,
+    },
+  );
+  t.after(() => watcher.close());
+  return {
+    output,
+    server,
+    commands,
+    restarts: () =>
+      output
+        .events()
+        .filter(({ type }) => type === 'restart')
+        .map(({ command, state }) => ({ command, state })),
+    save: (file) => writeFiles(root, { [file]: String(Math.random()) }),
+  };
+}
+
+test('a save is a success only once the server has said so', async (t) => {
+  const answer = Promise.withResolvers();
+  const { save, commands, restarts } = watched(t, [answer.promise]);
+  save('src/server/index.ts');
+  await until(() => commands.length, 'the command');
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(restarts(), []);
+  answer.resolve({ state: 'done' });
+  await until(() => restarts().length, 'the answer');
+  assert.deepEqual(restarts(), [{ command: 'restart-server city', state: 'done' }]);
+});
+
+test('a save starts a game mode that does not run, whatever part was changed', async (t) => {
+  const { save, commands, restarts, server } = watched(
+    t,
+    [{ state: 'failed' }, { state: 'done' }],
+    {
+      runs: false,
+    },
+  );
+  save('src/client/index.ts');
+  await until(() => restarts().length === 1, 'the failure');
+  server.mode.runs = true;
+  save('src/client/index.ts');
+  await until(() => restarts().length === 2, 'the restart');
+  assert.deepEqual(commands, ['start city', 'restart-client city']);
+  assert.deepEqual(
+    restarts().map(({ state }) => state),
+    ['failed', 'done'],
+  );
+});
+
+test('an answer that takes long is waited for in the open', async (t) => {
+  const answer = Promise.withResolvers();
+  const { save, restarts } = watched(t, [answer.promise], { answerMs: 50 });
+  save('src/server/index.ts');
+  await until(() => restarts().length === 1, 'the word that there is no answer');
+  answer.resolve({ state: 'done' });
+  await until(() => restarts().length === 2, 'the late answer');
+  assert.deepEqual(
+    restarts().map(({ state }) => state),
+    ['no-answer', 'done'],
+  );
+});
+
+test('a refused and a failed save say what to do next', async (t) => {
+  const { save, output, server } = watched(
+    t,
+    [{ state: 'refused', reason: 'no such folder' }, { state: 'failed' }, { state: 'failed' }],
+    { json: false },
+  );
+  const said = (line) => until(() => output.lines.includes(line), line);
+  save('src/client/index.ts');
+  await said(
+    '[dev] the server refused "restart-client city": no such folder. Fix the cause and save the file; if that does not help, restart varion dev',
+  );
+  save('src/server/index.ts');
+  await said(
+    '[dev] the server runs, but the game mode did not start: fix the error above and save the file',
+  );
+  // the resource it needs is copied at the start only
+  server.mode.waits = true;
+  save('src/server/index.ts');
+  await said(
+    '[dev] the server runs, but the game mode did not start: fix the error above and restart varion dev',
+  );
+});
+
+test('a change of the values of the environment asks for a restart', async (t) => {
+  const { save, output } = watched(t, []);
+  const said = () =>
+    output
+      .events()
+      .filter(({ type }) => type === 'warn')
+      .map(({ text }) => text);
+  // the first look at the files takes a moment
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  save('.env');
+  await until(() => said().length === 1, 'the word about .env');
+  save('.env.test');
+  await until(() => said().length === 2, 'the word about .env.test');
+  assert.deepEqual(said(), [
+    '.env changed: restart varion dev to apply the new values',
+    '.env.test changed: restart varion dev to apply the new values',
+  ]);
 });
 
 const SCRIPTS = 'varion_client_scripts.log';
@@ -160,6 +344,68 @@ test('a place in the client bundle is shown as it stands when there is no source
     follower.stop();
   }
   assert.equal(output.events()[0].text, 'TypeError at client/index.js:12:5');
+});
+
+test('a place in the client bundle becomes the source, by the map of the latest build', async () => {
+  const dir = tempDir();
+  const mapFile = path.join(dir, 'client.js.map');
+  // the first character of the bundle comes from the given line of src/client/index.ts
+  const mapped = (line) =>
+    fs.writeFileSync(
+      mapFile,
+      JSON.stringify({ version: 3, sources: ['src/client/index.ts'], mappings: `AA${line}A` }),
+    );
+  mapped('C');
+  const { output, follower } = follow(dir, { mapFile });
+  const crash = () =>
+    fs.appendFileSync(
+      path.join(dir, SCRIPTS),
+      'JS_LOG level=error resource=city TypeError at client/index.js:1:1\n',
+    );
+  try {
+    crash();
+    await until(() => output.events().length === 1, 'the first place');
+    mapped('E');
+    follower.resetSourceMap();
+    crash();
+    await until(() => output.events().length === 2, 'the second place');
+  } finally {
+    follower.stop();
+  }
+  assert.deepEqual(
+    output.events().map(({ text, location }) => ({ text, line: location.line })),
+    [
+      { text: 'TypeError at src/client/index.ts:2:1', line: 2 },
+      { text: 'TypeError at src/client/index.ts:3:1', line: 3 },
+    ],
+  );
+});
+
+test('a source with letters and signs that a map writes as a URL keeps its own name', async () => {
+  const dir = tempDir();
+  const mapFile = path.join(dir, 'client.js.map');
+  const { output, follower } = follow(dir, { mapFile });
+  const shown = async (source) => {
+    fs.writeFileSync(mapFile, JSON.stringify({ version: 3, sources: [source], mappings: 'AACA' }));
+    follower.resetSourceMap();
+    const before = output.events().length;
+    fs.appendFileSync(
+      path.join(dir, SCRIPTS),
+      'JS_LOG level=error resource=city at open (client/index.js:1:1)\n',
+    );
+    await until(() => output.events().length > before, source);
+    const { text, location } = output.events().at(-1);
+    return { text, file: location.file };
+  };
+  try {
+    const file = 'src/client/мой-дом (1)/худ.ts';
+    // a map of an older esbuild has the names as they are
+    for (const source of [encodeURI(file).replace('(1)', '%281%29'), file])
+      assert.deepEqual(await shown(source), { text: `at open (${file}:2:1)`, file });
+    assert.equal((await shown('src/client/100%.ts')).file, 'src/client/100%.ts');
+  } finally {
+    follower.stop();
+  }
 });
 
 async function serverInfo(answers) {

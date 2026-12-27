@@ -98,7 +98,7 @@ export async function signInHere({ cabinet, name, noBrowser = false, output }) {
     'key',
     { cabinet, publicKey: key.publicKey, ...registered },
     `[login] ${t(
-      'the developer key {fingerprint} is added to your account; the owner of a server approves it in the cabinet before your deploys go there (your own servers trust it already)',
+      'the developer key {fingerprint} is added to your account. Before the first deploy open your server in the cabinet → Team → Update access and press Allow next to this computer. On a server you do not own, its owner does this',
       { fingerprint: registered.fingerprint },
     )}`,
   );

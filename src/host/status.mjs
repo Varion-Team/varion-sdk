@@ -7,7 +7,7 @@ import { readJson, walkFiles } from '../shared/fs.mjs';
 import { isAlive } from '../shared/process.mjs';
 import { loadTrust } from './keys.mjs';
 import { readHostToken } from './pairing.mjs';
-import { isInstanceName } from './paths.mjs';
+import { isInstanceName, SERVER_LOG } from './paths.mjs';
 import { readServerSettings } from './servertoml.mjs';
 
 function readInstancesFromDisk(layout) {
@@ -102,6 +102,13 @@ const quietly = (read, fallback) => {
   }
 };
 
+// The log the server writes now, or wrote last.
+function serverLog(layout, instance) {
+  const dir = path.join(layout.instancesDir, instance, 'logs');
+  const names = quietly(() => fs.readdirSync(dir), []).filter((name) => SERVER_LOG.test(name));
+  return names.length ? path.join(dir, names.sort().at(-1)) : null;
+}
+
 export function hostReport(layout) {
   const status = readJson(layout.status, null);
   const running =
@@ -147,7 +154,10 @@ export function hostReport(layout) {
     cabinetKeys: running && Array.isArray(status.cabinetKeys) ? status.cabinetKeys : [],
     engines: listEngines(layout.engineDir),
     cachedAssets: packs.filter((name) => /^[0-9a-f]{64}$/.test(name)).length,
-    instances: running ? status.instances : readInstancesFromDisk(layout),
+    instances: (running ? status.instances : readInstancesFromDisk(layout)).map((instance) => ({
+      ...instance,
+      log: serverLog(layout, instance.name),
+    })),
   };
 }
 
@@ -208,7 +218,7 @@ function storeLine({ host, trustedKeys, cabinetKeys, engines, cachedAssets }) {
     .join('; ');
 }
 
-function instanceLine(item) {
+function instanceLines(item) {
   const children = item.childPids?.length ? ` (+${item.childPids.join(', ')})` : '';
   const extra = [
     item.pid ? `pid ${item.pid}${children}` : '',
@@ -226,7 +236,9 @@ function instanceLine(item) {
       : t('port {port}', { port: '-' }),
     extra.filter(Boolean).join(', '),
   ];
-  return `  ${columns.filter(Boolean).join('  ')}`;
+  const lines = [`  ${columns.filter(Boolean).join('  ')}`];
+  if (item.log) lines.push(`    ${t('log: {file}', { file: item.log })}`);
+  return lines;
 }
 
 export function reportLines(report) {
@@ -235,6 +247,6 @@ export function reportLines(report) {
     connectionLine(report.connection),
     hostLine(report.host),
     storeLine(report),
-    ...(report.instances.length ? report.instances.map(instanceLine) : [t('no instances')]),
+    ...(report.instances.length ? report.instances.flatMap(instanceLines) : [t('no instances')]),
   ];
 }

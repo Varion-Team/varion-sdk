@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/client/">
+    <Project Path=".varion/csharp/client/VarionScript.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path=".varion/csharp/server/VarionScript.csproj" />
+  </Folder>
+</Solution>

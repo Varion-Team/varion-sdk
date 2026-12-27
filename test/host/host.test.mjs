@@ -301,7 +301,7 @@ describe('varion host run', { timeout: 300_000 }, () => {
   it('refuses what it must not apply, and nothing changes', async () => {
     const bundle = release({ resources: modeFiles('evil') });
     const refused = [];
-    refused.push([await deploy(bundle, { keys: stranger }), /not trusted/]);
+    refused.push([await deploy(bundle, { keys: stranger }), /does not take deploys signed with/]);
     refused.push([
       await deploy(bundle, { tamper: (signed) => (signed.request.releaseId = bundleA.releaseId) }),
       /signature/,

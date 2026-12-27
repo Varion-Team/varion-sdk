@@ -21,7 +21,12 @@ public static partial class Program
     private static extern dynamic GetRuntimeApi();
 
     // Shared by dynamic scripts and generated onRpc/offRpc bindings in this resource.
+#if UI
     public static dynamic RuntimeApi;
+#else
+    // the first static field: the fields of the reader's own files may already use the classes of VARION
+    public static dynamic RuntimeApi = WithRpc(GetRuntimeApi());
+#endif
 
     // Each resource owns its delegate table. The engine's shared API is never patched.
     // The cs* helpers are used by the generated bindings.
@@ -29,6 +34,8 @@ public static partial class Program
         if (!api) return api;
         const jsError = e => {
             if (e instanceof Error) return e;
+            // the error that C# caught: its trace leads to the script, a new one only to this line
+            if (e?.errorStack instanceof Error) return e.errorStack;
             const error = new Error(e?.message ?? String(e));
             const code = e?.code ?? e?.errorStack?.code;
             if (code !== undefined) error.code = code;
@@ -151,16 +158,15 @@ public static partial class Program
     private static extern dynamic PageBridge();
 #endif
 
+    // Nobody waits for an async Start. As a promise it still reports its error.
     public static void Main()
     {
 #if UI
-        Start(Document(), PageBridge());
+        AsPromise(Start(Document(), PageBridge()));
 #elif CLIENT
-        RuntimeApi = WithRpc(GetRuntimeApi());
-        Start(RuntimeApi, RuntimeApi.natives);
+        AsPromise(Start(RuntimeApi, RuntimeApi.natives));
 #else
-        RuntimeApi = WithRpc(GetRuntimeApi());
-        Start(RuntimeApi);
+        AsPromise(Start(RuntimeApi));
 #endif
     }
 }

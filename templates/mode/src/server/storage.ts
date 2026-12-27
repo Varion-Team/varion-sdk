@@ -5,9 +5,9 @@ export async function openStorage(): Promise<string> {
   return 'memory (until the resource restarts)';
 }
 
-export async function addVisit(key: string): Promise<number> {
-  const total = (visits.get(key) ?? 0) + 1;
-  visits.set(key, total);
+export async function addVisit(account: string): Promise<number> {
+  const total = (visits.get(account) ?? 0) + 1;
+  visits.set(account, total);
   return total;
 }
 

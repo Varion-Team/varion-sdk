@@ -10,13 +10,28 @@ import { HostError } from './errors.mjs';
 
 // the engine prints this once it listens (plain log style)
 const READY_LINE = /'.*' running \| listen UDP /;
+// What it says of its game mode, without which no player is let in: "[server]" is the server
+// itself, and no text that a mode writes into the log begins so. Engines before 1.0.124 only
+// list the resources that did not start, and do it before they listen.
+const MODE_DOWN = /^\[[^\]]+\] \[\w+\] \[server\] The server's game mode '.+' is not running: /;
+const MODE_RUNS = /^\[[^\]]+\] \[\w+\] \[server\] game mode '.+' runs again/;
+const NOT_STARTED = /\[host\] \d+ of \d+ resource\(s\) did NOT start: (.+?)\. /;
+const RESOURCE_FAILED = /\[host\] (?:resource (\S+) failed|uncaught exception in (\S+)): (.+)$/;
+const NEEDS_OTHER = /^cannot start: dependency (\S+) is not running$/;
 const RING_LINES = 400;
+// a shorter value is no password, and it would be found in half of the text
+const SECRET_LENGTH = 4;
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export function serverEnvironment(base = process.env) {
+// The environment of the host, and over it the variables of the server's own .env.
+export function serverEnvironment(base = process.env, own = {}) {
+  // on windows DB_HOST and db_host are one variable
+  const id = (key) => (process.platform === 'win32' ? key.toUpperCase() : key);
+  const replaced = new Set(Object.keys(own).map(id));
+  const inherited = Object.entries(base).filter(([key]) => !replaced.has(id(key)));
   const env = {};
-  for (const [key, value] of Object.entries(base)) {
+  for (const [key, value] of [...inherited, ...Object.entries(own)]) {
     // the host's token stays with the host
     if (/^VARION_HOST_/i.test(key)) continue;
     env[key] = value;
@@ -68,13 +83,22 @@ export function stopOrder(names, depsOf) {
 }
 
 export class ServerProcess extends EventEmitter {
-  constructor({ command, args, cwd, env, logFile }) {
+  // `own`: the variables of the server's .env; what the host repeats of the log is without them
+  constructor({ command, args, cwd, env, logFile, gamemode = '', own = {} }) {
     super();
     this.command = command;
     this.args = args;
     this.cwd = cwd;
     this.env = env;
     this.logFile = logFile;
+    this.gamemode = gamemode;
+    this.modeDown = false;
+    this.failures = new Map();
+    // a value as the log may show it: in JSON, and line by line
+    this.secrets = Object.values(own)
+      .flatMap((value) => [JSON.stringify(value).slice(1, -1), ...value.split(/\r?\n/)])
+      .filter((value) => value.length >= SECRET_LENGTH)
+      .sort((a, b) => b.length - a.length);
     this.lines = [];
     this.waiters = new Set();
     this.ready = false;
@@ -161,7 +185,51 @@ export class ServerProcess extends EventEmitter {
       .map((entry) => entry.text)
       .filter((line) => /\b(error|fatal|failed)\b|ошибк/i.test(line))
       .slice(-3);
-    return errors.length ? `: ${errors.map((line) => line.trim().slice(0, 240)).join(' | ')}` : '';
+    return errors.length ? `: ${errors.map((line) => this.quote(line)).join(' | ')}` : '';
+  }
+
+  // Words of the log for a report, which goes further than the log does.
+  quote(line) {
+    let text = line.trim();
+    for (const secret of this.secrets) text = text.replaceAll(secret, '***');
+    return text.slice(0, 240);
+  }
+
+  // Why the resource failed, in its own words, or ''.
+  failureOf(resource) {
+    const own = this.failures.get(resource);
+    const other = this.failures.get(NEEDS_OTHER.exec(own)?.[1]);
+    return [own, other]
+      .filter(Boolean)
+      .map((words) => this.quote(words))
+      .join(': ');
+  }
+
+  // Why no player is let in, or '' while the game mode runs.
+  modeError() {
+    if (!this.modeDown) return '';
+    const mode = this.gamemode;
+    const reason = this.failureOf(mode);
+    return reason
+      ? t('the game mode {mode} failed: {reason}', { mode, reason })
+      : t('the game mode {mode} is not running', { mode });
+  }
+
+  followMode(line) {
+    // a server that is told to stop takes its game mode down with it
+    if (this.stopping) return;
+    const failed = RESOURCE_FAILED.exec(line);
+    if (failed) {
+      this.failures.set(failed[1] ?? failed[2], failed[3]);
+    } else if (MODE_RUNS.test(line)) {
+      this.modeDown = false;
+      this.failures.delete(this.gamemode);
+    } else if (
+      MODE_DOWN.test(line) ||
+      (!this.ready && NOT_STARTED.exec(line)?.[1].split(', ').includes(this.gamemode))
+    ) {
+      this.modeDown = true;
+    }
   }
 
   markExit(info) {
@@ -198,6 +266,7 @@ export class ServerProcess extends EventEmitter {
   onLine(text) {
     this.lines.push({ text, at: Date.now() });
     if (this.lines.length > RING_LINES) this.lines.splice(0, this.lines.length - RING_LINES);
+    this.followMode(text);
     for (const waiter of [...this.waiters]) waiter.check(text);
     this.emit('line', text);
   }

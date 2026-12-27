@@ -1,5 +1,7 @@
 // What a host must not lose sight of: its servers, its downloads, the files of its state.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, before, describe, it, mock } from 'node:test';
@@ -112,6 +114,30 @@ describe('a running host', { timeout: 120_000 }, () => {
     mock.method(folder.host.journal, 'sendUnsent', () => Promise.reject(new Error('the end')));
     await assert.rejects(folder.running, /the end/);
     assert.equal(isAlive(pid), false);
+  });
+
+  it('gives a server left by a host that is gone its time to save', async (t) => {
+    const { dir, pidFile, serverToml } = folder.instance().paths;
+    const saved = path.join(dir, 'saved');
+    const server = `
+      process.on('SIGTERM', () => setTimeout(() => {
+        fs.writeFileSync(${JSON.stringify(saved)}, '');
+        process.exit();
+      }, 300));
+      setInterval(() => {}, 1000);
+      console.log('ready');`;
+    const left = spawn(process.execPath, ['-e', server, serverToml], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true,
+    });
+    t.after(() => left.kill('SIGKILL'));
+    await once(left.stdout, 'data');
+    fs.writeFileSync(pidFile, JSON.stringify({ pid: left.pid }));
+    await folder.instance().killLeftover();
+    assert.equal(isAlive(left.pid), false);
+    assert.equal(fs.existsSync(pidFile), false);
+    // Windows cannot ask this one to stop
+    assert.equal(fs.existsSync(saved), process.platform !== 'win32');
   });
 });
 

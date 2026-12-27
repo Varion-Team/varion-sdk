@@ -374,6 +374,7 @@ namespace Varion
         [Name("stringToSHA256")] public static extern string StringToSHA256(string @value);
         [Name("takeScreenshot")] public static extern dynamic TakeScreenshot(bool @gameOnly);
         [Name("takeScreenshot")] public static extern dynamic TakeScreenshot();
+        [Template("Program.RuntimeApi.takeScreenshotGameOnly(Program.RuntimeApi.csPlain({0}))")] public static extern dynamic TakeScreenshotGameOnly(object @capture);
         [Name("takeScreenshotGameOnly")] public static extern dynamic TakeScreenshotGameOnly();
         [Name("time")] public static extern void Time(string @name);
         [Name("time")] public static extern void Time();
@@ -5631,6 +5632,8 @@ namespace Varion
     {
         private extern PlayerLocal();
         [Template("{0}")] public static extern implicit operator BaseObject(PlayerLocal value);
+        [Template("{0}")] public static extern implicit operator WorldObject(PlayerLocal value);
+        [Template("{0}")] public static extern implicit operator Entity(PlayerLocal value);
         [Name("aimPos")] public extern dynamic AimPos { get; }
         [Name("alpha")] public extern double Alpha { get; }
         [Name("ammoInClip")] public extern double AmmoInClip { get; }
@@ -5687,10 +5690,10 @@ namespace Varion
         [Name("nativeModel")] public extern double NativeModel { get; }
         [Name("netOwner")] public extern PlayerLocal NetOwner { get; }
         [Name("nonSpatialVolume")] public extern double NonSpatialVolume { get; set; }
-        [Name("pos")] public extern dynamic Pos { get; [Template("{this}.pos = Program.RuntimeApi.csPlain({0})")] set; }
+        [Name("pos")] public extern Vector3 Pos { get; set; }
         [Name("remoteId")] public extern double RemoteId { get; }
         [Name("remoteID")] public extern double RemoteID { get; }
-        [Name("rot")] public extern dynamic Rot { get; [Template("{this}.rot = Program.RuntimeApi.csPlain({0})")] set; }
+        [Name("rot")] public extern Vector3 Rot { get; set; }
         [Name("scale")] public extern double Scale { get; set; }
         [Name("scriptID")] public extern double ScriptID { get; }
         [Name("seat")] public extern double Seat { get; }
@@ -7056,7 +7059,6 @@ namespace Varion
         [Name("dimension")] public extern double Dimension { get; }
         [Name("pos")] public extern dynamic Pos { get; }
         [Name("rot")] public extern dynamic Rot { get; }
-        [Name("indicatorLights")] public extern double IndicatorLights { get; set; }
         [Name("getMeta")] public extern dynamic GetMeta(string @key);
         [Template("{this}.setMeta({0}, Program.RuntimeApi.csPlain({1}))")] public extern void SetMeta(string @key, object @value);
         [Template("{this}.setMeta(Program.RuntimeApi.csPlain({0}))")] public extern void SetMeta(object @values);
@@ -7069,7 +7071,6 @@ namespace Varion
         [Name("hasStreamSyncedMeta")] public extern bool HasStreamSyncedMeta(string @key);
         [Name("getSyncedMetaKeys")] public extern string[] GetSyncedMetaKeys();
         [Name("getStreamSyncedMetaKeys")] public extern string[] GetStreamSyncedMetaKeys();
-        [Name("setBurnout")] public extern void SetBurnout(bool @toggle);
     }
 
     [External]

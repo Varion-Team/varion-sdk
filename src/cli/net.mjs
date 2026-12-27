@@ -25,7 +25,9 @@ export async function waitReachable(host, port, { timeoutMs = 30000, stepMs = 50
   return false;
 }
 
-export function tcpPortFree(host, port) {
+export async function tcpPortFree(host, port) {
+  // windows lets this socket bind next to one on every interface: only a connection finds that one
+  if (await reachable(host, port)) return false;
   return new Promise((resolve) => {
     const server = net.createServer();
     server.once('error', () => resolve(false));

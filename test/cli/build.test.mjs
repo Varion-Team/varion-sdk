@@ -64,7 +64,7 @@ test('a standard build writes the three parts, resource.toml and the copied file
     {},
     TOML.replace(
       '[build]',
-      '[build]\npauseMenu = "ui/index.html"\ndisconnectScreen = "ui/index.html"',
+      '[build]\nloadscreen = "ui/index.html"\nloadscreenManualShutdown = true\npauseMenu = "ui/index.html"\ndisconnectScreen = "ui/index.html"',
     ),
   );
   const { builder, output } = builderFor(loaded);
@@ -91,6 +91,8 @@ test('a standard build writes the three parts, resource.toml and the copied file
   assert.match(toml, /^main = "server\/index\.js"$/m);
   assert.match(toml, /^client-main = "client\/index\.js"$/m);
   assert.match(toml, /^client-files = \["client\/\*\*", "ui\/\*\*"\]$/m);
+  assert.match(toml, /^loadscreen = "ui\/index\.html"$/m);
+  assert.match(toml, /^loadscreen-manual-shutdown = true$/m);
   assert.match(toml, /^pauseMenu = "ui\/index\.html"$/m);
   assert.match(toml, /^disconnectScreen = "ui\/index\.html"$/m);
   assert.match(toml, /^greeting = "hello"$/m);
@@ -109,6 +111,7 @@ test('a release build is a production build without a client map', async () => {
   await builder.dispose();
   assert.match(read(builder.resourceDir, 'server', 'index.js'), /"production"/);
   assert.equal(read(builder.resourceDir, 'ui', 'index.html'), '<!-- production -->');
+  assert.doesNotMatch(read(builder.resourceDir, 'resource.toml'), /loadscreen/);
   assert.equal(fs.existsSync(loaded.paths.maps), false);
 });
 
@@ -255,6 +258,38 @@ test('copyOnly refreshes the copied files without a build', async () => {
   fs.writeFileSync(path.join(loaded.root, 'data', 'spawns.json'), '[1]\n');
   builder.copyOnly();
   assert.equal(read(builder.resourceDir, 'data', 'spawns.json'), '[1]\n');
+});
+
+test('[build] copy names a link to a folder it cannot take', () => {
+  const loaded = project({ 'shared/fonts/city.woff2': 'font' });
+  const link = path.join(loaded.root, 'data', 'fonts');
+  fs.symlinkSync(path.join(loaded.root, 'shared', 'fonts'), link, 'junction');
+  const { builder } = builderFor(loaded);
+  assert.throws(
+    () => builder.copyOnly(),
+    (error) => error.code === 'not-a-file' && error.message.includes(link),
+  );
+});
+
+test('[build] copy takes a package whole, and other folders without dist and node_modules', () => {
+  const own = 'node_modules/native';
+  const loaded = project(
+    {
+      [`${own}/package.json`]: '{ "main": "dist/index.js" }\n',
+      [`${own}/dist/index.js`]: 'code',
+      [`${own}/node_modules/helper/index.js`]: 'code',
+      'data/dist/old.json': '[]\n',
+      'data/node_modules/tool/index.js': 'code',
+    },
+    TOML.replace(/copy = .*/, `copy = ["data", "${own}"]`),
+  );
+  const { builder } = builderFor(loaded);
+  builder.copyOnly();
+  const copied = (file) => fs.existsSync(path.join(builder.resourceDir, file));
+  assert.ok(copied(`${own}/dist/index.js`));
+  assert.ok(copied(`${own}/node_modules/helper/index.js`));
+  assert.ok(copied('data/spawns.json'));
+  assert.equal(copied('data/dist') || copied('data/node_modules'), false);
 });
 
 test('[build] copy into the folder of a part leaves what was built there', async () => {

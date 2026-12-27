@@ -2,11 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { t } from '../../i18n/index.mjs';
 import { parseArgs } from '../args.mjs';
+import { findAssets } from '../assets.mjs';
 import { CliError } from '../output.mjs';
 import { findTsconfig, typecheck } from '../typecheck.mjs';
 import { esbuildErrors, formatErrors } from '../build.mjs';
 import { buildCSharp, isCSharp } from '../csharp.mjs';
 import { openProject } from '../prepare.mjs';
+import { unconnectedFiles, warnAll } from '../unused-sources.mjs';
 
 export async function run(argv, { output: root }) {
   const { options } = parseArgs(argv, {
@@ -58,7 +60,13 @@ export async function run(argv, { output: root }) {
     const started = Date.now();
     const errors = [];
     try {
-      await buildCSharp({ root: project.root, part, entry, entries });
+      await buildCSharp({
+        root: project.root,
+        part,
+        entry,
+        entries,
+        external: build.external,
+      });
     } catch (error) {
       errors.push(
         ...esbuildErrors(error, project.root).map((item) => ({
@@ -80,5 +88,7 @@ export async function run(argv, { output: root }) {
         : formatErrors(t('type check of {part}', { part: side.name }), side.errors, output),
     );
   }
+  warnAll(output, await unconnectedFiles(project, entries));
+  await findAssets(project, output);
   return result.ok ? 0 : 1;
 }

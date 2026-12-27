@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import readline from 'node:readline';
+import { setTimeout as pause } from 'node:timers/promises';
 import { t } from '../../i18n/index.mjs';
 import { errorMessage } from '../../shared/errors.mjs';
 import { isLoopbackHost } from '../../shared/http.mjs';
-import { killTree, windowsTool } from '../../shared/process.mjs';
+import { askServerToStop, killTree } from '../../shared/process.mjs';
 import { parseArgs } from '../args.mjs';
 import { createBuilder } from '../build.mjs';
 import { serverSettings } from '../config.mjs';
@@ -23,7 +24,7 @@ import {
   populateServerFolder,
   prepareDotenv,
 } from '../prepare.mjs';
-import { startServer, stopLeftoverServer } from '../server.mjs';
+import { startServer, STOP_TIMEOUT_MS, stopLeftoverServer } from '../server.mjs';
 import { writeDevVehicleCatalog } from '../vehicle-catalog.mjs';
 import { watchProject } from '../watch.mjs';
 
@@ -40,10 +41,10 @@ const OPTIONS = {
   cwd: 'string',
 };
 
-// longer than the 35 s the server itself gives its resources to stop
-const STOP_TIMEOUT_MS = 45_000;
 // npm run passes a Ctrl+C on, so one press may arrive twice
 const SAME_PRESS_MS = 1000;
+// a mode that saves its players in resourceStop may hold the answer back for longer
+const ANSWER_MS = 5000;
 
 export async function run(argv, { output: root, cliDir }) {
   const { options } = parseArgs(argv, {
@@ -62,10 +63,13 @@ export async function run(argv, { output: root, cliDir }) {
   const dotenv = await prepareDotenv(project, output, { envName, dotenvFile: options.dotenv });
   if (envName) announceEnvironment(output, envName, dotenv);
   const engine = await resolveEngine(project, output);
-  await ensureDatabaseRunning(project, dotenv.values, output);
+  await ensureDatabaseRunning(project, dotenv.values, output, dotenv.baseFile);
   await stopLeftoverServer(paths.server, output);
   const settings = serverSettings(config, { envName });
-  await ensurePortsFree(settings);
+  const own = envName ? config.env[envName].server : {};
+  const table = 'port' in own || 'httpPort' in own ? `[env.${envName}]` : '[server]';
+  warnAboutHttpPort(settings, table, output);
+  await ensurePortsFree(settings, table);
 
   const builder = await firstBuild(project, output, { envName, skip: options.noBuild });
   let uiLive;
@@ -110,14 +114,22 @@ export async function run(argv, { output: root, cliDir }) {
       onReady() {
         typed = serverConsole(server);
         const url = `varion://${connectHost(settings)}:${settings.port}`;
-        announceReady(output, { url, name, settings, server, uiLive });
+        const watching = !options.noWatch;
+        const announce = () =>
+          announceReady(output, { url, name, settings, server, uiLive, watching });
+        const play = () => {
+          if (options.play || config.dev.play) openGame(url, output);
+        };
+        announce();
         if (!options.verbose) output.info(t('type server commands here; Ctrl+C stops the server'));
         followers = startFollowers(project, output, { builder, settings });
-        if (options.play || config.dev.play) openGame(url, output);
-        if (!options.noWatch) {
+        if (server.mode.runs) play();
+        else void server.modeStarted.then(announce).then(play);
+        if (watching) {
           watcher = startWatching(project, builder, server, output, followers.gameLogs, {
             uiLive: Boolean(uiLive),
             partRestart: engineKnowsPartRestart(engine),
+            dotenvFiles: [dotenv.baseFile, envName && path.join(project.root, `.env.${envName}`)],
           });
         }
       },
@@ -138,17 +150,8 @@ export async function run(argv, { output: root, cliDir }) {
   return exitCode;
 }
 
-// Windows has no signal for the server. Since 1.0.124 it takes a taskkill without /F as one.
-function closeWindowsServer(pid) {
-  const asked = spawnSync(windowsTool('taskkill.exe'), ['/PID', String(pid)], {
-    stdio: 'ignore',
-    windowsHide: true,
-  });
-  return asked.status === 0;
-}
-
-// Before that, its resources are stopped through its console, the last one first, so that their
-// resourceStop runs. Resolves once each has given its answer.
+// The resources of a server that can't be asked to stop are stopped through its console, the last
+// one first, so that their resourceStop runs. Resolves once each has given its answer.
 function stopResources(server, resources) {
   const { promise, resolve } = Promise.withResolvers();
   const left = [...resources];
@@ -187,7 +190,7 @@ export async function runDevSession(
     if (platform !== 'win32') {
       // a Ctrl+C in the terminal reaches the server too, and the second signal changes nothing
       server.child.kill('SIGTERM');
-    } else if (!closeWindowsServer(server.pid)) {
+    } else if (!askServerToStop(server.pid)) {
       void stopResources(server, ready ? resources : []).then(() => server.stop());
     }
   };
@@ -224,6 +227,18 @@ function announceEnvironment(output, envName, dotenv) {
   );
 }
 
+// A launcher that joins by address knows only the game port, and takes the next one for the files.
+export function warnAboutHttpPort(settings, table, output) {
+  const expected = settings.port + 1;
+  if (settings.httpPort === expected) return;
+  output.warn(
+    t(
+      'httpPort is not port + 1: a launcher that joins by address looks for the files of the server on port {expected}. Write httpPort = {expected} in {table}',
+      { expected, table },
+    ),
+  );
+}
+
 async function firstBuild(project, output, { envName, skip }) {
   const builder = createBuilder(project, output, {
     outDir: project.paths.server,
@@ -231,7 +246,6 @@ async function firstBuild(project, output, { envName, skip }) {
     mode: 'dev',
     envName,
     typecheckCache: project.paths.tsc,
-    failureNote: t('the server keeps running the previous build'),
   });
   if (skip) {
     if (!fs.existsSync(path.join(builder.resourceDir, 'resource.toml')))
@@ -295,14 +309,25 @@ function serverConsole(server) {
   return lines;
 }
 
-function announceReady(output, { url, name, settings, server, uiLive }) {
-  const text = uiLive
+// An extra resource that the mode needs is copied at the start only: a save does not bring its fix.
+function modeDownText(server, watching) {
+  return watching && !server.mode.waits
+    ? t('the server runs, but the game mode did not start: fix the error above and save the file')
+    : t(
+        'the server runs, but the game mode did not start: fix the error above and restart varion dev',
+      );
+}
+
+function announceReady(output, { url, name, settings, server, uiLive, watching }) {
+  const modeRunning = server.mode.runs;
+  const readyText = uiLive
     ? t('server ready: {url} (the {name} page comes from {uiUrl})', {
         url,
         name,
         uiUrl: uiLive.url,
       })
     : t('server ready: {url}', { url });
+  const text = modeRunning ? readyText : modeDownText(server, watching);
   output.event(
     'ready',
     {
@@ -310,9 +335,10 @@ function announceReady(output, { url, name, settings, server, uiLive }) {
       port: settings.port,
       httpPort: settings.httpPort,
       pid: server.pid,
+      modeRunning,
       uiLive: uiLive ? uiLive.url : null,
     },
-    output.paint('green', `[dev] ${text}`),
+    output.paint(modeRunning ? 'green' : 'red', `[dev] ${text}`),
   );
 }
 
@@ -385,21 +411,47 @@ async function rebuild(builder, parts) {
   return true;
 }
 
-function startWatching(
+// What a save has come to, as the server says; never a success before its answer.
+function restartText(server, { state, reason }, { name, command, ms }) {
+  if (state === 'failed') return modeDownText(server, true);
+  if (state === 'refused') {
+    return t(
+      'the server refused "{command}": {reason}. Fix the cause and save the file; if that does not help, restart varion dev',
+      { command, reason },
+    );
+  }
+  if (state === 'no-answer') {
+    return t(
+      '"{command}" is sent, the server has not answered yet; if the change does not show, restart varion dev',
+      { command },
+    );
+  }
+  const params = { name, seconds: (ms / 1000).toFixed(1) };
+  if (command.startsWith('restart-client'))
+    return t('{name}: client part restarted ({seconds} s)', params);
+  if (command.startsWith('restart-server'))
+    return t('{name}: server part restarted ({seconds} s)', params);
+  if (command.startsWith('start '))
+    return t('{name}: the game mode has started ({seconds} s)', params);
+  return t('{name}: resource restarted ({seconds} s)', params);
+}
+
+const RESTART_COLORS = { done: 'green', 'no-answer': 'yellow' };
+
+export function startWatching(
   project,
   builder,
   server,
   output,
   gameLogs,
-  { uiLive = false, partRestart = false } = {},
+  { uiLive = false, partRestart = false, dotenvFiles = [], answerMs = ANSWER_MS } = {},
 ) {
   const name = project.config.project.name;
   let pending = new Set();
   let busy = false;
   let toldWholeRestart = false;
 
-  const restart = (parts, started) => {
-    const command = restartCommand(parts, name, partRestart);
+  const restart = async (parts, started) => {
     const oneSide = onlySide(parts, CLIENT_PARTS) || onlySide(parts, SERVER_PARTS);
     if (!partRestart && !toldWholeRestart && oneSide) {
       toldWholeRestart = true;
@@ -409,19 +461,23 @@ function startWatching(
         ),
       );
     }
-    server.send(command);
-    const ms = Date.now() - started;
-    const params = { name, seconds: (ms / 1000).toFixed(1) };
-    const text = command.startsWith('restart-client')
-      ? t('{name}: client part restarted ({seconds} s)', params)
-      : command.startsWith('restart-server')
-        ? t('{name}: server part restarted ({seconds} s)', params)
-        : t('{name}: resource restarted ({seconds} s)', params);
-    output.event(
-      'restart',
-      { resource: name, parts, command, ms },
-      output.paint('green', `[dev] ${text}`),
-    );
+    // the server restarts only what runs
+    const command = server.mode.runs ? restartCommand(parts, name, partRestart) : `start ${name}`;
+    const tell = (answer) => {
+      if (!answer) return;
+      const ms = Date.now() - started;
+      const text = restartText(server, answer, { name, command, ms });
+      output.event(
+        'restart',
+        { resource: name, parts, command, ms, ...answer },
+        output.paint(RESTART_COLORS[answer.state] ?? 'red', `[dev] ${text}`),
+      );
+    };
+    const asked = server.ask(command);
+    const late = pause(answerMs, { state: 'no-answer' }, { ref: false });
+    const answer = await Promise.race([asked, late]);
+    tell(answer);
+    if (answer?.state === 'no-answer') void asked.then(tell);
   };
 
   const flush = async () => {
@@ -437,10 +493,13 @@ function startWatching(
       { parts },
       `[dev] ${t('change: rebuilding {parts}', { parts: parts.join(', ') })}`,
     );
+    builder.failureNote = server.mode.runs ? t('the server keeps running the previous build') : '';
     try {
       if (await rebuild(builder, parts)) {
         if (parts.includes('client')) gameLogs?.resetSourceMap();
-        restart(parts, started);
+        // the server part may come from a step of the project's own build, under any name
+        server.resetSourceMap();
+        await restart(parts, started);
       }
     } catch (error) {
       // a build tool that is gone, say: the server keeps running what it has
@@ -472,5 +531,23 @@ function startWatching(
       dirs: shown.map((dir) => `${dir}/`).join(', '),
     })}`,
   );
-  return watcher;
+
+  // these may not exist yet, or lie outside the project; --dotenv may name the file of --env
+  const values = new Set(dotenvFiles.filter(Boolean));
+  for (const file of values) {
+    fs.watchFile(file, { interval: 1000 }, (now, before) => {
+      if (now.mtimeMs === before.mtimeMs) return;
+      output.warn(
+        t('{file} changed: restart varion dev to apply the new values', {
+          file: path.relative(project.root, file),
+        }),
+      );
+    });
+  }
+  return {
+    close() {
+      watcher.close();
+      for (const file of values) fs.unwatchFile(file);
+    },
+  };
 }

@@ -4,10 +4,13 @@ import { t } from '../../i18n/index.mjs';
 import { parseArgs } from '../args.mjs';
 import { loadDotenv } from '../config.mjs';
 import {
-  databaseEnvKeys,
+  borrowedDatabase,
+  chosenDatabase,
   ensureDatabaseRunning,
   ensureMariaDb,
+  foreignServer,
   managedState,
+  runningPort,
   stopManagedDb,
 } from '../database.mjs';
 import { reachable } from '../net.mjs';
@@ -16,11 +19,8 @@ import { openProject, prepareDotenv } from '../prepare.mjs';
 
 async function status(project, output, options) {
   const { database } = project.config;
-  const managed = managedState(project);
   const dotenv = loadDotenv(project.root, { dotenvFile: options.dotenv });
-  const keys = databaseEnvKeys(database, dotenv.values);
-  const host = dotenv.values[keys.host] || database.host;
-  const port = Number(dotenv.values[keys.port] || database.port);
+  const { keys, host, port, managed, own } = await chosenDatabase(project, dotenv.values);
   const up = await reachable(host, port);
   const state = up
     ? t('database {host}:{port} is up', { host, port })
@@ -51,12 +51,17 @@ async function status(project, output, options) {
     },
     `[${output.prefix}] ${state}\n[${output.prefix}] ${kind}`,
   );
+  const file = path.relative(project.root, dotenv.baseFile);
+  const foreign = own
+    ? await foreignServer(project, port)
+    : up && borrowedDatabase(project, { file, envValues: dotenv.values, keys, host, port });
+  if (foreign) output.warn(foreign);
   return 0;
 }
 
 async function start(project, output, options) {
   const dotenv = await prepareDotenv(project, output, { dotenvFile: options.dotenv });
-  await ensureDatabaseRunning(project, dotenv.values, output);
+  await ensureDatabaseRunning(project, dotenv.values, output, dotenv.baseFile);
   return 0;
 }
 
@@ -69,9 +74,12 @@ async function shell(project, output) {
   const managed = managedState(project);
   if (!managed) throw new CliError(t('the project has no database of its own in .varion/db'));
   const bin = await ensureMariaDb(output);
+  const port = await runningPort(project);
+  if (!port)
+    throw new CliError(t('the project database is stopped: start it with varion db start'));
   const child = spawn(
     path.join(bin, 'mariadb.exe'),
-    [`--defaults-extra-file=${managed.rootCnf}`, managed.database],
+    [`--defaults-extra-file=${managed.rootCnf}`, `--port=${port}`, managed.database],
     { stdio: 'inherit' },
   );
   return new Promise((resolve) => child.on('close', (code) => resolve(code ?? 1)));

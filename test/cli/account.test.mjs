@@ -80,6 +80,14 @@ test('varion login: a code to confirm in the browser, the token in the config fo
   const added = events.find((event) => event.type === 'key');
   assert.equal(added.fingerprint, key.fingerprint);
   assert.match(added.publicKey, /^[A-Za-z0-9+/]{43}=$/);
+
+  // the platform makes a new key wait for an approval, the owner's own key too
+  const again = createMemoryOutput({ json: false });
+  assert.equal(await login(['--cabinet', cabinet.url, '--no-browser'], { output: again }), 0);
+  assert.match(
+    again.lines.join('\n'),
+    /before the first deploy open your server in the cabinet → Team → Update access and press Allow/i,
+  );
 });
 
 test('varion login: a sign-in declined in the cabinet saves nothing', async () => {

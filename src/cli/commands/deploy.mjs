@@ -118,7 +118,7 @@ export async function deployTarget(project, env, root, vars = process.env) {
             '{env} has no server: previews of a signed-in computer go to [deploy.test] server, which is not set (or set [deploy.{env}] server)',
             { env },
           )
-        : t('[deploy.{env}] server is missing: the number of the cabinet server to deploy to', {
+        : t('[deploy.{env}] server is missing: the server ID that varion whoami prints', {
             env,
           }),
       { code: 'no_server' },

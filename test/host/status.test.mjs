@@ -75,6 +75,9 @@ test('a host that stopped is described by what it left on disk', () => {
     },
     'instances/city-prod/current': '20261121-080000-0123abcd\n',
     'instances/city-prod/server.toml': 'port = 7788\nhttpPort = 7789\n',
+    'instances/city-prod/logs/server-20261121-080000-aa11.log': '',
+    'instances/city-prod/logs/server-20261122-070000-0b22.log': '',
+    'instances/city-prod/logs/notes.txt': '',
     'instances/city-preview-login/instance.json': {
       project: 'city',
       env: 'preview-login',
@@ -135,6 +138,15 @@ test('a host that stopped is described by what it left on disk', () => {
     ],
   );
 
+  const log = path.join(
+    layout.root,
+    ...'instances/city-prod/logs/server-20261122-070000-0b22.log'.split('/'),
+  );
+  assert.deepEqual(
+    report.instances.map((instance) => instance.log),
+    [null, log],
+  );
+
   const lines = reportLines(report);
   assert.equal(lines[1], 'connected to the server City (42) through https://cabinet.example');
   assert.equal(lines[2], 'host: not running (last seen 2026-11-22T09:00:00Z)');
@@ -147,6 +159,7 @@ test('a host that stopped is described by what it left on disk', () => {
     lines[5],
     '  city-prod  [prod]  release 20261121-080000-0123abcd  stopped  port 7788/7789',
   );
+  assert.equal(lines[6], `    log: ${log}`);
 });
 
 test('a running host is described by its own status file', () => {

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import { t } from '../i18n/index.mjs';
 import {
@@ -16,13 +17,16 @@ import { serverSettings } from './config.mjs';
 import { CliError } from './output.mjs';
 import { populateServerFolder } from './prepare.mjs';
 import { runProgram } from './proc.mjs';
+import { resourceDirOf } from './resource.mjs';
+import { parseServerLine } from './server.mjs';
 
 export async function prepareRelease(project, output, { engine, env, overrides, validate }) {
   const work = path.join(project.paths.deploy, env);
   const staging = path.join(work, 'server');
   removeTree(work);
   await buildRelease(project, output, { work, staging, overrides });
-  if (validate) validateWithServer(engine, output, { work, staging });
+  warnAboutExternals(project, output, staging);
+  if (validate) validateWithServer(engine, output, { work, staging, project, overrides });
 
   const { assets, packs } = await releasePacks(project, output);
   const bundle = await writeBundle({
@@ -59,8 +63,45 @@ async function buildRelease(project, output, { work, staging, overrides }) {
   }
 }
 
+// The build leaves the packages of [build] external out of the code. At home the mode finds them
+// in the node_modules of the project; a server has only what the release brings.
+function warnAboutExternals(project, output, staging) {
+  const { external } = project.config.build;
+  const names = external
+    .filter((item) => !/^[./#]|[*:]/.test(item) && !isBuiltin(item))
+    .map((item) => item.split('/', item.startsWith('@') ? 2 : 1).join('/'));
+  const modules = path.join(resourceDirOf(project, staging), 'node_modules');
+  for (const name of new Set(names)) {
+    if (fs.existsSync(path.join(modules, name))) continue;
+    output.warn(
+      t(
+        '[build] external: the release has no package {name}, and the game mode will not find it on the server. Add it and the packages it needs to [build] in varion.toml: copy = ["node_modules/{name}"]',
+        { name },
+      ),
+    );
+  }
+}
+
+// What the server says about the files of a resource without refusing them.
+export function resourceWarnings(log) {
+  return log
+    .split(/\r?\n/)
+    .map(parseServerLine)
+    .filter(({ level, component }) => level === 'warn' && component === 'res')
+    .map(({ text }) => text.replace(/^WARNING:?\s*/, ''));
+}
+
+// The settings that the server does not know, such as a misspelled `password`, by their place in
+// varion.toml: the server counts the lines of the server.toml made from it.
+export function unknownSettings(log, config, envName) {
+  const own = envName ? config.env[envName].server : {};
+  return [...log.matchAll(/\[config\] WARNING unrecognised key at line \d+: '([^']+)'/g)].map(
+    ([, key]) => `${key in own ? `[env.${envName}]` : '[server]'}.${key}`,
+  );
+}
+
 // The server packs the resources of the release as it would at its start, and says what is wrong.
-function validateWithServer(engine, output, { work, staging }) {
+function validateWithServer(engine, output, { work, staging, project, overrides }) {
   const packOut = path.join(work, 'pack-check');
   const check = runProgram(
     engine.exe,
@@ -76,7 +117,15 @@ function validateWithServer(engine, output, { work, staging }) {
     );
     throw new CliError(`${refused}:\n${tail}`, { code: 'pack_failed' });
   }
-  output.info(t('the server itself checked the release resources (--pack-resources)'));
+  const log = `${check.stdout}\n${check.stderr}`;
+  for (const key of unknownSettings(log, project.config, overrides))
+    output.warn(`varion.toml: ${t('unknown key {key}, ignored', { key })}`);
+  for (const warning of resourceWarnings(log)) output.warn(warning);
+  output.info(
+    t(
+      'the server read the release resources and their settings; the code of the game mode was not run',
+    ),
+  );
 }
 
 // A DLC pack with an address is fetched by the host from there. One without goes from this

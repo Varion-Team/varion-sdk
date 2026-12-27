@@ -88,3 +88,37 @@ test('archive inspection rejects encrypted or truncated metadata tables', () => 
   fs.writeFileSync(archive, rpf);
   assert.throws(() => inspectVehiclePack(archive), /Encrypted RPF/);
 });
+
+test('catalog says in plain words why a pack shows no models', () => {
+  const root = tempDir();
+  const locked = pack({ 'vehicles.meta': '<InitDatas/>' });
+  const cut = Buffer.from(locked.subarray(0, 18));
+  // the list of files is open, the only file in it is encrypted
+  const sealed = Buffer.from(locked);
+  sealed.writeUInt32LE(1, 44);
+  locked.writeUInt32LE(0x0fefffff, 12);
+  const packs = { cut, locked, sealed };
+  const assets = Object.entries(packs).map(([name, bytes]) => {
+    fs.mkdirSync(path.join(root, 'server', 'resources', name), { recursive: true });
+    fs.writeFileSync(path.join(root, 'server', 'resources', name, 'dlc.rpf'), bytes);
+    return { name, kind: 'dlc', sha256: sha256(bytes), size: bytes.length };
+  });
+  const lock = path.join(root, 'assets.lock.json');
+  fs.writeFileSync(lock, JSON.stringify({ schemaVersion: 1, assets }));
+  const project = { config: { assets: { lock } }, paths: { work: root } };
+  writeDevVehicleCatalog(project, path.join(root, 'server'), true);
+  const catalog = JSON.parse(
+    fs.readFileSync(path.join(root, 'server', 'vehicle-catalog.json'), 'utf8'),
+  );
+  assert.deepEqual(
+    catalog.packs.map(({ aliases, models }) => [aliases, models]),
+    [
+      [['cut'], []],
+      [['locked'], []],
+      [['sealed'], []],
+    ],
+  );
+  assert.match(catalog.packs[0].issue, /^varion could not read the model names.*vehicles\.meta\.$/);
+  assert.match(catalog.packs[1].issue, /^The file list of this pack is encrypted.*<modelName>/);
+  assert.equal(catalog.packs[2].issue, catalog.packs[0].issue);
+});

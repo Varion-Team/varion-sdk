@@ -42,8 +42,23 @@ export function fillPlaceholders(text, { name, title, db, port = 7788 }) {
     TITLE: title,
     NAME: name,
     PORT: String(port),
+    // These go into comments and string literals of the code: no quotes or backslashes in them.
+    ACCOUNT_KEY: t(
+      'Save player data under this key, never under a name: anyone can take the same name.',
+    ),
+    ACCOUNT_CHECK: t(
+      'The key is the VARION account the server has verified: see useCloudAuth in varion.toml.',
+    ),
+    ACCOUNT_LOCAL: t(
+      'On your own computer there is no account, so the key there is separate. null: not verified, do not save.',
+    ),
+    NO_ACCOUNT: t('visit not counted, the account is not verified (useCloudAuth in varion.toml)'),
+    DB_DOWN: t(
+      'the database is unavailable, player data is not saved. Check that it is running and that the DB_* lines in .env are right.',
+    ),
   };
-  return template.replace(/__(TITLE_HTML|TITLE_TS|TITLE|NAME|PORT)__/g, (_, key) => values[key]);
+  const names = Object.keys(values).join('|');
+  return template.replace(new RegExp(`__(${names})__`, 'g'), (_, key) => values[key]);
 }
 
 const comment = (text) => `# ${text}`;
@@ -52,7 +67,13 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
   const httpPort = port + 1;
   const lines = [
     comment(t('{title}: a Varion game mode. The only settings file of the project.', { title })),
-    comment(t('Everything varion makes goes to .varion (not in git, safe to delete).')),
+    comment(
+      db
+        ? t(
+            'Everything varion makes goes to .varion (not in git). Do not delete .varion/db: the player data is there.',
+          )
+        : t('Everything varion makes goes to .varion (not in git, safe to delete).'),
+    ),
     comment(t('Secrets go to .env, not here (.env.example lists them).')),
     '',
     '[project]',
@@ -80,11 +101,16 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
     `name = ${tomlString(`${title} (local)`)}`,
     comment(
       t(
-        '"127.0.0.1": this computer only; "0.0.0.0": let players in (open UDP {port} and TCP {httpPort}).',
+        '"127.0.0.1": this computer only; "0.0.0.0": the network too (open UDP {port} and TCP {httpPort}).',
         {
           port,
           httpPort,
         },
+      ),
+    ),
+    comment(
+      t(
+        'From another computer the launcher joins only a server linked to the cabinet and online, or one on Radmin VPN.',
       ),
     ),
     'host = "127.0.0.1"',
@@ -92,10 +118,21 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
     `httpPort = ${httpPort}`,
     'maxPlayers = 32',
     `language = ${tomlString(getLocale())}`,
-    comment(t('true: list the server in the launcher.')),
+    comment(
+      t(
+        'The link with the VARION platform. The main server turns it on by itself once it is linked to the cabinet: leave it as is.',
+      ),
+    ),
     'announce = false',
     comment(t('Where a player waits to join (x, y, z); the mode spawns them with player.spawn.')),
     'spawn = [211.0, -816.3, 30.7]',
+    comment(
+      t(
+        'Against cheats: what the game of a player may create for everyone. Turn it on before you open the server.',
+      ),
+    ),
+    comment(t('"relaxed": only the traffic and passers-by of GTA itself; "strict": nothing.')),
+    '# entityLockdown = "relaxed"',
     '',
     '[build]',
   );
@@ -110,6 +147,7 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
       '[config]',
       comment(t('Read by the server with varion.getResourceConfig().')),
       'messagesPerSecond = 3',
+      comment(t('Where a player appears and which way they face (spawnHeading, in degrees).')),
       'spawnX = 211.0',
       'spawnY = -816.3',
       'spawnZ = 30.7',
@@ -135,7 +173,7 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
   lines.push(
     '',
     '[dev]',
-    comment(t('true: start the game and join the server once it is up.')),
+    comment(t('true: start the game and join once the game mode runs.')),
     'play = false',
     '',
     comment(t('Deployment environments, applied over [server] and [config].')),
@@ -143,10 +181,21 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
     `name = ${tomlString(`${title} (test)`)}`,
     'host = "0.0.0.0"',
     '',
+    comment(
+      t(
+        'Change the name and places of the main server here: on a deploy this section wins over [server].',
+      ),
+    ),
     '[env.prod]',
     `name = ${tomlString(title)}`,
     'host = "0.0.0.0"',
     'maxPlayers = 128',
+    comment(
+      t(
+        'Only players with a VARION account get in (they sign in with Discord in the launcher): the mode knows a player by it.',
+      ),
+    ),
+    'useCloudAuth = true',
     '',
     comment(
       t(
@@ -161,7 +210,11 @@ function varionTomlText({ name, title, engine, port, db, dbPort, csharp }) {
     `cabinet = ${tomlString(DEFAULT_CABINET)}`,
     '',
     '[deploy.test]',
-    comment(t('Server id from the cabinet; sign in with varion login (CI: VARION_DEPLOY_TOKEN).')),
+    comment(
+      t(
+        "The server ID: varion whoami and the server's settings in the cabinet show it. The first varion deploy fills it in.",
+      ),
+    ),
     '# server = "<server id>"',
   );
   return `${lines.join('\n')}\n`;
@@ -195,10 +248,20 @@ export function packageJsonText({ name, spec, db, csharp = false }) {
 }
 
 function envExampleText({ name, db, dbPort }) {
-  const lines = [comment(t('Secrets of the mode. Copy to .env; .env stays out of git.'))];
-  if (db) {
+  const lines = [];
+  if (!db) {
     lines.push(
-      comment(t('varion dev fills these in when it sets up the project database.')),
+      comment(t('Secrets of the mode. Copy to .env; .env stays out of git.')),
+      '# MY_TOKEN=',
+    );
+  } else {
+    lines.push(
+      comment(
+        t(
+          'Secrets of the mode are in .env: varion dev writes it with the project database. It stays out of git.',
+        ),
+      ),
+      comment(t('Copy this file to .env only for a database of your own.')),
       'DB_HOST=127.0.0.1',
       `DB_PORT=${dbPort}`,
       `DB_NAME=${name.replace(/-/g, '_')}`,
@@ -206,10 +269,6 @@ function envExampleText({ name, db, dbPort }) {
       'DB_PASSWORD=',
     );
   }
-  lines.push(
-    comment(t('Developer token from the Varion cabinet, for varion deploy:')),
-    '# VARION_DEPLOY_TOKEN=',
-  );
   return `${lines.join('\n')}\n`;
 }
 
@@ -226,7 +285,7 @@ function forPackageManager(relative, text, { pm, pnpmMajor }) {
     if (pm !== 'pnpm') return ready;
     return ready.replace(
       /^( *)(- uses: actions\/setup-node)/m,
-      `$1- uses: pnpm/action-setup@v6\n$1  with:\n$1    version: ${pnpmMajor}\n\n$1$2`,
+      `$1- uses: pnpm/action-setup@v6\n$1  if: steps.secrets.outputs.ready\n$1  with:\n$1    version: ${pnpmMajor}\n\n$1$2`,
     );
   }
   if (relative === 'README.md')
@@ -302,6 +361,7 @@ export function generateProject({
   const files = new Map();
   if (csharp) {
     files.set('_gitignore', path.join(mode, '_gitignore'));
+    files.set(`${name}.slnx`, path.join(sdkDir, 'templates', 'csharp', 'solution.slnx'));
     for (const side of ['server', 'client']) {
       files.set(`src/${side}/Main.cs`, path.join(sdkDir, 'templates', 'csharp', `${side}.cs`));
     }
@@ -337,6 +397,13 @@ export function generateProject({
   // the older ones do not need the file, and pnpm 9 does not take it without a list of packages
   if (pm === 'pnpm' && pnpmMajor > 10 && (!csharp || db))
     write('pnpm-workspace.yaml', 'allowBuilds:\n  esbuild: true\n');
+  // "root" is the SDK itself and not the packages behind it. A clone and npm ci need it as well.
+  if (pm === 'npm') {
+    const why = t(
+      'npm 12 and newer install the SDK from Git only with this line. npm 11.2 to 11.8 warns about it: that does no harm.',
+    );
+    write('.npmrc', `${comment(why)}\nallow-git=root\n`);
+  }
   write('.env.example', envExampleText({ name, db, dbPort }));
   if (!csharp)
     written.push(...writeProjectTypes(dir, types ?? bundledDeclarations(sdkDir)).written);

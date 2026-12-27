@@ -57,6 +57,9 @@ export default {
   '{name} {version} is in {dir}': '{name} {version} лежит в {dir}',
   'kept as they are here (--force replaces them): {list}':
     'оставлены как есть (--force заменит их): {list}',
-  'add "{folder}" to resources in server.toml; the code itself comes to the server from the platform when it starts':
-    'добавь "{folder}" в resources в server.toml; сам код сервер получит от платформы при запуске',
+  'add "{folder}" to resources in server.toml': 'добавь "{folder}" в resources в server.toml',
+  'write in the [resources] section of varion.toml (add it if there is none): extra = {list}':
+    'запиши в раздел [resources] в varion.toml (если его нет, создай): extra = {list}',
+  'the code itself comes to the server from the platform when it starts':
+    'сам код сервер получит от платформы при запуске',
 };

@@ -26,9 +26,9 @@ Install the .NET 10 SDK on the build machine. Add `--csharp` to `varion new` to 
 [server](templates/csharp/server.cs) and [client](templates/csharp/client.cs) entry points.
 Add `--db` for the MariaDB visit counter. The first build restores the compiler from NuGet.
 
-Use `npm run check` to compile both sides. Open the generated projects in
-`.varion/csharp/server` and `.varion/csharp/client` for editor completion. Edit the
-`Main.cs` files under `src`. The CLI regenerates the files under `.varion`.
+Use `npm run check` to compile both sides. For editor completion, open `<name>.slnx` in the
+project folder. Edit the `Main.cs` files under `src`. The CLI regenerates the files under
+`.varion`.
 
 Use `using Varion;` for `Api`, `Events`, `Player`, `Vehicle` and the client-side `Natives`.
 `Events.OnPlayerReady` receives a typed player. Pass the same delegate to

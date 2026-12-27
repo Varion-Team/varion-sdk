@@ -59,6 +59,10 @@ export default {
     'хост ещё работает через {seconds} с (pid {pid})',
   'no access to the host folder {dir} ({reason}): run the command as the user the host runs as, or name another folder with --root or VARION_HOST_ROOT':
     'нет доступа к папке хоста {dir} ({reason}): запусти команду от имени пользователя, под которым работает хост, или укажи другую папку через --root или VARION_HOST_ROOT',
+  'no access to the host folder {dir} ({reason}): it belongs to the user {user}. Run the command as {user}: {command}':
+    'нет доступа к папке хоста {dir} ({reason}): она принадлежит пользователю {user}. Запусти команду от имени {user}: {command}',
+  'the host folder {dir} belongs to the user {user}, and the host could not read what another user writes there. Run the command as {user}: {command}':
+    'папка хоста {dir} принадлежит пользователю {user}: файл, записанный другим пользователем, хост не прочитает. Запусти команду от имени {user}: {command}',
 
   // ---- connecting by code, starting with Windows ----
   'connected to the server {name} ({serverId}); the host token is saved in {file}':
@@ -70,8 +74,8 @@ export default {
   'stopped before the machine was connected': 'остановлено до того, как хост подключился',
   'a running host picks up the new token by itself; otherwise start it: {command}':
     'работающий хост сам возьмёт новый токен; если хост не запущен, запусти его: {command}',
-  'varion host install sets up a Windows scheduled task; on Linux run varion host as a systemd service':
-    'varion host install заводит задачу планировщика Windows; на Linux запускай varion host службой systemd',
+  'varion host install sets up a Windows scheduled task; on Linux run varion host as a systemd service: {url}':
+    'varion host install заводит задачу планировщика Windows; на Linux запускай varion host службой systemd: {url}',
   'a scheduled task would show --token to anyone who can read it: connect the machine (varion host pair) or use --token-file':
     'задача планировщика показала бы --token всем, кто может её прочитать: подключи хост (varion host pair) или используй --token-file',
   'a task that starts with Windows can only be installed from an administrator terminal':
@@ -109,7 +113,7 @@ export default {
     '{file} — не файл токена хоста (подключи хост заново: varion host pair)',
   'the cabinet answered without a code for this machine': 'кабинет ответил без кода для хоста',
   'the cabinet connected the machine but sent no valid token or server id':
-    'кабинет подключил хост, но не прислал годный токен или номер сервера',
+    'кабинет подключил хост, но не прислал годный токен или ID сервера',
   'connecting the machine': 'подключение хоста',
   'the cabinet {cabinet} does not connect machines by code: start the host with --token from the cabinet':
     'кабинет {cabinet} не подключает хосты по коду — запусти хост с --token из кабинета',
@@ -156,6 +160,7 @@ export default {
   'release {releaseId}': 'выпуск {releaseId}',
   'port {port}/{httpPort}': 'порт {port}/{httpPort}',
   'port {port}': 'порт {port}',
+  'log: {file}': 'журнал: {file}',
 
   // ---- the host ----
   '--preview-ports: expected a range like 7962-7999 (each preview takes a game port and the next one for HTTP)':
@@ -174,7 +179,7 @@ export default {
   'no trusted keys: every deploy request will be refused (approve a developer key for this server in the cabinet, or add one with varion host trust <key>)':
     'нет доверенных ключей: все запросы выкладки будут отклонены (одобри ключ разработчика для этого сервера в кабинете или добавь ключ: varion host trust <key>)',
   'no --server-id (the server id in the cabinet): test and prod deploys are refused, only previews for server "preview" are taken':
-    'не задан --server-id (номер сервера в кабинете): выкладки test и prod не принимаются, только превью для сервера «preview»',
+    'не задан --server-id (ID сервера в кабинете): выкладки test и prod не принимаются, только превью для сервера «preview»',
   'the host restarted during the deploy (phase {phase}); {releaseId} is active':
     'хост перезапустился посреди выкладки (фаза {phase}); действует {releaseId}',
   'the host restarted during the deploy (phase {phase})':
@@ -260,6 +265,8 @@ export default {
     '{instance}: порты {wanted} заняты другим сервером этого хоста, поэтому он работает на {port}/{httpPort}',
   'port {port} is already taken by instance {name} of this host':
     'порт {port} уже занят экземпляром {name} этого хоста',
+  'port {port} is already taken by the test server {name} of this host: give it its own port and httpPort in [env.test] of varion.toml, deploy it, then deploy the main server again':
+    'порт {port} уже занят тестовым сервером {name} этого хоста: укажи ему свои port и httpPort в [env.test] файла varion.toml, выложи его, затем повтори выкладку основного',
   '{instance}: the preview expired (last deploy {time}); stopping and removing it':
     '{instance}: превью истекло (последняя выкладка {time}) — останавливаю и удаляю',
   'the preview expired': 'превью истекло',
@@ -300,19 +307,19 @@ export default {
     'проект «{project}» недопустим: до 64 латинских букв, цифр и . _ -',
   'release id "{releaseId}" is not valid: expected YYYYMMDD-hhmmss-<8 hex digits>':
     'номер выпуска «{releaseId}» недопустим: нужно ГГГГММДД-ччммсс-<8 hex-цифр>',
-  'server id "{serverId}" is not valid': 'номер сервера «{serverId}» недопустим',
+  'server id "{serverId}" is not valid': 'ID сервера «{serverId}» недопустим',
   'the bundle SHA-256 is not valid: expected 64 lowercase hex digits':
     'SHA-256 архива недопустим: нужно 64 строчные шестнадцатеричные цифры',
   'issuedAt "{issuedAt}" is not an ISO 8601 time': 'issuedAt «{issuedAt}» — не время ISO 8601',
   'the nonce is not valid: expected the base64url of 16 bytes':
     'nonce недопустим: нужен base64url из 16 байт',
   'server id "preview" is only for preview-<branch> environments':
-    'номер сервера «preview» — только для окружений preview-<branch>',
+    'ID сервера «preview» — только для окружений preview-<branch>',
   'the deploy request is empty': 'запрос выкладки пуст',
   'the request key is not valid: expected the base64 of 32 bytes':
     'ключ запроса недопустим: нужен base64 из 32 байт',
-  'key {key} is not trusted on this host (varion host trust <key>)':
-    'ключ {key} не входит в доверенные ключи этого хоста (varion host trust <key>)',
+  'the server does not take deploys signed with the key {key}: its owner has to press Allow in the cabinet → Team → Update access (or run varion host trust <key> on the server machine)':
+    'сервер не принимает выкладки с ключом {key}: владелец сервера должен нажать «Разрешить» в кабинете → «Команда» → «Доступ к обновлениям» (или выполнить varion host trust <key> на серверном компьютере)',
   'the request signature is not valid: expected the base64 of 64 bytes':
     'подпись запроса недопустима: нужен base64 из 64 байт',
   'the request signature does not match (key "{name}")':

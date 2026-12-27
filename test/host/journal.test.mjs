@@ -56,18 +56,21 @@ describe('the journal of deploys', () => {
     assert.equal(first.get('d1').phase, 'accepted');
 
     await first.progress('d1', 'downloading', { port: 7788 });
-    await first.finish('d1', 'active', { port: 7788, signature: 'sig' });
+    await first.finish('d1', 'active', { port: 7788, mode: 'hot', signature: 'sig' });
     first.end();
     assert.equal(first.current, null);
     assert.deepEqual(sent, [
       { deployId: 'd1', phase: 'downloading', port: 7788 },
-      { deployId: 'd1', phase: 'active', port: 7788 },
+      { deployId: 'd1', phase: 'active', port: 7788, mode: 'hot' },
     ]);
 
     const later = reopen();
     const { at, ...record } = later.get('d1');
     assert.ok(Date.parse(at) > 0);
-    assert.deepEqual(record, { ...request, phase: 'active', signature: 'sig', port: 7788 });
+    const ended = { phase: 'active', port: 7788, mode: 'hot' };
+    assert.deepEqual(record, { ...request, ...ended, signature: 'sig' });
+    await later.again('d1');
+    assert.deepEqual(sent.at(-1), { deployId: 'd1', ...ended });
     assert.equal(later.get('unknown'), null);
     assert.equal(later.get(undefined), null);
     assert.equal(onDisk(layout.deploys).deploys.d1.phase, 'active');
