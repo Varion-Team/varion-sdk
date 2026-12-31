@@ -63,6 +63,7 @@ namespace Varion
         [Name("globalDimension")] public static extern double GlobalDimension { get; }
         [Name("isClient")] public static extern bool IsClient { get; }
         [Name("isServer")] public static extern bool IsServer { get; }
+        [Name("isServerShuttingDown")] public static extern bool IsServerShuttingDown { get; }
         [Name("KeyCode")] public static extern dynamic KeyCode { get; }
         [Name("license")] public static extern dynamic License { get; }
         public delegate void LogCall(params object[] @args);
@@ -2505,6 +2506,7 @@ namespace Varion
         [Name("playerHeal")] public static extern string PlayerHeal { get; }
         [Name("playerInteriorChange")] public static extern string PlayerInteriorChange { get; }
         [Name("playerLeaveVehicle")] public static extern string PlayerLeaveVehicle { get; }
+        [Name("playerLeavingVehicle")] public static extern string PlayerLeavingVehicle { get; }
         [Name("playerLeftNativeVehicle")] public static extern string PlayerLeftNativeVehicle { get; }
         [Name("playerLeftVehicle")] public static extern string PlayerLeftVehicle { get; }
         [Name("playerReady")] public static extern string PlayerReady { get; }
@@ -6490,6 +6492,9 @@ namespace Varion
         [Template("Program.RuntimeApi.on('playerLeaveVehicle', {0})")] public static extern VarionEventHandle OnPlayerLeaveVehicle(Action<Player, double, double> handler);
         [Template("Program.RuntimeApi.once('playerLeaveVehicle', {0})")] public static extern VarionEventHandle OncePlayerLeaveVehicle(Action<Player, double, double> handler);
         [Template("Program.RuntimeApi.off('playerLeaveVehicle', {0})")] public static extern void OffPlayerLeaveVehicle(Action<Player, double, double> handler);
+        [Template("Program.RuntimeApi.on('playerLeavingVehicle', {0})")] public static extern VarionEventHandle OnPlayerLeavingVehicle(Action<Player, Vehicle, double> handler);
+        [Template("Program.RuntimeApi.once('playerLeavingVehicle', {0})")] public static extern VarionEventHandle OncePlayerLeavingVehicle(Action<Player, Vehicle, double> handler);
+        [Template("Program.RuntimeApi.off('playerLeavingVehicle', {0})")] public static extern void OffPlayerLeavingVehicle(Action<Player, Vehicle, double> handler);
         [Template("Program.RuntimeApi.on('playerLeftNativeVehicle', {0})")] public static extern VarionEventHandle OnPlayerLeftNativeVehicle(Action<Player, NativeVehicle, double> handler);
         [Template("Program.RuntimeApi.once('playerLeftNativeVehicle', {0})")] public static extern VarionEventHandle OncePlayerLeftNativeVehicle(Action<Player, NativeVehicle, double> handler);
         [Template("Program.RuntimeApi.off('playerLeftNativeVehicle', {0})")] public static extern void OffPlayerLeftNativeVehicle(Action<Player, NativeVehicle, double> handler);

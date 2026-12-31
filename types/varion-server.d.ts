@@ -3782,6 +3782,8 @@ export const Event: {
     readonly playerInteriorChange: "playerInteriorChange";
     /** The name of the event playerLeaveVehicle. */
     readonly playerLeaveVehicle: "playerLeaveVehicle";
+    /** The name of the event playerLeavingVehicle. */
+    readonly playerLeavingVehicle: "playerLeavingVehicle";
     /** The name of the event playerLeftNativeVehicle. */
     readonly playerLeftNativeVehicle: "playerLeftNativeVehicle";
     /** The name of the event playerLeftVehicle. */
@@ -5933,7 +5935,7 @@ export class Player {
     readonly isInWater: boolean;
     /** True while he jumps (IS_PED_JUMPING), as his client reports. */
     readonly isJumping: boolean;
-    /** True while he gets out of a vehicle or jumps out, as his client reports. */
+    /** True while the client reports an exit animation from a confirmed Vehicle seat. A cancelled exit clears it on the next player state update. Excludes NativeVehicle. */
     readonly isLeavingVehicle: boolean;
     /** True while his ped burns (IS_ENTITY_ON_FIRE), as his client reports. */
     readonly isOnFire: boolean;
@@ -8007,6 +8009,7 @@ export type VarionEventName =
     | "playerHeal"
     | "playerInteriorChange"
     | "playerLeaveVehicle"
+    | "playerLeavingVehicle"
     | "playerLeftNativeVehicle"
     | "playerLeftVehicle"
     | "playerReady"
@@ -8130,6 +8133,8 @@ export interface VarionEvents {
     playerInteriorChange(player: Player, oldInterior: number, newInterior: number): void;
     /** For Vehicle, before playerLeftVehicle. The arguments include the vehicle ID and GTA seat index (-1 = driver, 0 = front passenger). */
     playerLeaveVehicle(player: Player, vehicleId: number, seat: number): void;
+    /** The client reports an exit animation from a confirmed Vehicle seat (1 = driver). The player can cancel the animation. Wait for playerLeftVehicle to confirm exit. Excludes NativeVehicle. */
+    playerLeavingVehicle(player: Player, vehicle: Vehicle, seat: number): void;
     /** Seats: 1 = driver, 2 = front passenger, 3-4 = rear. When an occupied vehicle is removed, vehicle.valid is already false and this event runs before nativeVehicleRemoved. Skipped when the player leaves the server. */
     playerLeftNativeVehicle(player: Player, vehicle: NativeVehicle, seat: number): void;
     /** Seats: 1 = driver, 2 = front passenger, 3-4 = rear. Also for a native vehicle, before playerLeftNativeVehicle; not for a player who left the server. */
@@ -8427,6 +8432,8 @@ declare const varion: {
     readonly isClient: boolean;
     /** Always true on the server. */
     readonly isServer: boolean;
+    /** True during an orderly shutdown of the whole server. Check this in resourceStop to distinguish a server shutdown from a resource or script host restart. An unexpected exit may give no notification. */
+    readonly isServerShuttingDown: boolean;
     KeyCode: typeof KeyCode;
     /** In a resource bought on the platform: the terms it runs under. null in every other resource. */
     license: ResourceLicense | null;
